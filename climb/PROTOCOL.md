@@ -180,3 +180,11 @@ Before starting H01, add a descriptive analysis of the five previously selected 
 For adjacent checkpoints, report the number of wrong-to-right and right-to-wrong transitions, each task's accuracy and the equal-weight science change with its paired interval. Also compare H01 to both continuations, and the two continuations to each other. Preserve each development question's identity. The descriptive transition counts use actual item totals. The science mean continues to weight the three tasks equally. Both continuations are branches from the same parent. Keep them out of the five-point histories.
 
 Use only the previously declared 0.01 text threshold, the count of improved domains and the one-point science tolerance to decide whether to post-train an additional continuation. A later reversal on an individual question is not a reason to select a different checkpoint or change the labels.
+
+## Matching the extended recipe at 500M
+
+While H01 was below its first validation step, add a fresh 500M control, K01. G09 and H01 differ in both data and training length. Train K01 with G09's learning rates, routed architecture, schedule, seed, batch size, implementation and number of updates. Use the H01 pools and the same 70/30 phase split. Require every source's position count in each phase to equal exactly one fifth of H01's. Repack in isolation and verify the byte digest. Repeat the prompt and passage scans on the actual short file.
+
+Compare G09 with K01 to measure the change of data recipe at 500M. This includes the particular documents and order. Compare K01 with H01 at their endpoints to describe the effect of the larger budget at matching source weights. The end of warmup, the change of data and the cooldown occur at different fractions or numbers of positions. This is a single-seed comparison of two training budgets. It cannot estimate a general scaling exponent.
+
+Use the final four-domain mean and all four domain-specific losses with the original paired comparisons. For a meaningful recipe improvement retain the 0.02 threshold and require improvement in at least three domains. Report science development performance and exact-passage sensitivity separately. Exclude K01 from the choice of continuation, post-training parent and official-test contenders.
