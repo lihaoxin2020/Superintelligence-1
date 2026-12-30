@@ -52,6 +52,10 @@ def gsm_rows(split):
 
 
 def questions(task):
+    if task == "openmath-proxy":
+        from climb.math_proxy import items
+
+        return items()
     if task == "math500":
         return [(e["problem"], _normalize_answer(e["answer"])) for e in rows("math500")]
     if task in ("gsm8k-dev", "gsm8k"):
@@ -137,7 +141,12 @@ def by_calculations(records, references):
 
 
 def run(a):
-    tasks = ("gsm8k-dev",) if a.suite == "dev" else ("gsm8k", "math500")
+    tasks = {"dev": ("gsm8k-dev",), "proxy": ("openmath-proxy",), "test": ("gsm8k", "math500")}[a.suite]
+    proxy = None
+    if a.suite == "proxy":
+        from climb.math_proxy import PROXY
+
+        proxy = digest(PROXY)
     folder = run_dir(a.name or a.source + "-math-" + a.suite)
     model, info = load_model(a.source)
     model.bfloat16()
@@ -156,7 +165,8 @@ def run(a):
         graph=a.graph,
         commit=revision(),
         tokenizer=SOURCES["released"]["rev"],
-        gsm8k=digest(gsm_path(a.suite)),
+        gsm8k=digest(gsm_path(a.suite)) if a.suite != "proxy" else None,
+        proxy=proxy,
         math500=digest(paths("math500")[0]) if a.suite == "test" else None,
     )
     journal = Journal(folder, settings, "math-eval", a.wandb, group="math-" + a.suite)
@@ -184,7 +194,7 @@ def run(a):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--source", required=True)
-    ap.add_argument("--suite", choices=("dev", "test"), default="dev")
+    ap.add_argument("--suite", choices=("dev", "proxy", "test"), default="dev")
     ap.add_argument("--name")
     ap.add_argument("--budget", type=int, default=512)
     ap.add_argument("--batch", type=int, default=128)

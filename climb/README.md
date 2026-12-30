@@ -198,3 +198,14 @@ python -m climb.portable generate ../Climb-Notes/weights/a01-si1-73m-500m 'The p
 For a chat-trained math checkpoint, add `--math` to wrap the prompt in the shared evaluation template. The default inference device is CPU. Optionally select `--device cuda` for BF16. A separate `latest.pt` in the run directory retains the training state.
 
 W&B can briefly report a finished run before it indexes its last records. If the online check reports a missing tail, check again after the server has caught up.
+
+### Second math development set
+
+Generate and check the proxy after preparing the original three streams and math pools. The row identities are deterministic. A local receipt records the chosen indices and data hashes. Retain the original 24M-token OpenMath pool boundary for all models evaluated on this split.
+
+```bash
+python -m climb.math_proxy --check
+python -m climb.math_eval --source released --suite proxy
+python -m climb.math_eval --source my-math-fit --suite proxy
+python -m climb.paired mathproxy released-math-proxy my-math-fit-math-proxy
+```

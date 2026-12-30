@@ -25,3 +25,9 @@ Screen pretraining and supervised data with text anchors from protected prompts,
 ## Reproducibility
 
 Each run records the parent checkpoint digest, parameters, source receipts, optimizer choices and the number of processed positions and labels. The journal and checkpoints stay local. W&B receives numerical telemetry and configuration. The release comparison and the scientific claims should be reproducible from the saved command lines and the evaluation harness in this branch.
+
+## Additional development check
+
+The public checkpoint answered 157 of the 512 held-out GSM8K training questions correctly in our setup. Its original training used GSM8K. To reduce dependence on this particular split during selection, also score a second, fixed set of 1,024 short-answer problems drawn from the unused suffix of OpenMathInstruct-2 shard 8. The first 122,688 rows were processed for our pretraining pool. Choose from later rows labeled augmented_gsm8k, restrict to numeric answers that match the recorded boxed result, and exclude questions that become identical after stripping punctuation and replacing numbers. The exclusions cover the original GSM8K questions, the entire supervised shard and the full pretraining prefix. Prior exposure by the release is still possible. This set has a different generator and difficulty distribution from GSM8K.
+
+Use these two development sets to check consistency. Favor a math candidate that improves on both. When they disagree, prefer an improvement on the new development set and report the disagreement. The official test remains the primary math assessment. Use separate greedy calls with the same prompt and completion limits as before.

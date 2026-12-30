@@ -142,6 +142,8 @@ def compare_items(left, right, suite, seed, reps, clean=False):
         "gsm8k",
         "math500",
         "tokenizer",
+        "lm_tokenizer",
+        "proxy",
     ):
         if left_info.get(key) != right_info.get(key):
             raise ValueError(f"different comparison configuration for {key}")
@@ -181,7 +183,13 @@ def report(a):
     if a.measure == "text":
         results = compare_text(a.reference, a.candidate, *args)
     else:
-        names = dict(dev=SCIENCE, test=TEST, math=("gsm8k", "math500"), mathdev=("gsm8k-dev",))[a.measure]
+        names = dict(
+            dev=SCIENCE,
+            test=TEST,
+            math=("gsm8k", "math500"),
+            mathdev=("gsm8k-dev",),
+            mathproxy=("openmath-proxy",),
+        )[a.measure]
         results = compare_items(a.reference, a.candidate, names, *args, clean=a.clean)
     out = ROOT / "audit" / "pairs"
     out.mkdir(parents=True, exist_ok=True)
@@ -193,7 +201,7 @@ def report(a):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("measure", choices=("text", "dev", "test", "math", "mathdev"))
+    ap.add_argument("measure", choices=("text", "dev", "test", "math", "mathdev", "mathproxy"))
     ap.add_argument("reference")
     ap.add_argument("candidate")
     ap.add_argument("--clean", action="store_true")
