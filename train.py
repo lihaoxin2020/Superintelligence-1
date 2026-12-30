@@ -116,7 +116,7 @@ class Muon(optim.Optimizer):
                     raise ValueError(f"Muon requires >=2D parameters, got {p.shape}")
 
     @torch.no_grad()
-    def step(self, closure=None):
+    def step(self, closure=None, *, pending_updates=None):
         loss = None
         if closure is not None:
             with torch.enable_grad():
@@ -151,6 +151,13 @@ class Muon(optim.Optimizer):
                     vnorm_new = scaled.norm(dim=(-2, -1), keepdim=True)
                     update = (scaled * (vnorm / vnorm_new.add_(1e-10))).to(update.dtype)
                 update = update * (0.2 * math.sqrt(max(p.size(0), p.size(1))))
+                # Optional CUDA graph path. Return the LR-independent tensors and let
+                # the caller apply the very same two operations at the current rate.
+                if pending_updates is not None:
+                    if not (wd and cautious_wd):
+                        raise ValueError("Deferred Muon requires cautious weight decay")
+                    pending_updates.append((group, p, update, (update * p >= 0).to(dtype=p.dtype)))
+                    continue
                 if wd:
                     if cautious_wd:
                         mask = (update * p >= 0).to(dtype=p.dtype)

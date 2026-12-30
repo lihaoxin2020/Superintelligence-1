@@ -173,3 +173,15 @@ python -m climb.paired text a01-si1-73m-500m f01-shuffled-73m-500m
 ```
 
 The shuffled manifest has one phase. Its parent field retains the original phase-specific counts. The permutation control also supports quota and curated parents.
+
+### Changing the rate during CUDA graph replay
+
+A second implementation, `--dynamic-muon`, captures the rate-independent part of Muon after two eager updates. It keeps the per-matrix updates and cautious weight-decay masks alive and applies the final two PyTorch operations with the current learning rate outside the graph. AdamW stays eager. Run the full parity check and use a snapshot from the cooldown to compare this option to the original plateau-only implementation.
+
+```bash
+SI_VERIFY_FULL=1 python -m pytest -q tests/test_throughput.py
+python -m climb.bench --source snapshot-a01-3500 --name bench16cool --micro 16 --graph-muon --measure 24
+python -m climb.bench --source snapshot-a01-3500 --name bench16dynamic --micro 16 --dynamic-muon --measure 24
+```
+
+For a new run, create a snapshot with `--snapshot-step 3500`. Its name is `snapshot-<run-name>-3500`. The two graph switches are mutually exclusive. The dynamic version requires cautious weight decay and additional VRAM for the persistent tensors.

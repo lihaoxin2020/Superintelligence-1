@@ -168,6 +168,8 @@ def train(args):
         compile=args.compile,
         precision="bf16 autocast",
     )
+    if args.dynamic_muon:
+        info.update(dynamic_muon=True)
     if args.bigram:
         info.update(bigram=True, d_ff=cfg.d_ff, bigram_parameters=nparams(model.pair))
     if cfg.muon_lr != 0.0006 or cfg.cooldown_fraction != 0.1:
@@ -175,7 +177,7 @@ def train(args):
     if args.resume:
         info = original_config(info, json.loads((folder / "run.json").read_text())["config"])
     tracker = Journal(folder, info, "pretrain", args.wandb, group=args.group, resume=args.resume)
-    update = OptimizerStep(optimizers, args.graph_muon)
+    update = OptimizerStep(optimizers, args.graph_muon, args.dynamic_muon)
     description = dict(
         commit=revision(),
         config=vars(cfg),
@@ -253,7 +255,7 @@ def train(args):
                 "time/segment_s": time.monotonic() - begin,
                 "runtime/micro": cfg.micro_batch_size,
                 "runtime/accumulation": cfg.grad_accum_steps,
-                "runtime/graph_muon": int(update.graph is not None and mult == 1.0),
+                "runtime/graph_muon": int(update.replayed),
             }
             if step % args.eval_every == 0 or step == steps:
                 eval_start = time.monotonic()
@@ -324,7 +326,9 @@ if __name__ == "__main__":
     parser.add_argument("--stop-after", type=int, default=None)
     parser.add_argument("--snapshot-step", type=int, default=None)
     parser.add_argument("--resume", action="store_true")
-    parser.add_argument("--graph-muon", action="store_true")
+    capture = parser.add_mutually_exclusive_group()
+    capture.add_argument("--graph-muon", action="store_true")
+    capture.add_argument("--dynamic-muon", action="store_true")
     parser.add_argument("--compile", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--wandb", choices=("online", "offline", "disabled"), default="online")
     parser.add_argument("--group", default="p500")

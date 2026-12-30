@@ -39,7 +39,7 @@ def benchmark(a):
     torch.set_float32_matmul_precision("high")
     model = architecture(cfg).to(device).train()
     opts = build_optimizers(model, cfg)
-    update = OptimizerStep(opts, a.graph_muon)
+    update = OptimizerStep(opts, a.graph_muon, a.dynamic_muon)
     ckpt = parent / "latest.pt"
     step, cursor = load_checkpoint(str(ckpt), model, *opts, device)
     if cursor + (a.warmup + a.measure) * span > len(buf) - 1:
@@ -56,6 +56,7 @@ def benchmark(a):
         warmup=a.warmup,
         measure=a.measure,
         graph_muon=a.graph_muon,
+        dynamic_muon=a.dynamic_muon,
         gpu=torch.cuda.get_device_name(),
         commit=revision(),
     )
@@ -131,7 +132,9 @@ if __name__ == "__main__":
     ap.add_argument("--name", required=True)
     ap.add_argument("--source", required=True)
     ap.add_argument("--micro", type=int, required=True)
-    ap.add_argument("--graph-muon", action="store_true")
+    capture = ap.add_mutually_exclusive_group()
+    capture.add_argument("--graph-muon", action="store_true")
+    capture.add_argument("--dynamic-muon", action="store_true")
     ap.add_argument("--warmup", type=int, default=4)
     ap.add_argument("--measure", type=int, default=30)
     ap.add_argument("--wandb", choices=("online", "offline", "disabled"), default="online")
