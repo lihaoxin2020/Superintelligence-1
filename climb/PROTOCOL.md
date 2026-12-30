@@ -70,3 +70,9 @@ Added after the first 393,216,000 positions of C. The development means of B and
 The architecture comparisons at seed 1337 use the data recipe with the lowest final 500M development mean at that seed. Use the two-seed average of the final 500M means to choose a recipe for the subsequent short optimizer screen. Keep the original requirement of 0.02 nats and improvement in at least three domains for a meaningful data claim. Ranking two near-tied means to choose a control does not make the gap meaningful.
 
 Report both final seeds and paired text intervals separately. A pair of model initializations is too small a sample to estimate the distribution across runs. The shuffled-baseline and architectural experiments are separate exploratory results.
+
+## Inference checks on the new paths
+
+Before the first held-out point in D, we added two ways to probe what this model uses after training. First set each learned residual query to zero, which makes its source weights uniform. Also replace each routing distribution with its own mean, estimated on eight fixed 2,048-token windows from the training file. The latter keeps the layer's average preferences for particular input blocks and removes variation across tokens. The estimate uses the original network throughout calibration. Distributions can change once earlier layers have been altered.
+
+For E, temporarily set the bigram projection to zero. Re-score the same held-out texts, using identical labels and paired intervals. In both experiments all changes occur in memory on copies of the weights. A large loss increase would show reliance on a pathway that the rest of the network adapted to. It cannot establish that the pathway helps when we train from scratch. B versus D and B versus E are the training comparisons.

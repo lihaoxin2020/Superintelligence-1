@@ -36,7 +36,15 @@ def values(name):
         with np.load(path, allow_pickle=False) as f:
             return {k: f[k] for k in DEV}
     model, info = load_model(name)
-    samples = dev_data()
+    losses = position_costs(model, dev_data())
+    AUDIT.mkdir(exist_ok=True, parents=True)
+    np.savez_compressed(path, **losses)
+    write_json(receipt, dict(model=info, holdouts=dev_ids(), sha256=digest(path)))
+    return losses
+
+
+@torch.inference_mode()
+def position_costs(model, samples):
     losses = {}
     for k, buf in samples.items():
         ids = torch.as_tensor(buf.astype(np.int64), device="cuda")
@@ -52,9 +60,6 @@ def values(name):
         losses[k] = torch.cat(chunks).cpu().float().numpy()
         if not np.isfinite(losses[k]).all():
             raise ValueError("nonfinite per-position loss")
-    AUDIT.mkdir(exist_ok=True, parents=True)
-    np.savez_compressed(path, **losses)
-    write_json(receipt, dict(model=info, holdouts=dev_ids(), sha256=digest(path)))
     return losses
 
 

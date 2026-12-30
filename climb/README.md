@@ -380,3 +380,14 @@ CUDA_VISIBLE_DEVICES="" python -m climb.selection preview \
 For the actual selection, replace `preview` with `freeze` and provide the chosen entries. Use repeated `--choices role=name` and `--math role=name` arguments. A model can fill more than one role. The receipt includes the full ancestry of the selected checkpoints, all blend coefficients, evaluator file hashes, dataset hashes and decoding settings. The default path is `$SI_ROOT/audit/selection.json`. Record its SHA-256 externally before generating any test answers. The command refuses to replace a prior selection or to start one after a test run is logged in the experiment root.
 
 After running the listed evaluations with `--suite test` and verifying them with `climb.verify_eval --online`, run `CUDA_VISIBLE_DEVICES="" python -m climb.selection check`. Compare the digest it prints with the original receipt digest. This checks the local record of the runs. It cannot establish anything about independent benchmarks or the training history of an external release.
+
+### Probing the architecture
+
+After training a routing or bigram variant, use the following commands. The intervention runs on the isolated trained network and saves measurements separately. It has no effect on the saved weights.
+
+```bash
+python -m climb.intervene d01-attnres-73m-500m
+python -m climb.intervene e01-bigram-73m-500m
+```
+
+The routing probe computes per-layer means on eight training windows. It measures held-out loss with those fixed means and with uniform weights. The bigram probe measures the change after disabling the new input projection. The per-domain and paired results are in the respective `-pathways/complete.json` files. The protocol describes what these checks can establish.

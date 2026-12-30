@@ -1,0 +1,179 @@
+"""Measure reliance on residual routing or adjacent-token lookups after training."""
+
+import argparse
+from contextlib import contextmanager
+import json
+import math
+
+import numpy as np
+import torch
+
+from climb.checkpoint import load_model, run_dir
+from climb.fetch import ROOT, digest
+from climb.runtime import EOS, Journal, dev_data, dev_ids, revision, write_json
+from climb.sensitivity import compare, position_costs, values
+from model import BlockAttnRes
+
+
+def gates(model):
+    return {k: m for k, m in model.named_modules() if isinstance(m, BlockAttnRes)}
+
+
+def weights(module, args):
+    blocks, partial = args
+    sources = blocks if partial is None else blocks + [partial]
+    if len(sources) == 1:
+        return sources[0].new_ones((1, *sources[0].shape[:2]))
+    keys = module.key_norm(torch.stack(sources, dim=0))
+    scores = torch.einsum("d,mbtd->mbt", module.query.float(), keys.float())
+    return scores.softmax(dim=0)
+
+
+def distribution(prob):
+    """Reduce over token positions without treating the first singleton gate as attention."""
+    alpha = prob.float()
+    alpha = alpha / alpha.sum(dim=0, keepdim=True)
+    h = -(alpha * torch.clamp(alpha, min=1e-20).log()).sum(dim=0)
+    mean = alpha.mean(dim=(1, 2))
+    return dict(
+        mean=mean,
+        peak=alpha.amax(dim=0).mean(),
+        entropy=h.mean(),
+        variation=((alpha - mean[:, None, None]).abs().sum(dim=0) / 2).mean(),
+    )
+
+
+@torch.inference_mode()
+def calibration(model, ids):
+    """Collect original gates on training inputs only. No validation tuning."""
+    stats = {}
+
+    def collect(key):
+        def hook(module, args):
+            prob = weights(module, args)
+            stats[key] = distribution(prob)
+
+        return hook
+
+    modules = gates(model)
+    handles = [layer.register_forward_pre_hook(collect(key)) for key, layer in modules.items()]
+    try:
+        with torch.autocast("cuda", dtype=torch.bfloat16, enabled=ids.is_cuda):
+            model(ids, eos_token_id=EOS)
+    finally:
+        for h in handles:
+            h.remove()
+    if not stats or stats.keys() != modules.keys():
+        raise ValueError("missing routing observations")
+    return {k: {f: v.tolist() for f, v in record.items()} for k, record in stats.items()}
+
+
+def constant(mixture):
+    def route(module, args, out):
+        blocks, partial = args
+        sources = blocks if partial is None else blocks + [partial]
+        if len(sources) != len(mixture):
+            raise ValueError("routing weights do not match model")
+        if len(sources) == 1:
+            return sources[0]
+        p = out.new_tensor(mixture, dtype=torch.float32).view(-1, 1, 1)
+        alpha = p.expand(-1, *out.shape[:2])
+        v = torch.stack(sources, dim=0)
+        return torch.einsum("mbt,mbtd->btd", alpha, v.float()).to(v.dtype)
+
+    return route
+
+
+@contextmanager
+def fixed_gates(model, stats):
+    handles = []
+    try:
+        for key, layer in gates(model).items():
+            handles.append(layer.register_forward_hook(constant(stats[key]["mean"])))
+        if not handles:
+            raise ValueError("no residual gates")
+        yield
+    finally:
+        for h in handles:
+            h.remove()
+
+
+@contextmanager
+def zero_parameters(params):
+    params = list(params)
+    if not params:
+        raise ValueError("no parameters")
+    original = [p.detach().clone() for p in params]
+    try:
+        with torch.no_grad():
+            for p in params:
+                p.zero_()
+        yield
+    finally:
+        with torch.no_grad():
+            for p, v in zip(params, original, strict=True):
+                p.copy_(v)
+
+
+def sample_training(source, device, seed):
+    meta = json.loads((run_dir(source) / "training.json").read_text())["dataset"]
+    name = f"{meta['recipe']}-{meta['total_tokens']}-{meta['seed']}"
+    path = ROOT / "corpus" / name / "train.u16"
+    if digest(path) != meta["sha256"]:
+        raise ValueError("training data changed")
+    buf = np.memmap(path, dtype="<u2", mode="r")[:-1]
+    rng = np.random.default_rng(seed)
+    starts = rng.integers(0, len(buf) - 2048 + 1, size=8)
+    chunk = np.stack([buf[start : start + 2048] for start in starts]).astype(np.int64)
+    return torch.as_tensor(chunk, device=device), dict(
+        stream=meta["sha256"], seed=seed, starts=starts.tolist()
+    )
+
+
+@torch.inference_mode()
+def run(args):
+    model, info = load_model(args.source)
+    data = dev_data()
+    ref = values(args.source)
+    mask = {k: np.zeros_like(v, dtype=bool) for k, v in data.items()}
+    stats = {}
+    config = dict(source=info, holdouts=dev_ids(), reps=10000, seed=417, commit=revision())
+    if gates(model):
+        inputs, cfg = sample_training(args.source, "cuda", 47319)
+        stats = calibration(model, inputs)
+        config.update(calibration=cfg)
+        modes = {
+            "fixed": fixed_gates(model, stats),
+            "uniform": zero_parameters(layer.query for layer in gates(model).values()),
+        }
+    elif getattr(model.cfg, "bigram", False):
+        modes = {"no_lookup": zero_parameters([model.pair.proj.weight])}
+    else:
+        raise ValueError("expected a residual routing or bigram model")
+    config["modes"] = list(modes)
+    folder = run_dir(args.source + "-pathways")
+    logger = Journal(folder, config, "diagnostic", args.wandb, group="pathways")
+    try:
+        results = {}
+        for name, context in modes.items():
+            with context:
+                costs = position_costs(model, data)
+                item = compare(ref, costs, data, mask)
+                metrics = {f"{name}/{key}_delta": v["delta"] for key, v in item.items()}
+                if not all(math.isfinite(v) for v in metrics.values()):
+                    raise ValueError("nonfinite ablation")
+                results[name] = item
+                logger.log(metrics)
+                print(name, item["mean"], flush=True)
+        write_json(folder / "complete.json", dict(**config, results=results, statistics=stats))
+    except BaseException:
+        logger.close(1)
+        raise
+    logger.close()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("source")
+    parser.add_argument("--wandb", choices=("online", "offline", "disabled"), default="online")
+    run(parser.parse_args())
