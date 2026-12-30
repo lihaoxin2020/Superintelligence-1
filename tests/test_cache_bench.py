@@ -141,3 +141,43 @@ def test_replicate_seed_changes_both_histories_and_order():
     assert schedule(9) == schedule(9, original) != schedule(9, second)
     for key in MODES:
         assert sorted(block.index(key) for block in schedule(9, second)) == [0] * 3 + [1] * 3 + [2] * 3
+
+
+def test_pooled_rate_uses_elapsed_seconds():
+    from climb.report import pooled_decode
+
+    def sample(seed, rate):
+        item = dict(
+            seed=seed,
+            capacity=512,
+            batch=128,
+            prefix=352,
+            steps=16,
+            rounds=9,
+            warmup=16,
+            model_sha256="weights",
+            gpu="4090",
+            runtime="pytorch",
+            format="fp8",
+            scaling="vector",
+            positions=18432,
+            compared=1152,
+        )
+        for mode in MODES:
+            item[mode + "/aggregate_tps"] = rate if mode == "fp8" else 3000
+            item[mode + "/cache_mib"] = 330 if mode == "fp8" else 640
+        item["fp8_vs_bf16/faster_blocks"] = 7
+        item["fp8_vs_bf16/mean_kl"] = 0.001
+        item["fp8_vs_bf16/agreement"] = 0.97
+        return item
+
+    a, b = sample(1, 3000), sample(2, 6000)
+    (summary,) = pooled_decode([a, b])
+    assert summary["positions"] == 36864 and summary["compared"] == 2304
+    assert summary["fp8_tps"] == pytest.approx(4000)
+    assert summary["speedup"] == pytest.approx(1 / 3)
+    assert summary["wins"] == 14 and summary["blocks"] == 18
+    assert not pooled_decode([a, a])
+    b["fp8/cache_mib"] = 640
+    with pytest.raises(ValueError, match="storage"):
+        pooled_decode([a, b])

@@ -267,6 +267,26 @@ def recipe_data():
     return records
 
 
+def data_seed_pairs():
+    counts = []
+    for path in sorted((ROOT / "audit" / "seeds").glob("*.json")):
+        study = read(path)
+        for name, sha in study["models"].items():
+            if read(ROOT / "runs" / name / "complete.json")["checkpoint_sha256"] != sha:
+                raise ValueError("seed comparison used a different model")
+        for metric, row in study["results"].items():
+            counts.append(
+                dict(
+                    reference_arm=study["reference"],
+                    candidate_arm=study["candidate"],
+                    metric=metric,
+                    resamples=study["reps"],
+                    **row,
+                )
+            )
+    return counts
+
+
 def ten_billion_plan(recipes):
     """A proposed allocation. No source files or training inputs are created."""
     stream = "extended-2500000000-1337"
@@ -509,6 +529,10 @@ def decode_records():
                 model_sha256=cfg["parent"]["sha256"],
                 subset_sha256=cfg["input_hashes"]["subset"],
                 seed=cfg["seed"],
+                gpu=cfg.get("gpu"),
+                runtime=cfg.get("torch"),
+                format=cfg.get("kv_format"),
+                scaling=cfg.get("scale"),
                 batch=cfg["batch"],
                 capacity=cfg["capacity"],
                 prefix=cfg["prefix"],
@@ -523,9 +547,60 @@ def decode_records():
     return sorted(records, key=lambda r: (r["capacity"], r["batch"], r["run"]))
 
 
+def pooled_decode(records):
+    """Reconstruct total seconds. Do not take the arithmetic mean of rates or speedups."""
+    groups = {}
+    fields = (
+        "capacity",
+        "batch",
+        "prefix",
+        "steps",
+        "rounds",
+        "warmup",
+        "model_sha256",
+        "gpu",
+        "runtime",
+        "format",
+        "scaling",
+    )
+    for run in records:
+        key = tuple(run[k] for k in fields)
+        groups.setdefault(key, []).append(run)
+    result = []
+    for key, group in groups.items():
+        if len(set(r["seed"] for r in group)) < len(group):
+            # Repeated runs with identical seeds are useful as raw timings but are
+            # not independent samples of input histories.
+            continue
+        positions = sum(r["positions"] for r in group)
+        compared = sum(r["compared"] for r in group)
+        row = dict(zip(fields, key, strict=True))
+        row.update(
+            runs=len(group),
+            seeds=" ".join(str(r["seed"]) for r in group),
+            positions=positions,
+            compared=compared,
+            blocks=sum(r["rounds"] for r in group),
+        )
+        for path in ("torch", "bf16", "fp8"):
+            sec = sum(r["positions"] / r[path + "/aggregate_tps"] for r in group)
+            row[path + "_tps"] = positions / sec
+            sizes = {r[path + "/cache_mib"] for r in group}
+            if len(sizes) != 1:
+                raise ValueError("inconsistent cache storage")
+            row[path + "_mib"] = sizes.pop()
+        row["speedup"] = row["fp8_tps"] / row["bf16_tps"] - 1
+        row["wins"] = sum(r["fp8_vs_bf16/faster_blocks"] for r in group)
+        for metric in ("agreement", "mean_kl"):
+            row[metric] = sum(r["compared"] * r["fp8_vs_bf16/" + metric] for r in group) / compared
+        result.append(row)
+    return sorted(result, key=lambda x: (x["capacity"], x["batch"]))
+
+
 def assemble():
     support, support_effects = science_support()
     recipes = recipe_data()
+    decode = decode_records()
     repeated, transfers = passages(recipes)
     directory = ROOT / "runs"
     experiments = []
@@ -666,6 +741,7 @@ def assemble():
     return dict(
         generated=datetime.now(timezone.utc).isoformat(),
         devices=devices,
+        seed_pairs=data_seed_pairs(),
         replays=microbatch_replays(),
         profiles=verified_profiles(),
         fit_profiles=verified_profiles("fit_profiles"),
@@ -679,7 +755,8 @@ def assemble():
         evidence=support,
         evidence_effects=support_effects,
         rollouts=sampled_math(),
-        decode=decode_records(),
+        decode=decode,
+        pooled_decode=pooled_decode(decode),
         shifts=shifts,
         pathways=pathways,
         routing_weights=routing_weights,
@@ -717,6 +794,7 @@ def export(out):
         "evidence_effects",
         "rollouts",
         "decode",
+        "pooled_decode",
         "shifts",
         "pathways",
         "visibility",
@@ -725,6 +803,7 @@ def export(out):
         "pair_exposure",
         "cooldown",
         "devices",
+        "seed_pairs",
         "recipes",
         "plan_10b",
         "repetition",

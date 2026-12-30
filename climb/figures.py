@@ -430,10 +430,69 @@ def order_curves(data, out):
     f.save(out / "order.svg")
 
 
+def cache_speed(data, out):
+    rows = [
+        r
+        for r in data["pooled_decode"]
+        if set(r["seeds"].split()) == {"13841", "38345"}
+        and r["steps"] == 16
+        and r["rounds"] == 9
+        and r["warmup"] == 16
+    ]
+    shapes = [(16, 512), (128, 512), (512, 512), (1024, 512), (128, 2048), (256, 2048)]
+    if [(r["batch"], r["capacity"]) for r in rows] != shapes:
+        return
+    f = Figure(
+        655,
+        "A smaller KV cache pays off at larger batches",
+        "One RTX 4090, 73M weights in BF16. Two input samples per setting and 18 timed blocks per method.",
+    )
+    f.text(42, 141, "Batch", 17, INK, 650)
+    f.text(191, 141, "Slots", 17, INK, 650, "end")
+    f.text(228, 141, "Decode throughput in tokens/s", 17, INK, 650)
+    f.text(803, 141, "BF16", 17, COLORS[0], 650, "end")
+    f.text(912, 141, "FP8", 17, COLORS[2], 650, "end")
+    f.text(1035, 141, "Change", 17, INK, 650, "end")
+
+    def x(t):
+        return 229 + 448 * t / 120000
+
+    for t in (0, 40000, 80000, 120000):
+        f.line(x(t), 162, x(t), 560, LINE)
+        f.text(x(t), 585, f"{t//1000}k" if t else "0", 16, GRAY, 400, "middle")
+    for i, r in enumerate(rows):
+        y = 187 + i * 63 + (28 if i >= 4 else 0)
+        f.text(42, y + 7, f"{r['batch']:,}", 20, INK, 600)
+        f.text(191, y + 7, f"{r['capacity']:,}", 20, INK, 500, "end")
+        for key, dy, color, col in [("bf16", -8, COLORS[0], 803), ("fp8", 8, COLORS[2], 912)]:
+            rate = r[key + "_tps"]
+            f.line(x(0), y + dy, x(rate), y + dy, color, 12)
+            f.text(col, y + 7, f"{rate:,.0f}", 19, color, 600, "end")
+        delta = r["speedup"] * 100
+        f.text(1035, y + 7, f"{delta:+.1f}%".replace("-", "−"), 20, INK, 650, "end")
+    f.line(42, 422, 1035, 422, LINE)
+    f.line(42, 603, 1035, 603)
+    f.text(
+        42,
+        633,
+        "Both methods use the same attention code. Timings include cache writes and token selection, excluding prefill.",
+    )
+    f.save(out / "cache.svg")
+
+
 def export(out):
     out.mkdir(parents=True, exist_ok=True)
     data = assemble()
-    for chart in (shares, throughput, curves, routing, routing_map, pair_penalty, order_curves):
+    for chart in (
+        shares,
+        throughput,
+        curves,
+        routing,
+        routing_map,
+        pair_penalty,
+        order_curves,
+        cache_speed,
+    ):
         chart(data, out)
 
 

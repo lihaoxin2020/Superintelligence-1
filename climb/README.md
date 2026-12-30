@@ -565,3 +565,15 @@ For each width the audit draws 131,072 distinct starting positions uniformly fro
 These statistics describe repeated windows. They cannot be interpreted as the share of redundant training tokens or the number of duplicate documents. See [the sampling plan](PROTOCOL.md#repeated-passages-within-one-training-stream).
 
 See the [10B curation plan](SCALING.md) for a prospective larger mixture and the difference between its source targets and the 2.5B input file. Choose **Proposal** in the dashboard's data table to inspect the targets and the minimum additional supply needed from each dataset.
+
+### Comparing two initializations on the same development items
+
+After the individual runs pass `climb.verify --online`, their science results pass `climb.verify_eval --online` and their text blocks have been saved by the pairwise comparisons, use the command below.
+
+```bash
+CUDA_VISIBLE_DEVICES="" python -m climb.seed_pairs
+```
+
+Use `--arms a b` for an early comparison with just two completed recipes. The command resamples items within domains, keeping all four predictions on each item together. The intervals describe the fixed trained copies. The report exports the combined comparisons and gains and losses per question group to `data/seed_pairs.csv`. For separate results per model seed use `data/effects.csv`.
+
+For decoding experiments see `data/decode.csv` for verified individual runs and `data/pooled_decode.csv` for throughputs pooled by total time with the same model, hardware and block settings. If a configuration has multiple trials on the same seed, the report keeps the individual rows and omits a pooled estimate for that configuration.

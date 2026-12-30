@@ -108,3 +108,9 @@ After the first six pilots, before starting the longer pretraining run, measure 
 Find the first exact occurrence of every sampled sequence in that same file, comparing all token IDs. Count how often an earlier document contains the same sequence. Show whether that first copy is in the same source. Report repeats within the sampled document separately. Count by eligible starting position, so two adjacent overlapping windows are separate possible observations. Intervals measure sampling error in estimating a proportion for a fixed file. They do not cover variation across datasets or training runs.
 
 Use this as a check on the data behind the longer budget and as guidance for a possible 10B-token recipe. Code, boilerplate and repeated instructions can yield matches without indicating a duplicate document. Keep the comparison with evaluation sets separate.
+
+## Do different initializations change the same answers?
+
+The first two A-to-B science development changes rounded to the same +1.27 points. The individual paired intervals included zero. As an exploratory follow-up, check whether the same questions changed from wrong to right or from right to wrong under both initializations. Include all three pairs of data recipes. Keep selection unchanged.
+
+For an interval on the mean change across these two trained pairs, resample questions within each science domain and 8,192-position blocks within each text domain. Keep the four observations on an item together. Do not count a question twice because two models answered it. For each bootstrap sample average the two changes on those same items. Report the ordinary mean over tasks and the source-level counts. These intervals condition on the two available initializations. They do not estimate uncertainty over the choice of initialization.
