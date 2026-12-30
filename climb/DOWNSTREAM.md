@@ -57,3 +57,15 @@ For the unmodified and supervised models, split accuracy by whether there is exa
 Before the first B math comparison, reserve a third arm in addition to the original training examples and the original examples plus hosted stories. Append examples from the public math pools instead of the stories. Take whole records from the prepared GSM8K training set, its checked short version, the rephrased training questions and the OpenMath agreement pool. Use the same unmodified assistant masks. Match each added sequence's total token length and match the total count of assistant labels over all additions. Use each public record once before repeating it within a length group. Choose records using training lengths only. No generation or model score is used for this selection.
 
 The added records keep their index within the pool. Verify that the two expanded fits use the same batching order, padded shapes, positions, step count and learning rates. Counts of supervised tokens within an individual update may differ. Some public prompts are repeated from the initial pool or shared by alternative explanations. The comparison is between two ways to spend an extra token budget. It cannot isolate the value of a particular generator, the wording, the difficulty or the novelty of the questions.
+
+## Supplying the last operation on development questions
+
+The early scratch math model gave many unfinished answers. To see how much easier the last part of a solution is, consider only our 512-question GSM8K development split. Use the [exact annotation checker](equations.py) to require that each calculation is correct as written and that the last result is the final answer. Require that the final line is one binary operation on two nonnegative integers with a nonnegative integer result. This gives 380 items, with 99 additions, 129 subtractions, 67 multiplications and 85 divisions. We fixed this subset before conditioning the models on any reference steps.
+
+Compare three observations on the same items.
+
+1. Retrieve the ordinary, unassisted greedy correctness from the audited 512-token run.
+2. Append the opening reasoning tag and the last equation up through the equals sign, with the two numbers and operator supplied. Greedily continue for up to 24 tokens. Read only a leading numeric value and reject clearly unfinished arithmetic. Missing numbers count as errors.
+3. Also supply all preceding checked arithmetic lines in order and repeat that last-step measurement.
+
+Show how often the target already appeared as a digit sequence in the question or supplied trace. Report the other cases separately. The original question stays in all prompts. The format differs from many natural-language explanations and one training variant explicitly uses short traces. The last two measurements are assisted completion tasks and can benefit from copying or memorization. A difference from ordinary answering cannot be interpreted as a count of errors in choosing a plan. Keep all three measures separate from the primary test and from selection.

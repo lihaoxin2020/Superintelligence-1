@@ -73,6 +73,11 @@ footer{margin-top:44px;border-top:1px solid var(--border);padding-top:13px}
 <div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>ARC-Easy</th><th>ARC-Challenge</th><th>SciQ</th><th>Mean</th></tr></thead><tbody id="scorerows"></tbody></table></div></section>
 <section id="arithmetic" hidden><h2>Greedy math accuracy</h2><p>One generated answer per question, up to 512 new tokens. Missing or invalid answers count as errors. The development holdout comes from the GSM8K training split and may be familiar to the release. The proxy consists of 1,024 separate numeric problems from OpenMathInstruct-2.</p>
 <div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>Split</th><th>Questions</th><th>Correct</th><th>Invalid</th><th>Accuracy</th></tr></thead><tbody id="mathrows"></tbody></table></div></section>
+<section id="calculation" hidden><div class="info"><h2>Can the model finish an equation?</h2>
+<select aria-label="Arithmetic subset" id="arithmeticgroup"><option value="all">All eligible</option><option value="unseen">Answer absent from prefix</option><option value="visible">Answer visible in prefix</option><option value="plus">Addition</option><option value="minus">Subtraction</option><option value="times">Multiplication</option><option value="divide">Division</option></select></div>
+<p>We give the model the final operation or the complete arithmetic trace up to the last equals sign on a subset of GSM8K development questions. These assisted tasks measure completion of a supplied calculation. The ordinary answers come from the original unassisted evaluation.</p>
+<div class="scroll"><table><thead><tr><th>Model · W&amp;B</th><th>Questions</th><th>Ordinary</th><th>Final operation</th><th>All steps</th><th>Unparsed with all steps</th></tr></thead><tbody id="calculationrows"></tbody></table></div>
+<p class="fine">The eligible subset requires a checked solution ending in one integer operation. Visibility checks whether the answer digits occur as a whole number in the question or supplied trace. <a href="data/last_equations.csv">Counts</a> · <a href="data/last_equation_effects.csv">Paired differences</a></p></section>
 <section id="passages" hidden><h2>How much did the passage help?</h2>
 <p>Accuracy on the same 1,000 SciQ validation questions with the original, blank or swapped passage. Answer options stay fixed. The right-hand columns group the original questions by how many options appear literally in the passage.</p>
 <div class="scroll"><table><thead><tr><th>Model · W&amp;B</th><th>Original</th><th>Removed</th><th>Swapped</th><th>One match</th><th>Several</th><th>None</th></tr></thead><tbody id="passagerows"></tbody></table></div>
@@ -265,6 +270,15 @@ if(report.recipes?.length){
  }
  el('recipe').onchange=sourceTable;
  sourceTable();
+}
+if(report.last_equations?.length){
+ el('calculation').hidden=false;
+ function arithmeticRows(){
+  const rows=report.last_equations.filter(r=>r.group===el('arithmeticgroup').value);
+  el('calculationrows').innerHTML=rows.map(r=>tr([link(r.url,r.name),fmt(r.n),pct(r.original/r.n),pct(r.equation/r.n),pct(r.trace/r.n),fmt(r.trace_invalid)])).join('');
+ }
+ el('arithmeticgroup').onchange=arithmeticRows;
+ arithmeticRows();
 }
 if(report.rate_pilots?.length){
  el('rates').hidden=false;

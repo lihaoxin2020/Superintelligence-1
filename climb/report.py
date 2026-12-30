@@ -502,6 +502,28 @@ def pair_features():
     return sorted(magnitudes, key=lambda x: x["tokens"]), exposure
 
 
+def last_equations():
+    scores, changes = [], []
+    for path in sorted((ROOT / "audit" / "arithmetic").glob("*-last-equation-online.json")):
+        name = path.name.removesuffix("-last-equation-online.json")
+        folder = ROOT / "runs" / (name + "-last-equation")
+        run = read(folder / "run.json")
+        card = read(folder / "complete.json")
+        receipt = read(path)
+        if (
+            receipt["wandb"]["id"] != run["id"]
+            or receipt["sha256"] != card["settings"]["model"]["sha256"]
+            or receipt["outputs"] != card["outputs"]
+            or receipt["original"] != card["settings"]["original"]
+        ):
+            raise ValueError("arithmetic diagnostic changed")
+        for group, values in card["result"]["groups"].items():
+            scores.append(dict(name=name, url=run["url"], group=group, **values))
+        for effect, values in card["result"]["comparisons"].items():
+            changes.append(dict(name=name, effect=effect, **values))
+    return scores, changes
+
+
 def science_support():
     records, paired = [], []
     folder = ROOT / "audit" / "evidence"
@@ -618,6 +640,7 @@ def pooled_decode(records):
 
 def assemble():
     rate_pilots, rate_effects = rate_study()
+    arithmetic, arithmetic_effects = last_equations()
     support, support_effects = science_support()
     recipes = recipe_data()
     decode = decode_records()
@@ -764,6 +787,8 @@ def assemble():
         seed_pairs=data_seed_pairs(),
         rate_pilots=rate_pilots,
         rate_effects=rate_effects,
+        last_equations=arithmetic,
+        last_equation_effects=arithmetic_effects,
         replays=microbatch_replays(),
         profiles=verified_profiles(),
         fit_profiles=verified_profiles("fit_profiles"),
@@ -828,6 +853,8 @@ def export(out):
         "seed_pairs",
         "rate_pilots",
         "rate_effects",
+        "last_equations",
+        "last_equation_effects",
         "recipes",
         "plan_10b",
         "repetition",

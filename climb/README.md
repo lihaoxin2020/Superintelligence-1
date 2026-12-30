@@ -591,7 +591,7 @@ For decoding experiments see `data/decode.csv` for verified individual runs and 
 
 ### Following development accuracy over a longer run
 
-When starting the 2.5B run with validation every 1,000 updates, add `--snapshot-step 4000 --snapshot-step 8000 --snapshot-step 13000 --snapshot-step 17000`. The snapshots retain optimizer state for these four steps, requiring about 4 GiB of extra disk space. The example below takes the original training name in `RUN`.
+When starting the 2.5B run with validation every 1,000 updates, add `--snapshot-step 4000 --snapshot-step 8000 --snapshot-step 13000 --snapshot-step 17000`. The snapshots retain optimizer state for these four steps, requiring about 2.43 GiB of extra disk space. The example below takes the original training name in `RUN`.
 
 ```bash
 for step in 4000 8000 13000 17000
@@ -604,3 +604,14 @@ CUDA_VISIBLE_DEVICES="" python -m climb.verify_eval --online "snapshot-${RUN}-40
 ```
 
 The snapshot loader checks the requested step, training receipt, dataset hash, processed positions and recorded validation metrics against the training journal. It only accepts development evaluation. A test run requires a completed checkpoint. Wait for W&B to index the full histories before the online check.
+
+### Checking the last operation
+
+After verifying the normal math development runs, use the [development-only diagnostic](DOWNSTREAM.md#supplying-the-last-operation-on-development-questions) to measure how often the model can finish a supplied equation. The code fixes the GSM8K training holdout and has no option for test data.
+
+```bash
+python -m climb.last_equation released a01-math
+CUDA_VISIBLE_DEVICES="" python -m climb.last_equation released a01-math --verify
+```
+
+The first command stores only the generated suffixes and aggregate results locally. W&B receives the counts. The second command reconstructs the examples, checks the original evaluation digest, rescores the generated token IDs and matches the W&B summary. Run the check after indexing. For offline measurement use `--offline` on both commands after the corresponding offline evaluation checks.
