@@ -14,7 +14,7 @@ from climb.decode import Decoder
 from climb.fetch import SOURCES, digest, paths, raw_path
 from climb.prepare import rows
 from climb.runtime import Journal, revision, write_json
-from grpo import _normalize_answer, extract_answer
+from grpo import _has_think_format, _normalize_answer, extract_answer
 
 SUFFIX = "\n\nPut your final answer inside \\boxed{}."
 VERSION = "math-medium-1"
@@ -73,6 +73,7 @@ def answer_record(i, text, gold, length, limit):
         prediction=pred,
         length=length,
         at_limit=int(length == limit),
+        think_and_boxed=int(_has_think_format(text)),
     )
 
 
@@ -110,11 +111,29 @@ def generate_answers(model, tok, items, batch=128, budget=512, graph=True, dump=
         se=float(correct.std(ddof=1) / np.sqrt(len(items))) if len(items) > 1 else 0.0,
         invalid=sum(1 - r["valid"] for r in records),
         at_limit=sum(r["at_limit"] for r in records),
+        think_and_boxed=sum(r["think_and_boxed"] for r in records),
         truncated_prompts=truncated,
         avg_length=total / len(items),
         seconds=seconds,
         completion_tps=total / seconds,
     )
+
+
+def by_calculations(records, references):
+    """Count annotated calculations in the gold GSM8K rationale, only after scoring."""
+    groups = {"0to2": [], "3to4": [], "5plus": []}
+    for i, (row, ex) in enumerate(zip(records, references, strict=True)):
+        if row["id"] != i:
+            raise ValueError("unexpected GSM8K item order")
+        n = ex["answer"].count("<<")
+        key = "0to2" if n <= 2 else "3to4" if n <= 4 else "5plus"
+        groups[key].append(row)
+    result = {}
+    for k, items in groups.items():
+        if items:
+            result[f"calc_{k}_n"] = len(items)
+            result[f"calc_{k}_pass1"] = sum(r["correct"] for r in items) / len(items)
+    return result
 
 
 def run(a):
@@ -149,6 +168,8 @@ def run(a):
                 raise ValueError("unparsed gold answer")
             with (folder / f"{task}-outputs.jsonl").open("w") as out:
                 records, stats = generate_answers(model, tok, items, a.batch, a.budget, a.graph, dump=out)
+            if task.startswith("gsm8k"):
+                stats.update(by_calculations(records, gsm_rows(a.suite)))
             write_json(folder / f"{task}.json", records)
             result = {f"{task}/{k}": v for k, v in stats.items()}
             metrics.update(result)

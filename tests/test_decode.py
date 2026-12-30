@@ -76,3 +76,20 @@ def test_greedy_answer_parsing_and_prompt():
     assert answer_record(0, r"\boxed{\frac{3}{4}}", "0.75", 12, 512)["correct"]
     bad = answer_record(0, "maybe 16", "16", 512, 512)
     assert bad["correct"] == 0 and bad["valid"] == 0 and bad["at_limit"] == 1
+
+
+def test_math_diagnostics_never_change_the_denominator():
+    from climb.math_eval import by_calculations, answer_record
+
+    records = [
+        answer_record(i, r"<think>x</think> \boxed{9}" if i % 2 else "", "9", 5, 10) for i in range(5)
+    ]
+    refs = [{"answer": "<<1+2=3>>" * count} for count in [2, 3, 4, 5, 1]]
+    assert sum(r["think_and_boxed"] for r in records) == 2
+    summary = by_calculations(records, refs)
+    assert summary["calc_0to2_n"] == 2
+    assert summary["calc_3to4_pass1"] == 0.5
+    assert summary["calc_5plus_pass1"] == 1
+    assert sum(n for k, n in summary.items() if k.endswith("_n")) == len(records)
+    with pytest.raises(ValueError):
+        by_calculations(records[::-1], refs)
