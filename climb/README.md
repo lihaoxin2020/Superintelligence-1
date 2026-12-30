@@ -501,3 +501,13 @@ CUDA_VISIBLE_DEVICES="" python -m climb.fit_profile profile-b01-standard profile
 ```
 
 The paired prefix check uses the first six updates for warmup and the remaining 50 for elapsed time. It replays the full batch plan on the CPU to verify token and label counts. The online option checks every timing and training metric used for the comparison. Prefix runs have their own W&B group and cannot be resumed as training runs. Use `data/fit_profiles.csv` in the generated dashboard directory for the measurements.
+
+### Checking the document-order comparison
+
+```bash
+CUDA_VISIBLE_DEVICES="" python -m climb.order_audit
+```
+
+This recovers the document sampler’s source draws, checks per-phase document and token totals, then hashes the original fragments in the permuted order to recover the second training stream exactly. It counts the tokens each prediction can attend to directly, including the current input. The first input in a document or 2,048-token row can see only itself. The last word still predicts EOS. An input of EOS has no loss. Other layers can carry information farther than a single local attention window.
+
+See `data/visibility.csv` for the same prediction in each file, aggregated by source and attention window. The file `data/order_sources.csv` records source positions over each interval between validation points and at the 350M mixture boundary. These two files use different units. The first counts supervised labels. The second counts all positions including EOS.

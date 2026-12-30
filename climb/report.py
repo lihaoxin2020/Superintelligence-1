@@ -488,6 +488,13 @@ def assemble():
                     step=d["step"],
                 )
             )
+    permutation = ROOT / "audit" / "baseline-shuffled-500000000-1337" / "visibility.json"
+    audit = read(permutation) if permutation.exists() else {}
+    for exp in experiments:
+        if exp["name"] in ("a01-si1-73m-500m", "f01-shuffled-73m-500m") and audit:
+            key = "original" if exp["recipe"] == "baseline" else "shuffled"
+            if exp["data_hash"] != audit[key]:
+                raise ValueError("order comparison used a different stream")
     devices = []
     for exp in [*experiments, *fits]:
         receipt = ROOT / "audit" / "runs" / (exp["name"] + "-online.json")
@@ -509,6 +516,8 @@ def assemble():
         shifts=shifts,
         pathways=pathways,
         routing_weights=routing_weights,
+        visibility=audit.get("visibility", []),
+        order_sources=audit.get("sources", []),
         pair_norms=pair_norms,
         pair_exposure=pair_exposure,
         cooldown=cooldown,
@@ -539,6 +548,8 @@ def export(out):
         "fits",
         "shifts",
         "pathways",
+        "visibility",
+        "order_sources",
         "pair_norms",
         "pair_exposure",
         "cooldown",

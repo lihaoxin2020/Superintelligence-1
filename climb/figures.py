@@ -346,10 +346,94 @@ def pair_penalty(data, out):
     f.save(out / "pair_penalty.svg")
 
 
+def order_curves(data, out):
+    """Align mixture shares and loss measurements on the same training cursor."""
+    keys = ("a01-si1-73m-500m", "f01-shuffled-73m-500m")
+    selected = {r["name"]: r for r in data["experiments"] if r["complete"]}
+    if not data.get("order_sources") or not all(k in selected for k in keys):
+        return
+    runs = [selected[k] for k in keys]
+    f = Figure(
+        900,
+        "When the reading order changes",
+        "Exactly the same document fragments in two orders. Only A switches its mixture at 350M tokens.",
+    )
+    left, right = 250_000_000, 500_000_000
+    boundary = 350_000_000
+
+    def x(v):
+        return 113 + 903 * (v - left) / (right - left)
+
+    colors = (COLORS[0], COLORS[5])
+    for i, label in enumerate(("A   Original order", "F   Shuffled documents")):
+        pos = 46 + 275 * i
+        f.line(pos, 124, pos + 35, 124, colors[i], 4)
+        f.text(pos + 47, 130, label, 19, colors[i], 650)
+    f.text(1034, 130, "Final 250M positions", 18, GRAY, 400, "end")
+    code = ("code_reasoning", "nemotron_code")
+    share = []
+    for order in ("original", "shuffled"):
+        intervals = {}
+        for row in data["order_sources"]:
+            if row["order"] == order and row["source"] in code and row["end"] > left:
+                key = (max(left, row["start"]), row["end"])
+                intervals[key] = intervals.get(key, 0.0) + row["fraction"] * 100
+        share.append([(p, h) for (a, b), h in sorted(intervals.items()) for p in (a, b)])
+    train = [[(p, y) for p, y, _ in r["train"] if p >= left] for r in runs]
+    held = [[(v["tokens"], v["mean"]) for v in r["val"] if v["tokens"] >= left] for r in runs]
+    for i, (title, series, step) in enumerate(
+        (
+            ("OpenCodeReasoning and Nemotron Code   ·   share of input positions", share, 25),
+            ("Training loss   ·   trailing mean over 100 updates", train, 0.2),
+            ("Validation loss   ·   mean across the same four domains", held, 0.05),
+        )
+    ):
+        bottom = 345 + i * 210
+        f.text(44, bottom - 166, title, 20, INK, 650)
+        values = [v for points in series for _, v in points]
+        low = math.floor(min(values) / step) * step
+        high = math.ceil(max(values) / step) * step
+        if high == low:
+            high += step
+
+        def y(v):
+            return bottom - 135 * (v - low) / (high - low)
+
+        for j in range(round((high - low) / step) + 1):
+            val = low + step * j
+            f.line(x(left), y(val), x(right), y(val))
+            f.text(91, y(val) + 6, f"{val:.0f}%" if i == 0 else f"{val:.2f}", 16, GRAY, 400, "end")
+        f.line(x(boundary), y(low), x(boundary), y(high), GRAY, 2, "5 5")
+        for color, points in zip(colors, series, strict=True):
+            positions = [(x(p), y(v)) for p, v in points]
+            for first, second in zip(positions, positions[1:]):
+                f.line(*first, *second, color, 3)
+            if i == 2:
+                for point in positions:
+                    f.dot(*point, color)
+    for j in range(6):
+        p = left + j * 50_000_000
+        f.text(x(p), 802, f"{p/1e6:.0f}M", 17, INK, 650 if p == boundary else 400, "middle")
+    f.line(42, 822, 1036, 822)
+    f.text(
+        42,
+        852,
+        "The upper panel groups tokens between validation checkpoints, split at the phase boundary.",
+        17,
+    )
+    f.text(
+        42,
+        878,
+        "Loss is in nats per valid label. The training curve samples every 25 updates and the final step.",
+        17,
+    )
+    f.save(out / "order.svg")
+
+
 def export(out):
     out.mkdir(parents=True, exist_ok=True)
     data = assemble()
-    for chart in (shares, throughput, curves, routing, routing_map, pair_penalty):
+    for chart in (shares, throughput, curves, routing, routing_map, pair_penalty, order_curves):
         chart(data, out)
 
 
