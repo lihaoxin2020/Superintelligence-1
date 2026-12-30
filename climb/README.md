@@ -748,3 +748,18 @@ CUDA_VISIBLE_DEVICES='' python -m climb.compact_bench replay-actions --verify --
 The raw local journal is under `$SI_ROOT/runs/replay-actions`. The verified timings are under `$SI_ROOT/audit/compact`. The verification checks the archived action digest, prompt order, stopping times, measurements and online history.
 
 For fresh training samples the policy command accepts `--minimum 32`. The initial batch and this limit must be powers of two, and the generation limit must be a multiple of 16. This path uses ordinary random draws from the live sampler. Moving requests can change their subsequent random numbers. Only the forced replay guarantees identical token histories. After training, the standard policy verifier reconstructs the number of slots used in each batch from the stopping positions. Leaving out the option keeps the original fixed batch size.
+
+### Extra arithmetic with decimals and an integer control
+
+Prepare and verify both earlier TinyGSM collections first. The [comparison plan](DOWNSTREAM.md#a-gap-in-the-arithmetic-data) calls for more examples containing fractional quantities but still with positive integer final answers. Use the already pinned 17 input files. The grammar excludes calls, loops, and all reassignments. The additional parser reads numeric literals as exact fractions, limits intermediate results to four digits after the decimal point and requires exact floor division. Neither preparation command executes the example programs.
+
+```bash
+export CUDA_VISIBLE_DEVICES=""
+python -m climb.decimal_practice scan --workers 2
+python -m climb.decimal_pairs
+python -m climb.decimal_pairs --verify
+```
+
+The scan produces row IDs and template hashes in `$SI_ROOT/practice/decimal-scans`. The builder excludes the templates of all 1,048,576 earlier questions. It groups remaining prompts by source file and exact number of operations, ranks each side within each group and samples complete pairs up to a maximum of 262,144 pairs. A template can enter only one group. Each group therefore contributes equally to both sides. The verifier reads back the stored tokens, repeats the selection and calculations, checks for duplicates and protected questions and saves `$SI_ROOT/audit/practice-decimal.json`.
+
+For a separate continuation use `tiny_decimal_plain` and `tiny_integer_plain`, or the corresponding `_named` versions, according to the earlier development result. The two matched runs start from the same parent. After their online math evaluations are verified, run `python -m climb.decimal_scores h-integer h-decimal`. The diagnostic partitions the development questions by written quantity markers. A match can reflect wording, for instance “quarter” in a time expression. It does not mean that solving the question requires decimal arithmetic. The interaction is the accuracy difference on prompts with markers minus that on all other prompts. The intervals resample questions within each subset.

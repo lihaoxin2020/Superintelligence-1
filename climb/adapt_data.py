@@ -96,7 +96,11 @@ class Science:
 
 def get_sources(method, spec, *, use_cache=False):
     """Order matters for cross-source deduplication. Repetition is explicit."""
-    extra = {"tiny_plain", "tiny_named", "tiny_more_plain", "tiny_more_named"}
+    extra = {
+        "tiny" + variant + "_" + style
+        for variant in ("", "_more", "_integer", "_decimal")
+        for style in ("plain", "named")
+    }
     math_pools = {
         *extra,
         "equations",

@@ -43,20 +43,20 @@ def examples(path):
         yield from batch.to_pylist()
 
 
-def candidates(path):
+def candidates(path, *, extractor=extract, directory=DATA):
     """Store row indices and numerical fingerprints, without copying questions or code."""
     guard = strict_guard()
     index, _ = protected(tokenizer())
     counts = Counter()
     kept = Counter()
     rows = 0
-    target = DATA / (path.stem + ".tsv")
+    target = directory / (path.stem + ".tsv")
     temporary = target.with_suffix(".partial")
     with temporary.open("w") as file:
         for i, item in enumerate(examples(path)):
             rows += 1
             try:
-                q, steps = extract(item["question"], item["code"])
+                q, steps = extractor(item["question"], item["code"])
             except Reject as exc:
                 counts[str(exc)] += 1
                 continue
