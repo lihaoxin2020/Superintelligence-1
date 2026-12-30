@@ -12,6 +12,7 @@ import torch.nn.functional as F
 from torch.nn.attention.flex_attention import create_block_mask
 
 from climb.fetch import ROOT, digest
+from climb.optim import OptimizerStep
 from climb.runtime import (EOS, UPSTREAM, Journal, dev_data, dev_ids, evaluate,
                            experiment_config, nparams, revision, write_json)
 from model import Model
@@ -52,9 +53,21 @@ def step_batch(buf, offset, step_tokens, seq, micro, device):
     return x, y.view_as(x), n, valid
 
 
+def original_config(current, initial):
+    """Preserve the W&B launch configuration, requiring the same effective batch on resume."""
+    def comparable(cfg):
+        cfg = dict(cfg)
+        cfg["batch"] = cfg.pop("micro")*cfg.pop("accumulation")
+        return cfg
+
+    if comparable(current) != comparable(initial):
+        raise ValueError("Different configuration, effective batch or data on resume")
+    return initial
+
+
 def train(args):
     seq = 2048
-    if 64 % args.micro or args.micro <= 0:
+    if args.micro <= 0 or 64 % args.micro:
         raise ValueError("--micro must divide 64")
     cfg = experiment_config(micro_batch_size=args.micro, grad_accum_steps=64//args.micro,
                             total_tokens=args.tokens, seed=args.seed,
@@ -103,9 +116,16 @@ def train(args):
                 context=seq, attn_res_blocks=cfg.attn_res_blocks, gpu=cuda_name, holdouts=dev_ids(),
                 optimizer="NorMuon PS2-55 + AdamW", torch=str(torch.__version__), upstream=UPSTREAM,
                 compile=args.compile, precision="bf16 autocast")
+    if args.resume:
+        info = original_config(info, json.loads((folder/"run.json").read_text())["config"])
     tracker = Journal(folder, info, "pretrain", args.wandb, group=args.group, resume=args.resume)
-    write_json(folder / "training.json", dict(commit=revision(), config=vars(cfg), args=vars(args),
-                                             dataset=metadata, run_id=tracker.run.id))
+    update = OptimizerStep(optimizers, args.graph_muon)
+    description = dict(commit=revision(), config=vars(cfg), args=vars(args),
+                       dataset=metadata, run_id=tracker.run.id, start_step=start, start_token=cursor)
+    if not args.resume:
+        write_json(folder / "training.json", description)
+    else:
+        write_json(folder / f"restart-{start:06d}.json", description)
     exiting = False
 
     def request_stop(signum, frame):
@@ -148,8 +168,7 @@ def train(args):
             gnorm = torch.nn.utils.clip_grad_norm_(model.parameters(), cfg.grad_clip, error_if_nonfinite=True)
             if not torch.isfinite(total).item():
                 raise FloatingPointError(f"non-finite loss on step {step}")
-            for opt in optimizers:
-                opt.step()
+            update()
             torch.cuda.synchronize()
             elapsed = time.monotonic() - before
             cursor += spent
@@ -161,6 +180,8 @@ def train(args):
                 "speed/tokens_per_s": spent / elapsed, "speed/peak_allocated_gib": torch.cuda.max_memory_allocated()/2**30,
                 "speed/peak_reserved_gib": torch.cuda.max_memory_reserved()/2**30,
                 "time/segment_s": time.monotonic()-begin,
+                "runtime/micro": cfg.micro_batch_size, "runtime/accumulation": cfg.grad_accum_steps,
+                "runtime/graph_muon": int(update.graph is not None and mult == 1.0),
             }
             if step % args.eval_every == 0 or step == steps:
                 eval_start = time.monotonic()
@@ -200,6 +221,7 @@ if __name__ == "__main__":
     parser.add_argument("--eval-every", type=int, default=500)
     parser.add_argument("--stop-after", type=int, default=None)
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--graph-muon", action="store_true")
     parser.add_argument("--compile", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--wandb", choices=("online","offline","disabled"), default="online")
     parser.add_argument("--group", default="p500")

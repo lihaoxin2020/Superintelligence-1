@@ -11,6 +11,7 @@ import torch.nn.functional as F
 
 from climb.fetch import digest, ROOT
 from climb.pretrain import masks, step_batch
+from climb.optim import OptimizerStep
 from climb.runtime import Journal, experiment_config, write_json, revision
 from model import Model
 from train import build_optimizers, load_checkpoint, _lr_multiplier, _set_lr
@@ -38,13 +39,14 @@ def benchmark(a):
     torch.set_float32_matmul_precision("high")
     model = Model(cfg).to(device).train()
     opts = build_optimizers(model, cfg)
+    update = OptimizerStep(opts, a.graph_muon)
     ckpt = parent/"latest.pt"
     step, cursor = load_checkpoint(str(ckpt), model, *opts, device)
     if cursor + (a.warmup+a.measure)*span > len(buf)-1:
         raise ValueError("not enough full steps remaining")
     config = dict(source=a.source, step=step, cursor=cursor, micro=a.micro, accumulation=batch//a.micro,
                   tokens_per_update=span, checkpoint=digest(ckpt), data_hash=data["sha256"],
-                  warmup=a.warmup, measure=a.measure, gpu=torch.cuda.get_device_name(), commit=revision())
+                  warmup=a.warmup, measure=a.measure, graph_muon=a.graph_muon, gpu=torch.cuda.get_device_name(), commit=revision())
     log = Journal(folder, config, "benchmark", a.wandb, group="throughput")
 
     def loss_sum(ids, labels, blocks):
@@ -74,8 +76,7 @@ def benchmark(a):
             gnorm = torch.nn.utils.clip_grad_norm_(model.parameters(), cfg.grad_clip, error_if_nonfinite=True)
             if not torch.isfinite(total).item():
                 raise FloatingPointError("non-finite")
-            for opt in opts:
-                opt.step()
+            update()
             torch.cuda.synchronize()
             elapsed = time.perf_counter()-start
             cursor += n
@@ -106,6 +107,7 @@ if __name__ == "__main__":
     ap.add_argument("--name", required=True)
     ap.add_argument("--source", required=True)
     ap.add_argument("--micro", type=int, required=True)
+    ap.add_argument("--graph-muon", action="store_true")
     ap.add_argument("--warmup", type=int, default=4)
     ap.add_argument("--measure", type=int, default=30)
     ap.add_argument("--wandb", choices=("online", "offline", "disabled"), default="online")
