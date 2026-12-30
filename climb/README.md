@@ -131,3 +131,17 @@ To include the hosted data, run `python -m climb.instruction --stories /path/to/
 Science adaptation uses labeled training splits. Candidate continuations are presented independently to the language model. The objective combines cross-entropy over raw and character-normalized answer likelihoods with positive-answer next-token likelihood. Each answer is scored without the other choices or its position. There is no additional classifier. The prefix is repeated for each choice, so processed tokens include repeated context. Development and test questions are excluded by normalized identity and the overlap guard. This is task-specific supervised adaptation. An evaluation with zero demonstrations after task-specific training is not evidence of general zero-shot transfer.
 
 Use `--resume` with identical options for interrupted runs. Use `--epochs` and an explicit repetition count in the pool list to control reuse. Training includes every example in each specified pass. A full epoch ends at a natural example boundary and does not have a fixed token count. Labels and processed tokens are logged separately. All branches remain within the parameter budget and use the existing language modeling head.
+
+### Paired comparisons and the offline report
+
+```bash
+python -m climb.sampling --replicates 256
+python -m climb.paired text a01-si1-73m-500m b01-token-73m-500m
+python -m climb.paired test released-test b01-token-73m-500m-test
+python -m climb.paired test released-test b01-token-73m-500m-test --clean
+python -m climb.report --out ../Climb-Notes
+```
+
+Run comparisons after both models have been evaluated. The clean comparison uses the union of prompt IDs matched in all three 500M-token streams by the audit command. Deltas are candidate minus reference. Paired 95% bootstrap intervals resample contiguous 8,192-position blocks within each text domain or whole questions within each task. This measures sample uncertainty, not run-to-run variation. The sampler simulation uses random permutations of the observed lengths, ignores the handful of cross-source duplicates, and reports any exhausted replicates.
+
+The report reads the local pretraining and evaluation journals. It creates progress.html with embedded data plus CSV exports. W&B URLs are included, so review these local files before sharing.

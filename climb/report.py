@@ -1,0 +1,185 @@
+"""Create a portable, read-only report from local metric journals and data receipts."""
+import argparse
+import csv
+import json
+import statistics
+from pathlib import Path
+
+from climb.fetch import ROOT
+
+DOMAINS = ("mean", "wikitext", "fineweb_edu", "finemath", "stackv2_edu")
+FRIENDLY = {
+    "baseline": "Document sampling",
+    "quota": "Token quotas",
+    "curated": "Curated data",
+}
+SOURCES = {
+    "algebraic": "Algebraic Stack",
+    "arxiv": "arXiv",
+    "code_reasoning": "OpenCodeReasoning",
+    "cosmopedia": "Cosmopedia",
+    "finemath": "FineMath",
+    "fineweb_edu": "FineWeb-Edu",
+    "natural_reasoning": "NaturalReasoning",
+    "nemotron_code": "Nemotron Code",
+    "nemotron_math": "Nemotron Math",
+    "nemotron_science": "Nemotron Science",
+    "openwebmath": "OpenWebMath",
+    "pes2o": "peS2o",
+    "stackexchange": "Stack Exchange",
+    "stackv2_edu": "Stack V2 Edu",
+    "wiki": "Dolmino Wiki",
+}
+
+
+def read(file):
+    return json.loads(file.read_text())
+
+
+def journal(directory):
+    path = directory / "metrics.jsonl"
+    with path.open() as f:
+        return [json.loads(x) for x in f if x.endswith("\n")]
+
+
+def csv_file(path, rows):
+    if not rows:
+        return
+    fields = list(dict.fromkeys(k for r in rows for k in r))
+    with path.open("w", encoding="utf-8", newline="") as out:
+        w = csv.DictWriter(out, fieldnames=fields)
+        w.writeheader()
+        w.writerows(rows)
+
+
+def curve(folder):
+    info = read(folder / "run.json")
+    cfg = info["config"]
+    rows = journal(folder)
+    if not rows or cfg["tokens"] < 1_000_000:
+        return None
+    if (folder / "complete.json").exists() and rows[-1]["progress/tokens"] != cfg["tokens"]:
+        raise ValueError(f"bad final cursor for {folder.name}")
+    if any(r["progress/step"] != i + 1 for i, r in enumerate(rows)):
+        raise ValueError(f"gap or replay in {folder.name}")
+    labels = sum(r["train/labels"] for r in rows)
+    val = []
+    train = []
+    for i, r in enumerate(rows):
+        if "val/mean_loss" in r:
+            val.append(dict(tokens=r["progress/tokens"], **{d: r[f"val/{d}_loss"] for d in DOMAINS}))
+        if (i + 1) % 25 == 0 or i == len(rows) - 1:
+            chunk = rows[max(i - 99, 0) : i + 1]
+            train.append([r["progress/tokens"], round(statistics.mean(x["train/loss"] for x in chunk), 5)])
+    name = folder.name
+    label = FRIENDLY.get(cfg["recipe"], cfg["recipe"])
+    if cfg.get("attn_res_blocks", 0):
+        label += " + AttnRes"
+    return dict(
+        name=name,
+        label=label,
+        parameters=cfg["parameters"],
+        recipe=cfg["recipe"],
+        seed=cfg["seed"],
+        url=info["url"],
+        train=train,
+        val=val,
+        tokens=rows[-1]["progress/tokens"],
+        steps=rows[-1]["progress/step"],
+        budget=cfg["tokens"],
+        updated=rows[-1]["utc"],
+        labels=labels,
+        allocated_gib=max(r["speed/peak_allocated_gib"] for r in rows),
+        tps=statistics.median(x["speed/tokens_per_s"] for x in rows[-100:]),
+        train_seconds=sum(r["speed/step_s"] for r in rows),
+        extra_seconds=sum(r.get("eval/seconds", 0) + r.get("time/checkpoint_s", 0) for r in rows),
+        complete=(folder / "complete.json").exists(),
+        data_hash=cfg["data_hash"],
+    )
+
+
+def assemble():
+    directory = ROOT / "runs"
+    experiments = []
+    evaluations = []
+    for folder in sorted(directory.iterdir()):
+        if not (folder / "run.json").exists():
+            continue
+        if (folder / "training.json").exists() and (folder / "metrics.jsonl").exists():
+            run = curve(folder)
+            if run:
+                experiments.append(run)
+        elif (folder / "complete.json").exists():
+            data = read(folder / "complete.json")
+            if "evaluator" in data:
+                evaluations.append(
+                    dict(
+                        name=folder.name,
+                        suite=data["suite"],
+                        metrics=data["metrics"],
+                        url=read(folder / "run.json")["url"],
+                    )
+                )
+    ref = journal(directory / "ref-si1-v1.1.0")[-1]
+    reference = {d: ref[f"val/{d}_loss"] for d in DOMAINS}
+    benches = []
+    for key in ("bench08", "bench16", "bench08g", "bench16g"):
+        folder = directory / key
+        if not (folder / "complete.json").exists():
+            continue
+        b = read(folder / "complete.json")
+        benches.append(
+            dict(
+                micro=b["micro"],
+                accumulated=b["accumulation"],
+                captured=b.get("graph_muon", False),
+                tps=b["result/aggregate_tps"],
+                gib=b["profile/peak_gib"],
+                steps=b["measure"],
+                url=read(folder / "run.json")["url"],
+            )
+        )
+    sample = ROOT / "audit" / "baseline-500000000-1337" / "sampling.json"
+    shares = []
+    if sample.exists():
+        for source, values in read(sample)["sources"].items():
+            shares.append(dict(source=SOURCES.get(source, source), key=source, **values))
+        shares.sort(key=lambda s: -abs(s["observed"] - s["target"]))
+    return dict(
+        experiments=experiments,
+        reference=reference,
+        benches=benches,
+        shares=shares,
+        evaluations=evaluations,
+    )
+
+
+def export(out):
+    out.mkdir(parents=True, exist_ok=True)
+    folder = out / "data"
+    folder.mkdir(exist_ok=True)
+    data = assemble()
+    payload = json.dumps(data, ensure_ascii=False, allow_nan=False).replace("</", "<\\/")
+    (folder / "progress.json").write_text(payload + "\n")
+    csv_file(
+        folder / "validation.csv",
+        [dict(name=r["name"], **v) for r in data["experiments"] for v in r["val"]],
+    )
+    csv_file(folder / "gpu.csv", data["benches"])
+    csv_file(folder / "sampling.csv", data["shares"])
+    csv_file(
+        folder / "evaluations.csv",
+        [dict(name=e["name"], suite=e["suite"], **e["metrics"]) for e in data["evaluations"]],
+    )
+    template = Path(__file__).with_name("dashboard.html").read_text()
+    rendered = template.replace("/*RECORDS*/null", payload)
+    temp = out / "progress.partial"
+    temp.write_text(rendered, encoding="utf-8")
+    temp.replace(out / "progress.html")
+    print(out / "progress.html", len(data["experiments"]), "pretraining runs")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", type=Path, required=True)
+    export(parser.parse_args().out)

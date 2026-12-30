@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Climbing below 100M · Experiment notebook</title>
+<style>
+:root{--text:#172e35;--muted:#516870;--border:#ccd7d5;--blue:#20579c;--green:#08735a;--orange:#b74920;--paper:#fcfcf8;--panel:#f0f3ee}
+*{box-sizing:border-box}
+body{margin:0;color:var(--text);background:var(--paper);font:16px/1.48 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1130px;margin:auto;padding:35px 5vw 80px}header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--border);padding:0 0 14px;gap:12px}
+label,.tag,th{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}.tag{font-family:ui-monospace,Consolas,monospace;color:var(--green);font-size:12px}
+h1,h2{font-family:Georgia,"Times New Roman",serif;font-weight:400;line-height:1.08;margin:0;letter-spacing:-.035em}
+h1{font-size:clamp(41px,6.3vw,72px);margin:30px 0 12px}
+h2{font-size:clamp(29px,4vw,40px)}
+p{max-width:745px;color:var(--muted);margin:9px 0 16px}a{color:var(--blue);text-underline-offset:3px}
+.lead{font-size:18px}section{margin-top:46px;border-top:2px solid var(--text);padding-top:18px}
+.info{display:flex;justify-content:space-between;gap:16px;align-items:baseline;flex-wrap:wrap}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);background:var(--panel);margin:23px 0 26px;padding:18px 0}
+.kpi{padding:0 20px;border-right:1px solid var(--border)}.kpi:last-child{border:0}
+.kpi span{display:block;color:var(--muted);font-size:12px} .kpi strong{font-size:clamp(22px,3.1vw,33px);font-weight:580;font-variant-numeric:tabular-nums;letter-spacing:-.055em}
+svg{display:block;width:100%;height:auto;max-height:430px;overflow:visible}svg text{font-family:system-ui,sans-serif;fill:var(--muted);font-size:13px}
+select,button{border:1px solid #adbdba;color:var(--text);padding:8px 11px;background:white;border-radius:5px;font-size:14px}
+select{max-width:100%}button{cursor:pointer}button:hover{background:var(--panel)}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:10px 12px;white-space:nowrap;text-align:right;border-bottom:1px solid var(--border)}
+th{color:var(--muted);vertical-align:bottom}td{font-size:14px}td:first-child,th:first-child{text-align:left;padding-left:0}
+small,.fine{font-size:13px;color:var(--muted)}.fine{margin:9px 0 0}#legend{display:flex;gap:9px 18px;flex-wrap:wrap;margin:16px 0}
+#legend label{display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-weight:550;cursor:pointer;font-size:14px}
+#legend input{width:14px;height:14px;margin:0}#reading{font-size:13px;min-height:25px;color:var(--muted)}
+.chart{padding:6px 0 0}#bars{margin:24px 0 18px}.bar{display:grid;grid-template-columns:minmax(120px,200px) 1fr minmax(60px,90px) minmax(60px,90px);align-items:center;gap:10px;padding:6px 0;font-size:14px;font-variant-numeric:tabular-nums}
+.bar span:nth-last-child(1),.bar span:nth-last-child(2){text-align:right}
+.track{position:relative;background:#e9eeeb;height:7px;border-radius:1px}
+.track b{display:block;position:absolute;height:7px;left:0;background:var(--blue);border-radius:1px}
+.track i{display:block;position:absolute;top:-4px;height:15px;width:3px;background:var(--orange)}
+.bar.head{font-size:12px;color:var(--muted);font-weight:650}.dots{display:inline-block;width:10px;height:10px;border-radius:100%;margin-right:7px}
+footer{margin-top:44px;border-top:1px solid var(--border);padding-top:13px}
+[hidden]{display:none!important}
+@media(max-width:670px){main{padding:22px 18px 65px}header{flex-wrap:wrap}.grid{grid-template-columns:1fr 1fr;row-gap:18px}.kpi:nth-child(2){border:0}.kpi{padding:0 14px}
+.bar{grid-template-columns:100px 1fr 49px 49px;gap:8px;font-size:11px}.bar.head{font-size:10px}.lead{font-size:16px}td{font-size:12px}.info{gap:10px}section{margin-top:34px}}
+@media print{body{background:white}main{padding:0 15px}section{break-inside:avoid}button{display:none}}
+</style></head><body><main>
+<header><span class="tag">Sub-100M &nbsp;/&nbsp; Experiment notebook</span><small id="stamp"></small></header>
+<h1>Climbing below 100M</h1>
+<p class="lead">What can a 73M-parameter language model learn on a single RTX 4090? Follow the experiments from raw text to held-out performance.</p>
+<div id="kpis" class="grid"></div>
+<div class="info"><h2>Learning curves</h2>
+<select aria-label="Chart metric" id="metric">
+<option value="mean">Mean validation loss</option><option value="wikitext">WikiText-103</option>
+<option value="fineweb_edu">FineWeb-Edu</option><option value="finemath">FineMath</option>
+<option value="stackv2_edu">Stack V2 Edu</option><option value="train">Training loss · 100-step mean</option></select></div>
+<p class="fine">Loss in nats per supervised token. Lower is better. The dashed line is the published model rescored locally after its 20B-token pretraining and post-training.</p>
+<div id="legend"></div><div class="chart"><svg id="chart" role="img" aria-label="Validation loss by number of training tokens"></svg></div>
+<div id="reading" aria-live="polite"></div>
+<div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>Tokens</th><th>Steps</th><th>Mean loss</th><th>Speed</th><th>Peak GiB</th><th>Seed</th></tr></thead><tbody id="runs"></tbody></table></div>
+<p class="fine">Each row links to the original training log. Speed is the median over the last 100 updates, excluding evaluation and checkpoint writes. Memory is peak PyTorch tensor allocation. This snapshot works offline.</p>
+<section id="science" hidden><div class="info"><h2>Science questions</h2><select aria-label="Data split" id="split"><option value="dev">Development</option><option value="test">Final test</option></select></div>
+<p>Each model scores one answer at a time. The science score averages raw ARC-Easy accuracy, length-normalized ARC-Challenge accuracy and raw SciQ accuracy.</p>
+<div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>ARC-Easy</th><th>ARC-Challenge</th><th>SciQ</th><th>Mean</th></tr></thead><tbody id="scorerows"></tbody></table></div></section>
+<section id="arithmetic" hidden><h2>Greedy math accuracy</h2><p>One generated answer per question, up to 512 new tokens. Missing or invalid answers count as errors. The development holdout comes from the GSM8K training split and may be familiar to the release.</p>
+<div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>Split</th><th>Questions</th><th>Correct</th><th>Invalid</th><th>Accuracy</th></tr></thead><tbody id="mathrows"></tbody></table></div></section>
+<section id="data"><div class="info"><h2>Where 500M tokens went</h2><button id="toggle">Show all 15 sources</button></div>
+<p>The source sampler chooses whole documents. A long paper therefore consumes more of the budget than a short lesson. The bars show realized token shares in the first run. The marks show the nominal document shares, weighted by each phase’s token budget.</p>
+<div id="bars"></div><p class="fine">Hover over a source to see its mean length and the middle 95% of simulated token shares across 256 shuffled draws from these pools.</p></section>
+<section id="gpu"><h2>Faster updates on the 4090</h2>
+<p id="gpuintro"></p>
+<div class="scroll"><table><thead><tr><th>Microbatch × accumulation</th><th>Muon update</th><th>Tokens/s</th><th>Change</th><th>Peak GiB</th></tr></thead><tbody id="gpur"></tbody></table></div>
+<p class="fine">The benchmark replays checkpoint 500. Four warmup updates precede 30 timed updates per setting. All variants process 131,072 positions per update, including the same data, loss masks and optimizer work.</p></section>
+<footer><p class="fine">Training budgets count input positions. Scoring ignores padding and labels following a document boundary. Development loss is the arithmetic mean of four domain losses. A win on one diagnostic does not establish a general ranking.</p>
+<p class="fine"><a href="https://github.com/lihaoxin2020/Superintelligence-1/tree/climb/73m-pilot/climb">Code and protocol</a> &nbsp; · &nbsp; <a href="https://huggingface.co/plasmova/Superintelligence-1">Reference model</a></p></footer>
+</main>
+<script>
+'use strict';
+const report=/*RECORDS*/null;
+const el=id=>document.getElementById(id), fmt=(n,d=0)=>Number(n).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}),pct=x=>fmt(x*100,2)+'%';
+const esc=x=>String(x).replace(/[&<>"']/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[k]));
+const link=(url,label)=>url&&url.startsWith('https://')?'<a target="_blank" rel="noopener" href="'+esc(url)+'">'+esc(label)+'</a>':esc(label);
+const tr=cells=>'<tr>'+cells.map(v=>'<td>'+v+'</td>').join('')+'</tr>';
+const C=['#21599b','#bc4a21','#07755c','#7443ab','#126d84','#a03760','#80571d','#52586a'];
+const runs=report.experiments;
+const marked=new Set(runs.slice(0,4).map(r=>r.name));
+const stamp=runs.map(x=>x.updated).sort().at(-1);
+el('stamp').textContent='Snapshot · '+stamp.slice(0,16).replace('T',' ')+' UTC';
+const complete=runs.filter(x=>x.complete);
+const best=complete.map(x=>x.val.at(-1).mean);
+const total=runs.reduce((t,r)=>t+r.tokens,0);
+el('kpis').innerHTML=[[fmt(total/1e6,1)+'M','Pretraining tokens'],[complete.length+' / '+runs.length,'Runs finished'],[best.length?fmt(Math.min(...best),3):'In progress','Best full-run mean'],[fmt(report.reference.mean,3),'Released model mean']].map(([v,l])=>'<div class="kpi"><strong>'+v+'</strong><span>'+l+'</span></div>').join('');
+runs.forEach((r,i)=>{
+ const label=document.createElement('label'), b=document.createElement('input');b.type='checkbox';b.checked=marked.has(r.name);b.style.accentColor=C[i%C.length];
+ b.onchange=()=>{if(b.checked)marked.add(r.name);else marked.delete(r.name);curve()};label.append(b,document.createTextNode(r.name.split('-')[0].toUpperCase()+' · '+r.label));el('legend').append(label);
+ el('runs').insertAdjacentHTML('beforeend',tr(['<i class="dots" style="background:'+C[i%C.length]+'"></i>'+link(r.url,r.name),fmt(r.tokens/1e6,1)+'M',fmt(r.steps),r.val.length?fmt(r.val.at(-1).mean,4):'—',fmt(r.tps/1000,1)+'k/s',fmt(r.allocated_gib,2),r.seed]));
+});
+function curve(){
+ const svg=el('chart'), key=el('metric').value, ref=report.reference[key];
+ const W=Math.max(315,Math.round(svg.parentElement.clientWidth)), H=W>610?343:280;
+ const m={l:44,r:16,t:22,b:49};
+ const series=runs.map((r,i)=>({id:r.name.split('-')[0].toUpperCase(),name:r.name,series:key==='train'?r.train:r.val.map(x=>[x.tokens,x[key]]),color:C[i%C.length],budget:r.budget})).filter(x=>marked.has(x.name)&&x.series.length);
+ svg.setAttribute('viewBox','0 0 '+W+' '+H);svg.replaceChildren();svg.onpointermove=null;
+ const add=(t,attrs,text)=>{const n=document.createElementNS('http://www.w3.org/2000/svg',t);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);if(text!==undefined)n.textContent=text;svg.append(n);return n};
+ if(!series.length){el('reading').textContent='Choose a run with recorded metrics.';return}
+ const all=series.flatMap(x=>x.series.map(p=>p[1]));if(ref!==undefined) all.push(ref);
+ const xmin=0, xmax=Math.max(...series.map(s=>s.budget)),bottom=Math.floor((Math.min(...all)-.04)*10)/10,top=Math.ceil((Math.max(...all)+.04)*10)/10;
+ const X=t=>m.l+(W-m.l-m.r)*(t-xmin)/(xmax-xmin),Y=v=>m.t+(H-m.t-m.b)*(top-v)/(top-bottom);
+ const line=(x,y,x1,y1,c,d='')=>add('line',{x1:x,y1:y,x2:x1,y2:y1,stroke:c,'stroke-dasharray':d});
+ for(let i=0;i<=5;i++){
+  const val=bottom+(top-bottom)*i/5, y=Y(val);
+  line(m.l,y,W-m.r,y,'#d6dedb');add('text',{x:m.l-8,y:y+4,'text-anchor':'end'},fmt(val,2));
+  const v=xmax*i/5;add('text',{x:X(v),y:H-m.b+21,'text-anchor':i===5?'end':'middle'},fmt(v/1e6,0));
+ }
+ add('text',{x:W/2,y:H-4,'text-anchor':'middle'},'Training tokens (millions)');
+ if(key!=='train'){
+  line(m.l,Y(ref),W-m.r,Y(ref),'#546770','5 5');
+  add('text',{x:m.l+5,y:Y(ref)-7,style:'font-size:12px;paint-order:stroke;stroke:#fcfcf8;stroke-width:4px'},'Release '+fmt(ref,3));
+ }
+ const phase=xmax*.7;
+ line(X(phase),m.t,X(phase),H-m.b,'#adbdba','3 4');
+ if(W>430)add('text',{x:X(phase)+5,y:m.t-7,style:'font-size:11px'},'Phase 2');
+ series.forEach(s=>{
+  add('polyline',{fill:'none',stroke:s.color,'stroke-width':2.7,points:s.series.map(([t,v])=>X(t)+','+Y(v)).join(' '),'stroke-linejoin':'round','stroke-linecap':'round'});
+  if(key!=='train') for(const [t,v] of s.series) add('circle',{cx:X(t),cy:Y(v),r:4.5,fill:s.color,stroke:'#fcfcf8','stroke-width':1.5});
+ });
+ const follow=line(m.l,m.t,m.l,H-m.b,'#7f908e','2 3');follow.setAttribute('visibility','hidden');
+ const set=t=>{
+  const near=series.map(s=>{let best=s.series.reduce((a,z)=>Math.abs(z[0]-t)<Math.abs(a[0]-t)?z:a);return [s,...best]});
+  el('reading').innerHTML=near.map(([s,x,v])=>'<span style="color:'+s.color+'"><strong>'+esc(s.id)+'</strong> '+fmt(v,4)+' at '+fmt(x/1e6,1)+'M</span>').join(' &nbsp; · &nbsp; ');
+ };
+ set(xmax);svg.onpointermove=e=>{const x=Math.min(W-m.r,Math.max(m.l,e.clientX-svg.getBoundingClientRect().left));follow.setAttribute('x1',x);follow.setAttribute('x2',x);follow.setAttribute('visibility','visible');set((x-m.l)/(W-m.r-m.l)*xmax)};
+ svg.onpointerleave=()=>{follow.setAttribute('visibility','hidden');set(xmax)};
+}
+el('metric').onchange=curve;addEventListener('resize',curve);curve();
+let expanded=false;
+function bars(){
+ el('bars').innerHTML='<div class="bar head"><span>Source</span><span></span><span style="color:#b74920">Nominal</span><span style="color:#20579c">Actual</span></div>';
+ report.shares.slice(0,expanded?15:6).forEach(s=>{
+ let title=fmt(s.mean_length)+' tokens/document · simulated range '+pct(s.q025)+'–'+pct(s.q975);
+ el('bars').insertAdjacentHTML('beforeend','<div class="bar" title="'+title+'"><span>'+esc(s.source)+'</span><span class="track"><b style="width:'+s.observed*200+'%"></b><i style="left:'+s.target*200+'%"></i></span><span>'+pct(s.target)+'</span><span>'+pct(s.observed)+'</span></div>');
+ });
+ el('toggle').textContent=expanded?'Show largest changes':'Show all 15 sources';
+}
+el('toggle').onclick=()=>{expanded=!expanded;bars()};bars();el('data').hidden=!report.shares.length;
+if(report.benches.length){
+ const base=report.benches[0].tps,max=Math.max(...report.benches.map(x=>x.tps));
+ el('gpuintro').textContent='The fastest observed configuration gained '+fmt(100*(max/base-1),1)+'% in throughput. Capturing the existing Muon optimizer in a CUDA graph accounted for nearly all the difference.';
+ for(const x of report.benches) el('gpur').insertAdjacentHTML('beforeend',tr([link(x.url,x.micro+' × '+x.accumulated),x.captured?'CUDA graph':'Standard',fmt(x.tps),x.tps===base?'Baseline':'+'+pct(x.tps/base-1),fmt(x.gib,2)]));
+}else el('gpu').hidden=true;
+const science=report.evaluations.filter(x=>x.metrics['science/score']!==undefined);
+el('science').hidden=!science.length;
+function scores(){
+ const subset=science.filter(x=>x.suite===el('split').value);el('scorerows').innerHTML='';
+ if(!subset.length)el('scorerows').innerHTML='<tr><td colspan="5">No scores recorded for this split yet.</td></tr>';
+ subset.forEach(x=>el('scorerows').insertAdjacentHTML('beforeend',tr([link(x.url,x.name),...['arc_easy/acc','arc_challenge/acc_norm','sciq/acc','science/score'].map(k=>pct(x.metrics[k]))])));
+}
+if(science.some(x=>x.suite==='test'))el('split').value='test';el('split').onchange=scores;scores();
+for(const x of report.evaluations){
+ for(const task of ['gsm8k-dev','gsm8k','math500']){
+  const get=k=>x.metrics[task+'/'+k];if(get('n')===undefined) continue;
+  el('arithmetic').hidden=false;
+  el('mathrows').insertAdjacentHTML('beforeend',tr([link(x.url,x.name),esc(task.toUpperCase()),fmt(get('n')),fmt(get('correct')),fmt(get('invalid')),pct(get('pass1'))]));
+ }
+}
+</script></body></html>
