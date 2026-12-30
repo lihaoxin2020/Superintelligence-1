@@ -1,0 +1,156 @@
+"""Check the real input, effective labels, learning rates and training receipts for each step."""
+import argparse
+from datetime import datetime
+import json
+import math
+from urllib.parse import urlsplit
+
+import numpy as np
+import torch
+
+from climb.checkpoint import run_dir
+from climb.fetch import ROOT, digest
+from climb.runtime import DEV, EOS, dev_ids, write_json
+from train import _lr_multiplier
+
+
+def ensure(ok, detail):
+    if not ok:
+        raise ValueError(detail)
+
+
+def read(path):
+    return json.loads(path.read_text())
+
+
+def verify_steps(stream, cfg, rows, partial=False):
+    batch = cfg["micro_batch_size"] * cfg["grad_accum_steps"]
+    span = batch * cfg["max_seq_len"]
+    budget = cfg["total_tokens"]
+    steps = math.ceil(budget / span)
+    ensure(len(stream) == budget + 1 and stream[-2] == EOS, "stream boundary")
+    ensure(0 < len(rows) <= steps and (partial or len(rows) == steps), "missing updates")
+    valid = start = 0
+    for step, row in enumerate(rows, 1):
+        end = min(budget, start + span)
+        ensure(row["progress/step"] == step and row["progress/tokens"] == end, f"step {step} cursor")
+        ensure(math.isclose(row["progress/fraction"], end / budget), f"step {step} fraction")
+        micro = row.get("runtime/micro", cfg["micro_batch_size"])
+        accum = row.get("runtime/accumulation", cfg["grad_accum_steps"])
+        ensure(micro * accum == batch, f"step {step} batch")
+        n = end - start - int(np.count_nonzero(stream[start:end] == EOS))
+        ensure(n > 0 and n == row["train/labels"], f"step {step} labels")
+        valid += n
+        expected = cfg["lr"] * _lr_multiplier(
+            step, steps, cfg["warmup_steps"], cfg["min_lr"] / cfg["lr"], cfg["cooldown_fraction"]
+        )
+        ensure(math.isclose(row["optim/lr"], expected), f"step {step} LR")
+        for key in ["train/loss", "optim/grad_norm", "speed/step_s"]:
+            ensure(math.isfinite(row[key]) and row[key] > 0, f"step {step} {key}")
+        ensure(
+            math.isclose(row["speed/tokens_per_s"] * row["speed/step_s"], end - start), f"step {step} speed"
+        )
+        if "val/mean_loss" in row or step == steps:
+            avg = sum(row[f"val/{k}_loss"] for k in DEV) / len(DEV)
+            ensure(math.isclose(row["val/mean_loss"], avg), f"step {step} held-out loss")
+        start = end
+    return valid
+
+
+def verify_server(run, rows):
+    import wandb
+
+    parts = urlsplit(run["url"]).path.rstrip("/").split("/")
+    ensure(parts[-2:] == ["runs", run["id"]], "run ID mismatch")
+    api = wandb.Api(timeout=45)
+    online = api.run("/".join([*parts[-4:-2], run["id"]]))
+    ensure(online.state == "finished", f"server state {online.state}")
+    keys = ["progress/step", "progress/tokens", "train/labels", "optim/lr", "train/loss"]
+    history = list(online.scan_history(keys=keys, page_size=500))
+    ensure(len(history) == len(rows), f"W&B has {len(history)} rows, expected {len(rows)}")
+    for step, (local, remote) in enumerate(zip(rows, history), 1):
+        for k in keys:
+            ok = local[k] == remote[k] if k in keys[:3] else math.isclose(local[k], remote[k], rel_tol=1e-6)
+            ensure(ok, f"W&B mismatch at {step} {k}")
+    ensure(
+        math.isclose(online.summary["val/mean_loss"], rows[-1]["val/mean_loss"], rel_tol=1e-6),
+        "W&B validation mismatch",
+    )
+    return dict(id=run["id"], url=run["url"], state=online.state, matched=len(history), keys=keys)
+
+
+def report(name, remote=False):
+    folder = run_dir(name)
+    run = read(folder / "run.json")
+    info = run["config"]
+    setup = read(folder / "training.json")
+    segments = [setup] + [read(p) for p in sorted(folder.glob("restart-*.json"))]
+    end = read(folder / "complete.json")
+    cfg = setup["config"]
+    data = setup["dataset"]
+    rows = [json.loads(r) for r in (folder / "metrics.jsonl").read_text().splitlines()]
+    ensure(run["id"] == setup["run_id"] and info["holdouts"] == dev_ids(), "wrong run or holdouts")
+    ensure(len(rows) == info["steps"], "step count")
+    ensure(all(end[k] == v for k, v in rows[-1].items() if k != "utc"), "final receipt")
+    path = ROOT / "corpus" / f"{data['recipe']}-{data['total_tokens']}-{data['seed']}" / "train.u16"
+    ensure(digest(path) == data["sha256"] == end["sha256_data"] == info["data_hash"], "data digest")
+    stream = np.memmap(path, mode="r", dtype="<u2")
+    labels = verify_steps(stream, cfg, rows)
+    doc_count = sum(sum(p["documents"].values()) for p in data["phases"])
+    ensure(labels + doc_count == cfg["total_tokens"], "document count")
+    ckpt = folder / "latest.pt"
+    ensure(digest(ckpt) == end["checkpoint_sha256"], "checkpoint hash")
+    state = torch.load(ckpt, map_location="cpu", weights_only=True, mmap=True)
+    ensure(state["complete"] and state["stage"] == "pretrain", "incomplete checkpoint")
+    ensure(state["tokens_seen"] == cfg["total_tokens"] and state["step"] == len(rows), "checkpoint cursor")
+    ensure(state["metrics"]["sha256_data"] == data["sha256"], "checkpoint corpus mismatch")
+    ensure(state["metrics"]["val/mean_loss"] == end["val/mean_loss"], "checkpoint loss")
+    parameters = {}
+    for key, tensor in state["model"].items():
+        ensure(torch.isfinite(tensor).all(), f"nonfinite checkpoint tensor {key}")
+        parameters[tensor.data_ptr()] = tensor.numel()
+    ensure(sum(parameters.values()) == info["parameters"] < 100_000_000, "parameter count")
+    durations = [r["speed/step_s"] for r in rows]
+    wall = (
+        datetime.fromisoformat(rows[-1]["utc"]) - datetime.fromisoformat(rows[0]["utc"])
+    ).total_seconds() + durations[0]
+    result = dict(
+        name=name,
+        steps=len(rows),
+        tokens=state["tokens_seen"],
+        labels=labels,
+        ignored=doc_count,
+        parameters=info["parameters"],
+        sha256=end["checkpoint_sha256"],
+        train_seconds=sum(durations),
+        tokens_per_second=state["tokens_seen"] / sum(durations),
+        wall_to_last_log_seconds=wall,
+        eval_seconds=sum(r.get("eval/seconds", 0) for r in rows),
+        checkpoint_seconds=sum(r.get("time/checkpoint_s", 0) for r in rows),
+        mean_loss=end["val/mean_loss"],
+        segments=[
+            dict(
+                start=s.get("start_step", 0),
+                commit=s["commit"],
+                micro=s["config"]["micro_batch_size"],
+                accumulation=s["config"]["grad_accum_steps"],
+            )
+            for s in segments
+        ],
+    )
+    if remote:
+        result["wandb"] = verify_server(run, rows)
+    out = ROOT / "audit" / "runs"
+    out.mkdir(parents=True, exist_ok=True)
+    write_json(out / (name + ("-online" if remote else "") + ".json"), result)
+    print(json.dumps(result), flush=True)
+    return result
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("name", nargs="+")
+    parser.add_argument("--online", action="store_true")
+    args = parser.parse_args()
+    for name in args.name:
+        report(name, args.online)

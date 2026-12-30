@@ -150,3 +150,13 @@ The report reads the local pretraining and evaluation journals. It creates progr
 ### Isolating the curriculum change
 
 Pass `--snapshot-step 2500` during pretraining to preserve that checkpoint for the 500M pilot. For example, run `python -m climb.shift snapshot-b01-token-73m-500m-2500` after training. The snapshot uses hard links on the same Linux filesystem. Later saves replace the active checkpoint atomically. Frozen scoring samples 64 nonoverlapping blocks of 8 contexts per side from equal-width regions adjacent to the transition. Neither region has reached the model as of that snapshot. Both regions are training data. This diagnostic estimates a change in loss from changing inputs, separately from progress on fixed validation text.
+
+### End-of-run checks
+
+The following command audits the actual token file, per-update cursor, learning rates, valid labels, parameter count, finiteness of weights, held-out data hashes and final checkpoint receipt. It requires a completed pretraining run. With the online option, it reads every W&B training row from the server and compares the step, token count, label count, learning rate and training loss to the local log. Omit the flag for a local check.
+
+```bash
+python -m climb.verify --online a01-si1-73m-500m
+```
+
+The JSON receipt under `$SI_ROOT/audit/runs` lists the code revision and batch size at each start or restart. Its training time includes compilation and optimizer updates. Wall time starts at the first recorded update, includes any profiling break, and ends at the final local metric before W&B finishes syncing.
