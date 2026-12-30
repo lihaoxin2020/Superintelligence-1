@@ -306,6 +306,19 @@ python -m climb.pretrain --name g09-routed-73m-500m --recipe quota --group lr500
 
 After running `climb.verify --online` on the training runs, `climb.verify_eval --online` on their development science scores and `climb.paired text` on each model against B01, run `CUDA_VISIBLE_DEVICES="" python -m climb.confirm_rates`. It checks the shared data, batch, rates and schedule and writes `$SI_ROOT/audit/rate-confirmation.json`. The four models share each bootstrap draw. The contrast includes an implementation change in the five-block model.
 
+For the gradient diagnostic, add `--snapshot-step 750` to G08. We retained an identical copy of the rolling step-750 checkpoint during the original run. It also works at `$SI_ROOT/audit/spike-probe/g08-pre.pt`. The following commands reconstruct the inputs and check the ranks against all six verified training histories. Run the two replays on an idle GPU. The final calls check the label partition, gradient consistency and all reported values against W&B.
+
+```bash
+CUDA_VISIBLE_DEVICES="" python -m climb.spikes scan
+CUDA_VISIBLE_DEVICES="" python -m climb.spikes compare
+python -m climb.gradient g08
+python -m climb.gradient g09
+CUDA_VISIBLE_DEVICES="" python -m climb.gradient g08 --verify
+CUDA_VISIBLE_DEVICES="" python -m climb.gradient g09 --verify
+```
+
+Each replay keeps the original document mask and shifts only the loss mask. The two parts use the same denominator as the complete batch. The `remaining_mean_norm` column rescales the remaining gradient by the number of its own labels. Only G09 replays from the weights immediately before each update. All five G08 batches share one frozen state.
+
 The longer run uses the separate extended pools. The two percentage tables in [long_mix.py](long_mix.py) allocate exactly 70% and 30% of training positions. This is a new mixture, so the difference from a 500M run will include both more data and changes in the data sources. The script verifies the packed file, scans all benchmark prompts, then independently scans the full math prompts and versions without their first token. Inspect the local summary and the short matches before training. Shared text can occur even after these checks.
 
 ```bash
