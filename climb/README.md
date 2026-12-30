@@ -366,3 +366,17 @@ CUDA_VISIBLE_DEVICES="" python -m climb.compare_replay d01-attnres-73m-500m benc
 ```
 
 The comparison checks checkpoint, original run, data hashes and both token cursors before reporting throughput. It compares steps 255–284 in the original journal with the corresponding 30 replay updates. The replay uses a private copy of the weights and optimizer. A speed ratio compares everything that changed between those two configurations. Check the optimizer and attention flags as well as the batch size. Memory peaks cover the whole process up to the end of the interval, including warmup.
+
+### Recording model selection
+
+Before opening the test results, assign roles separately for multiple-choice and math evaluation. The following preview exercises the tool without scoring the test questions or writing a selection.
+
+```bash
+CUDA_VISIBLE_DEVICES="" python -m climb.selection preview \
+  --choices reference=released --choices pilot=a01-science \
+  --math reference=released --math pilot=a01-math
+```
+
+For the actual selection, replace `preview` with `freeze` and provide the chosen entries. Use repeated `--choices role=name` and `--math role=name` arguments. A model can fill more than one role. The receipt includes the full ancestry of the selected checkpoints, all blend coefficients, evaluator file hashes, dataset hashes and decoding settings. The default path is `$SI_ROOT/audit/selection.json`. Record its SHA-256 externally before generating any test answers. The command refuses to replace a prior selection or to start one after a test run is logged in the experiment root.
+
+After running the listed evaluations with `--suite test` and verifying them with `climb.verify_eval --online`, run `CUDA_VISIBLE_DEVICES="" python -m climb.selection check`. Compare the digest it prints with the original receipt digest. This checks the local record of the runs. It cannot establish anything about independent benchmarks or the training history of an external release.
