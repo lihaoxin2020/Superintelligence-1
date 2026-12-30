@@ -51,7 +51,7 @@ footer{margin-top:44px;border-top:1px solid var(--border);padding-top:13px}
 <div id="legend"></div><div class="chart"><svg id="chart" role="img" aria-label="Validation loss by number of training tokens"></svg></div>
 <div id="reading" aria-live="polite"></div>
 <div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>Tokens</th><th>Steps</th><th>Mean loss</th><th>Speed</th><th>Peak GiB</th><th>Seed</th></tr></thead><tbody id="runs"></tbody></table></div>
-<p class="fine">Each row links to the original training log. Speed is the median over the last 100 updates, excluding evaluation and checkpoint writes. Memory is peak PyTorch tensor allocation. This snapshot works offline.</p>
+<p class="fine">Each row links to the original training log. Short-run legend entries show the peak AdamW and Muon rates in parentheses. Speed is the median over the last 100 updates, excluding evaluation and checkpoint writes. Memory is peak PyTorch tensor allocation. This snapshot works offline.</p>
 <section id="effects" hidden><div class="info"><h2>Paired comparisons</h2><select id="compare" aria-label="Choose a paired result"></select></div>
 <p id="units"></p>
 <div class="scroll"><table><thead><tr><th>Measure</th><th>Reference</th><th>Candidate</th><th>Change</th><th>95% interval</th></tr></thead><tbody id="effectrows"></tbody></table></div>
@@ -95,7 +95,7 @@ const total=runs.reduce((t,r)=>t+r.tokens,0);
 el('kpis').innerHTML=[[fmt(total/1e6,1)+'M','Pretraining tokens'],[complete.length+' / '+runs.length,'Runs finished'],[best.length?fmt(Math.min(...best),3):'In progress','Best 500M loss'],[fmt(report.reference.mean,3),'Released model mean']].map(([v,l])=>'<div class="kpi"><strong>'+v+'</strong><span>'+l+'</span></div>').join('');
 runs.forEach((r,i)=>{
  const label=document.createElement('label'), b=document.createElement('input');b.type='checkbox';b.checked=marked.has(r.name);b.style.accentColor=C[i%C.length];
- b.onchange=()=>{if(b.checked)marked.add(r.name);else marked.delete(r.name);curve()};label.append(b,document.createTextNode(r.name.split('-')[0].toUpperCase()+' · '+r.label));el('legend').append(label);
+ b.onchange=()=>{if(b.checked)marked.add(r.name);else marked.delete(r.name);curve()};label.append(b,document.createTextNode(r.name.split('-')[0].toUpperCase()+' · '+r.label+(r.budget===125000000?' ('+r.lr+' / '+r.muon_lr+')':'')+(r.seed===1337?'':' · seed '+r.seed)));el('legend').append(label);
  el('runs').insertAdjacentHTML('beforeend',tr(['<i class="dots" style="background:'+C[i%C.length]+'"></i>'+link(r.url,r.name),fmt(r.tokens/1e6,1)+'M',fmt(r.steps),r.val.length?fmt(r.val.at(-1).mean,4):'—',fmt(r.tps/1000,1)+'k/s',fmt(r.allocated_gib,2),r.seed]));
 });
 function curve(){
@@ -155,7 +155,7 @@ if(report.benches.length){
 const interval=(x,m=1,d=4)=>fmt(x.low*m,d)+' to '+fmt(x.high*m,d);
 const effects=new Map();
 for(const record of report.effects){
- const id=record.candidate+' vs '+record.reference+' · '+record.measure+(record.clean?' · filtered':'');
+ const id=record.candidate+' vs '+record.reference+' · '+record.measure+(record.clean?' · '+(record.filter||'filtered'):'');
  if(!effects.has(id)) effects.set(id,[]);
  effects.get(id).push(record);
 }
@@ -168,13 +168,14 @@ function comparison(){
  for(const r of selection){
   const good=loss?r.high<0:r.low>0, bad=loss?r.low>0:r.high<0;
   const change='<span class="'+(good?'good':bad?'bad':'muted')+'">'+(r.delta>0?'+':'')+fmt(r.delta*f,decimals)+'</span>';
-  const label=esc(r.metric.replaceAll('_',' '));
+   const extra=r.covered!==undefined&&r.covered!==null?' · '+pct(r.covered/(r.covered+r.labels))+' removed':'';
+  const label=esc(r.metric.replaceAll('_',' ')+extra);
   el('effectrows').insertAdjacentHTML('beforeend',tr([label,fmt(r.base*f,decimals),fmt(r.value*f,decimals),change,interval(r,f,decimals)]));
  }
 }
 for(const name of effects.keys())el('compare').append(new Option(name,name));
 el('effects').hidden=!effects.size;
-if(effects.size){el('compare').onchange=comparison;comparison()}
+if(effects.size){const head=[...effects.keys()].find(x=>x.startsWith('b01-')&&x.includes(' vs a01-')&&x.endsWith(' · text'));if(head)el('compare').value=head;el('compare').onchange=comparison;comparison()}
 el('fits').hidden=!report.fits.length;
 for(const r of report.fits)el('fitrows').insertAdjacentHTML('beforeend',tr([link(r.url,r.name),esc(r.source),esc(r.method),fmt(r.positions),fmt(r.steps),r.lr.toExponential(1)]));
 el('shifts').hidden=!report.shifts.length;

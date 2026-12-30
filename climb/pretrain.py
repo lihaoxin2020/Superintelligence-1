@@ -313,6 +313,7 @@ if __name__ == "__main__":
             "quota",
             "curated",
             "curated-clean",
+            "extended",
             "baseline-shuffled",
             "quota-shuffled",
             "curated-shuffled",

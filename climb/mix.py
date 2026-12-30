@@ -73,15 +73,25 @@ class Pool:
         raise ValueError(f"{self.name} exhausted. Add more data, never replay or drop a source.")
 
 
-def pack(recipe, total=500_000_000, seed=1337, directory=DATA):
+def pack(recipe, total=500_000_000, seed=1337, directory=DATA, *, schedule=None, source_dir=None):
     parts = [total * 7 // 10, total - total * 7 // 10]
-    mix = CURATED_MIX if recipe == "curated" else DOCUMENT_MIX
+    if schedule is None:
+        if recipe not in ("curated", "quota", "baseline"):
+            raise ValueError(f"unknown recipe {recipe}")
+        mix = CURATED_MIX if recipe == "curated" else DOCUMENT_MIX
+    else:
+        if recipe in ("curated", "quota", "baseline", "curated-clean") or len(schedule) != len(parts):
+            raise ValueError("custom schedules need a distinct name and two phases")
+        if any(not w or min(w.values()) <= 0 for w in schedule):
+            raise ValueError("expected strictly positive source weights")
+        mix = schedule
+    origin = directory if source_dir is None else source_dir
     document_mode = recipe == "baseline"
-    sources = {name: Pool(name, directory, seed) for name in sorted(set().union(*mix))}
+    sources = {name: Pool(name, origin, seed) for name in sorted(set().union(*mix))}
     if recipe == "quota":
         target = sum(quotas(w, t)["fineweb_edu"] for w, t in zip(mix, parts))
         if target > sources["fineweb_edu"].meta["tokens"]:
-            sources["fineweb_edu"].extend(Pool("fineweb_extra", directory, seed))
+            sources["fineweb_edu"].extend(Pool("fineweb_extra", origin, seed))
     seen = set()
     dst = directory / f"{recipe}-{total}-{seed}"
     dst.mkdir(parents=True, exist_ok=True)

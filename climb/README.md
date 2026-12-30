@@ -264,3 +264,22 @@ CUDA_VISIBLE_DEVICES="" python -m climb.blend --base released --name combined --
 ```
 
 The goal is to retain gains on one task when specializing on another. Evaluate the combined model independently and compare it to both of its components. Report the total supervision of both branches. A model that descends from the public release always includes that release's earlier work.
+
+### Longer training and the short optimizer screen
+
+The short screen uses a fresh 125M-position draw with the same phase proportions as B. Keep all inputs fixed across learning rates. The four pairs and selection rule are in [the pilot protocol](PROTOCOL.md).
+
+```bash
+python -m climb.mix quota --tokens 125000000
+python -m climb.long_mix --check-only quota --tokens 125000000
+python -m climb.pretrain --name g01-low-low --recipe quota --tokens 125000000 --group lr125 --micro 16 --dynamic-muon --lr 0.0006 --muon-lr 0.0006 --cooldown 0.2 --eval-every 250
+```
+
+The longer run uses the separate extended pools. The two percentage tables in [long_mix.py](long_mix.py) allocate exactly 70% and 30% of training positions. This is a new mixture, so the difference from a 500M run will include both more data and changes in the data sources. The script verifies the packed file, scans all benchmark prompts, then independently scans the full math prompts and versions without their first token. Inspect the local summary and the short matches before training. Shared text can occur even after these checks.
+
+```bash
+CUDA_VISIBLE_DEVICES="" python -m climb.long_mix --tokens 2500000000
+python -m climb.spans --widths 16 32 64 --streams extended-2500000000-1337
+```
+
+For additional task comparisons, use `--clean --extra-stream extended-2500000000-1337` on the paired evaluator to exclude the union of exact prompts from A, B, C and the extra stream. For text comparisons use `climb.sensitivity` with `--streams baseline-500000000-1337 quota-500000000-1337 curated-clean-500000000-1337 extended-2500000000-1337`. The full, unfiltered scores remain the primary results.

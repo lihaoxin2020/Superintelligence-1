@@ -11,6 +11,7 @@ DOMAINS = ("mean", "wikitext", "fineweb_edu", "finemath", "stackv2_edu")
 FRIENDLY = {
     "baseline": "Document sampling",
     "quota": "Token quotas",
+    "extended": "Longer pretraining",
     "curated": "Curated parent",
     "curated-clean": "Curated data",
     "baseline-shuffled": "Shuffled baseline",
@@ -110,6 +111,30 @@ def pair_records():
     effects = []
     for file in sorted((ROOT / "audit" / "pairs").glob("*.json")):
         row = read(file)
+        if "trimmed" in row:
+            for width, details in row["trimmed"].items():
+                for metric, results in details["results"].items():
+                    meta = details["filter"]
+                    effects.append(
+                        dict(
+                            reference=row["reference"],
+                            candidate=row["candidate"],
+                            measure="text",
+                            clean=True,
+                            filter=f"exclude {width}-token matches",
+                            streams=" ".join(meta["streams"]),
+                            metric=metric,
+                            bootstrap=10000,
+                            base=results["reference"],
+                            value=results["candidate"],
+                            delta=results["delta"],
+                            low=results["low"],
+                            high=results["high"],
+                            labels=results.get("labels"),
+                            covered=meta["domains"].get(metric, {}).get("covered"),
+                        )
+                    )
+            continue
         if "measure" not in row:
             continue
         for metric, results in row["results"].items():
@@ -119,6 +144,10 @@ def pair_records():
                     candidate=row["candidate"],
                     measure=row["measure"],
                     clean=row.get("clean", False),
+                    filter=("filtered + " + " + ".join(row["extra_stream"]))
+                    if row.get("extra_stream")
+                    else "",
+                    streams=" ".join(row.get("extra_stream", [])),
                     metric=metric,
                     bootstrap=row["reps"],
                     base=results["reference"],

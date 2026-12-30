@@ -1,6 +1,7 @@
 """Resample matched text blocks or examples, keeping the scoring rule fixed."""
 import argparse
 import json
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -118,7 +119,7 @@ def compare_text(ref, model, seed, reps):
     return results
 
 
-def exclusions(suite):
+def exclusions(suite, extras=()):
     hits = {}
     if "gsm8k-dev" in suite or "openmath-proxy" in suite:
         receipt = read(ROOT / "audit" / "proxy-overlap.json")
@@ -126,15 +127,29 @@ def exclusions(suite):
             for key, i in source["hits"]:
                 task = "openmath-proxy" if key == "proxy" else key
                 hits.setdefault((task, "dev"), set()).add(i)
+        for folder in extras:
+            path = audit_folder(folder) / "math-overlap.json"
+            for task, i in read(path)["hits"]:
+                hits.setdefault((task, "dev"), set()).add(i)
         return hits
-    for recipe in ("baseline", "quota", "curated-clean"):
-        path = ROOT / "audit" / f"{recipe}-500000000-1337" / "matches.json"
+    pilot = [f"{recipe}-500000000-1337" for recipe in ("baseline", "quota", "curated-clean")]
+    for folder in [*pilot, *extras]:
+        path = audit_folder(folder) / "matches.json"
         for task, split, i, n in read(path):
             hits.setdefault((task, split), set()).add(i)
     return hits
 
 
-def compare_items(left, right, suite, seed, reps, clean=False):
+def audit_folder(folder):
+    if Path(folder).name != folder or folder in (".", "..", ""):
+        raise ValueError("invalid corpus name")
+    path = ROOT / "audit" / folder
+    if read(path / "summary.json")["sha256"] != read(ROOT / "corpus" / folder / "manifest.json")["sha256"]:
+        raise ValueError("mismatched audit digest")
+    return path
+
+
+def compare_items(left, right, suite, seed, reps, clean=False, extras=()):
     a, b = run_dir(left), run_dir(right)
     left_info, right_info = [read(path / "complete.json") for path in (a, b)]
     for key in (
@@ -155,7 +170,7 @@ def compare_items(left, right, suite, seed, reps, clean=False):
         if left_info.get(key) != right_info.get(key):
             raise ValueError(f"different comparison configuration for {key}")
     rng = np.random.default_rng(seed)
-    blocked = exclusions(suite) if clean else {}
+    blocked = exclusions(suite, extras) if clean else {}
     results, draws = {}, {}
     for task in suite:
         default_split = "dev" if task in ("gsm8k-dev", "openmath-proxy") else "test"
@@ -188,7 +203,11 @@ def report(a):
     run_dir(a.reference)
     run_dir(a.candidate)
     args = (a.seed, a.reps)
+    if a.extra_stream and not a.clean:
+        raise ValueError("--extra-stream requires --clean")
     if a.measure == "text":
+        if a.clean:
+            raise ValueError("use climb.sensitivity for text span exclusions")
         results = compare_text(a.reference, a.candidate, *args)
     else:
         names = dict(
@@ -198,10 +217,15 @@ def report(a):
             mathdev=("gsm8k-dev",),
             mathproxy=("openmath-proxy",),
         )[a.measure]
-        results = compare_items(a.reference, a.candidate, names, *args, clean=a.clean)
+        results = compare_items(
+            a.reference, a.candidate, names, *args, clean=a.clean, extras=a.extra_stream
+        )
     out = ROOT / "audit" / "pairs"
     out.mkdir(parents=True, exist_ok=True)
-    file = out / f"{a.candidate}-vs-{a.reference}-{a.measure}{'-clean' if a.clean else ''}.json"
+    suffix = "-clean" if a.clean else ""
+    if a.extra_stream:
+        suffix += "-" + "-".join(a.extra_stream)
+    file = out / f"{a.candidate}-vs-{a.reference}-{a.measure}{suffix}.json"
     write_json(file, dict(**vars(a), results=results))
     for k, v in results.items():
         print(k, " ".join(f"{v[p]:.5f}" for p in ("reference", "candidate", "delta", "low", "high")))
@@ -213,6 +237,7 @@ if __name__ == "__main__":
     ap.add_argument("reference")
     ap.add_argument("candidate")
     ap.add_argument("--clean", action="store_true")
+    ap.add_argument("--extra-stream", action="append", default=[])
     ap.add_argument("--seed", type=int, default=417)
     ap.add_argument("--reps", type=int, default=10000)
     report(ap.parse_args())
