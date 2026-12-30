@@ -254,5 +254,26 @@
     "files": [
       "test.jsonl"
     ]
+  },
+  "qasc": {
+    "repo": "allenai/qasc",
+    "rev": "a34ba204eb9a33b919c10cc08f4f1c8dae5ec070",
+    "files": [
+      "data/train-00000-of-00001.parquet"
+    ]
+  },
+  "obqa": {
+    "repo": "allenai/openbookqa",
+    "rev": "388097ea7776314e93a529163e0fea805b8a6454",
+    "files": [
+      "additional/train-00000-of-00001.parquet"
+    ]
+  },
+  "math_sft": {
+    "repo": "nvidia/OpenMathInstruct-2",
+    "rev": "469216e3f46f4dacf476b382e192485ea51a143e",
+    "files": [
+      "data/train-00011-of-00032.parquet"
+    ]
   }
 }
