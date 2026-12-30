@@ -43,3 +43,12 @@ Added while A was still running, before B or C. Two planned comparisons use the 
 The bigram test is motivated by [Engram](https://arxiv.org/abs/2601.07372) and the [modded-nanoGPT bigram experiment](https://github.com/KellerJordan/modded-nanogpt/blob/master/records/track_1_short/2026-01-19_BigramHashEmbedding/README.md). This smaller model uses a simple input lookup. It does not implement the full conditional-memory architecture. Equal parameter counts do not imply equal arithmetic cost. Report actual throughput and wall time.
 
 Training configurations that change learning rates or cooldown fractions are exploratory. Keep them separate from the data-only result.
+
+## Follow-up on document order
+
+At 393,216,000 positions A had a slightly higher mean validation loss than at 327,680,000. The switch at 350M moved a large amount of probability onto synthetic code. This motivates two separate checks.
+
+1. Evaluate the frozen 327.68M checkpoint on unseen samples on each side of the switch. This measures the difficulty of the next data at fixed weights.
+2. Uniformly permute the documents of A after packing and train another 500M model at the original settings. Check equality of the sorted multiset of document digests, retaining the truncations, multiplicities, EOS tokens and label count. This comparison includes changes in chunk boundaries, nearby documents and gradient order. It is exploratory, separate from the original A/B/C selection.
+
+For a controlled follow-up, keep the model seed and data seed fixed at 1337. Compare original and permuted streams on the final four-domain mean, the individual losses, and the development science score. A different development trajectory by itself is insufficient evidence of a final benefit.

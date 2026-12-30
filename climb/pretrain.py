@@ -99,6 +99,7 @@ def train(args):
         micro_batch_size=args.micro,
         grad_accum_steps=64 // args.micro,
         total_tokens=args.tokens,
+        phase1_fraction=1.0 if args.recipe.endswith("-shuffled") else 0.7,
         seed=args.seed,
         warmup_steps=args.warmup,
         attn_res_blocks=args.attn_res_blocks,
@@ -303,7 +304,11 @@ def train(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--name", required=True)
-    parser.add_argument("--recipe", choices=("baseline", "quota", "curated"), default="baseline")
+    parser.add_argument(
+        "--recipe",
+        choices=("baseline", "quota", "curated", "baseline-shuffled", "quota-shuffled", "curated-shuffled"),
+        default="baseline",
+    )
     parser.add_argument("--tokens", type=int, default=500_000_000)
     parser.add_argument("--seed", type=int, default=1337)
     parser.add_argument("--data-seed", type=int, default=1337)

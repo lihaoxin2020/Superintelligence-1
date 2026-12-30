@@ -160,3 +160,16 @@ python -m climb.verify --online a01-si1-73m-500m
 ```
 
 The JSON receipt under `$SI_ROOT/audit/runs` lists the code revision and batch size at each start or restart. Its training time includes compilation and optimizer updates. Wall time starts at the first recorded update, includes any profiling break, and ends at the final local metric before W&B finishes syncing.
+
+### Document-order control
+
+Shuffle the full packed baseline globally at document boundaries, preserving truncated documents, final padding policy and every source count. Each side is independently hashed after splitting at EOS. A sorted list of document digests preserves multiplicity when a document repeats.
+
+```bash
+python -m climb.order baseline
+python -m climb.audit baseline-shuffled
+python -m climb.pretrain --name f01-shuffled-73m-500m --recipe baseline-shuffled --micro 16 --graph-muon
+python -m climb.paired text a01-si1-73m-500m f01-shuffled-73m-500m
+```
+
+The shuffled manifest has one phase. Its parent field retains the original phase-specific counts. The permutation control also supports quota and curated parents.
