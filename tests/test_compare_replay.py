@@ -91,3 +91,59 @@ def test_display_only_like_for_like_microbatch_replays(tmp_path, monkeypatch):
     for change in ({"micro": 4}, {"dynamic_muon": False}, {"varlen_capacity": 80}):
         file.write_text(json.dumps({**data, "replay": {**new, **change}}))
         assert not report.microbatch_replays()
+
+
+def test_paired_replays_match_source_and_warmup():
+    from climb.paired_replays import paired
+
+    def run(times, grads, losses, **changes):
+        rows = []
+        for i, (sec, norm, loss) in enumerate(zip(times, grads, losses, strict=True), 1):
+            rows.append(
+                {
+                    "profile/step": i + 5,
+                    "progress/tokens": 131072 * (i + 5),
+                    "profile/warmup": int(i == 1),
+                    "profile/loss": loss,
+                    "profile/grad_norm": norm,
+                    "profile/step_s": sec,
+                    "profile/peak_gib": 10,
+                    "profile/reserved_gib": 12,
+                }
+            )
+        cfg = dict(
+            step=5,
+            tokens_per_update=131072,
+            cursor=655360,
+            warmup=1,
+            measure=2,
+            micro=8,
+            accumulation=8,
+            checkpoint="f",
+            data_hash="s",
+            gpu="test",
+            commit="a",
+            seconds=times[1:],
+            losses=losses,
+            **changes,
+        )
+        for key in ("median_tps", "aggregate_tps"):
+            cfg["result/" + key] = 131072 * 2 / sum(times[1:])
+        return cfg, rows
+
+    left, a = run([30.0, 1.0, 1.4], [1.0, 2.0, 1.0], [4.0, 3.0, 2.0])
+    right, b = run([90.0, 0.8, 1.2], [1.02, 2.0, 1.01], [4.0, 3.01, 2.0], route_kernel=True)
+    result = paired(left, right, a, b)
+    assert result["speedup"] == pytest.approx(0.2)
+    assert result["changed"] == ["route_kernel"] and result["faster_steps"] == 2
+    assert result["first_loss_gap"] == 0 and result["max_loss_gap"] == pytest.approx(0.01)
+    assert result["max_relative_norm_gap"] == pytest.approx(0.02)
+    for k in ("gpu", "checkpoint", "data_hash", "step", "tokens_per_update", "warmup"):
+        with pytest.raises(ValueError, match=k):
+            paired(left, {**right, k: "mismatch"}, a, b)
+    with pytest.raises(ValueError, match="grad_norm"):
+        paired(left, right, a, [{**b[0], "profile/grad_norm": float("nan")}, *b[1:]])
+    with pytest.raises(ValueError, match="time record"):
+        paired(left, {**right, "seconds": [1.0, 1.0]}, a, b)
+    with pytest.raises(ValueError, match="cursor mismatch"):
+        paired(left, right, [{**a[0], "progress/tokens": 1}, *a[1:]], b)

@@ -414,3 +414,14 @@ CUDA_VISIBLE_DEVICES="" python -m climb.pair_usage --compare b01-token-73m-500m 
 ```
 
 See `$SI_ROOT/audit/pair_usage` for distinct input counts, per-table traffic, development sample sizes and paired changes. All allocated embedding rows count toward the model budget. A position uses one row in each of the two tables.
+
+### Comparing two speed runs
+
+```bash
+CUDA_VISIBLE_DEVICES="" python -m climb.paired_replays bench16dynamic bench16flash --online
+CUDA_VISIBLE_DEVICES="" python -m climb.paired_replays bench-d01-m8 bench-d01-route --online
+```
+
+This compares two independent replays, while `climb.compare_replay` compares an original training journal with a replay. The two replays must start from the same checkpoint, corpus, step and position. They must also agree on device model, tokens per update, number of warmup steps and number of measured steps. The report lists the settings that changed. Check the commit of each run for other differences. The online option checks each W&B row for the step, positions, warmup indicator, loss, gradient norm, elapsed time, and peak allocated and reserved memory.
+
+Timing excludes warmup. Loss and pre-clipping gradient norm checks include warmup. Only the first update has exactly the same starting weights on each path. Later differences can accumulate as the optimizers follow slightly different trajectories. The largest relative norm change divides the absolute gap by the norm in the reference run. Norm agreement alone cannot establish that the gradient vectors agree.
