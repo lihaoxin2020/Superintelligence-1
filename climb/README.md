@@ -22,7 +22,7 @@ A training position counts once even when the input is an end-of-document token.
 
 ## Reproduction
 
-Use Linux or WSL2, Python 3.12, a CUDA 13 capable NVIDIA driver and uv. Run the commands from the repository root. Keep the cache on a local Linux filesystem. Allow at least 35 GiB free for downloads, the environment, tokenized pools and checkpoints. The environment variable SI_ROOT defaults to the directory below. Set WANDB_ENTITY to select a team if needed.
+Use x86-64 Linux or WSL2 with glibc 2.28 or later, Python 3.12, a CUDA 13 capable NVIDIA driver and uv. Run the commands from the repository root. Keep the cache on a local Linux filesystem. Allow at least 35 GiB free for downloads, the environment, tokenized pools and checkpoints. The environment variable SI_ROOT defaults to the directory below. Set WANDB_ENTITY to select a team if needed.
 
 ```bash
 export SI_ROOT="$HOME/si1-climb"
@@ -30,7 +30,7 @@ export OMP_NUM_THREADS=2 TORCHINDUCTOR_COMPILE_THREADS=4
 export CUDA_VISIBLE_DEVICES=0 TOKENIZERS_PARALLELISM=false
 uv venv "$SI_ROOT/venv" --python 3.12
 source "$SI_ROOT/venv/bin/activate"
-uv pip install --index https://download.pytorch.org/whl/cu130 -r climb/requirements.lock
+uv pip install -r climb/requirements.lock
 python -m pytest -q tests
 wandb login
 python -m climb.fetch
@@ -140,6 +140,7 @@ python -m climb.paired text a01-si1-73m-500m b01-token-73m-500m
 python -m climb.paired test released-test b01-token-73m-500m-test
 python -m climb.paired test released-test b01-token-73m-500m-test --clean
 python -m climb.report --out ../Climb-Notes
+python -m climb.figures --out ../Climb-Notes/figures
 ```
 
 Run comparisons after both models have been evaluated. The clean comparison uses the union of prompt IDs matched in all three 500M-token streams by the audit command. Deltas are candidate minus reference. Paired 95% bootstrap intervals resample contiguous 8,192-position blocks within each text domain or whole questions within each task. This measures sample uncertainty, not run-to-run variation. The sampler simulation uses random permutations of the observed lengths, ignores the handful of cross-source duplicates, and reports any exhausted replicates.

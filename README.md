@@ -1,4 +1,7 @@
-﻿<p align="center">
+﻿> **Independent 73M single-GPU experiments**
+> For the RTX 4090 pilot, see [training and evaluation](climb/README.md) and the [comparison protocol](climb/PROTOCOL.md). Each matched pretraining run uses 500M tokens. The original model description and published benchmark claims follow below.
+
+<p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="assets/logo-light.svg" />
     <source media="(prefers-color-scheme: dark)" srcset="assets/logo.svg?v=3" />
