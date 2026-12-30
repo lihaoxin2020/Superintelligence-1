@@ -65,6 +65,10 @@ footer{margin-top:44px;border-top:1px solid var(--border);padding-top:13px}
 <section id="fits" hidden><h2>Post-training</h2>
 <p>Runs that start from the public checkpoint include the work already invested in that model. Task positions count additional inputs, excluding padding. Each replay position is read once by the learner and once by the frozen parent. A dash indicates no replay.</p>
 <div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>Parent</th><th>Objective</th><th>Task positions</th><th>Replay</th><th>KL weight</th><th>Steps</th><th>Peak LR</th></tr></thead><tbody id="fitrows"></tbody></table></div></section>
+<section id="fitprofiles" hidden><h2>How fast can we supervise the model?</h2>
+<p>We start twice from the same weights, run the same updates and discard the trained copies. Each arrow points from the reference to the candidate. Both histories are checked against W&amp;B.</p>
+<div class="scroll"><table><thead><tr><th>Runs · W&amp;B</th><th>Warmup + timed</th><th>Positions/s</th><th>Change</th><th>Faster steps</th><th>Peak tensor GiB</th><th>Max loss gap</th></tr></thead><tbody id="fitprofilerows"></tbody></table></div>
+<p class="fine">Positions exclude padding. Speed covers timed updates, including the optimizer. Memory and loss gaps include warmup. <a href="data/fit_profiles.csv" download>Download the measurements</a></p></section>
 <section id="pathways" hidden><h2>Which inputs did the trained model use?</h2>
 <p>We change one part of a frozen model at inference. A positive change in mean text loss means the altered model got worse. A large increase shows reliance on a feature. Only separately trained controls tell us whether adding it helped.</p>
 <div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>Intervention</th><th>Original</th><th>Altered</th><th>Change</th><th>95% interval</th></tr></thead><tbody id="pathrows"></tbody></table></div>
@@ -198,6 +202,12 @@ for(const p of report.profiles||[]){
  const pair=link(p.base_url,p.base_name)+' → '+link(p.trial_url,p.trial_name);
  const speed=fmt(p.base_aggregate_tps)+' → '+fmt(p.trial_aggregate_tps);
  el('profilerows').insertAdjacentHTML('beforeend',tr([pair,fmt(p.step),speed,pct(p.speedup),p.faster_steps+' / '+p.measure,fmt(p.max_loss_gap,6),pct(p.first_relative_norm_gap),pct(p.max_relative_norm_gap)]));
+}
+for(const p of report.fit_profiles||[]){
+ el('fitprofiles').hidden=false;
+ const pair=link(p.base_url,p.base_name)+' → '+link(p.trial_url,p.trial_name);
+ const arrow=(x,d=0)=>fmt(p['base_'+x],d)+' → '+fmt(p['trial_'+x],d);
+ el('fitprofilerows').insertAdjacentHTML('beforeend',tr([pair,p.warmup+' + '+p.measure,arrow('aggregate_tps'),pct(p.speedup),p.faster_steps+' / '+p.measure,arrow('peak_gib',2),fmt(p.max_loss_gap,6)]));
 }
 if(report.devices?.length){
  el('device').hidden=false;

@@ -250,6 +250,7 @@ def microbatch_replays():
             or trial.get("varlen_capacity") is not None
             or trial.get("route_kernel")
             or trial.get("pack_projections")
+            or trial.get("loss_kernel")
         ):
             continue
         setup = read(ROOT / "runs" / base["name"] / "training.json")["args"]
@@ -257,6 +258,7 @@ def microbatch_replays():
             setup["compile"]
             and not setup.get("route_kernel")
             and not setup.get("pack_projections")
+            and not setup.get("loss_kernel")
             and setup.get("dynamic_muon")
             and trial.get("dynamic_muon")
             and base["captured_steps"] == base["steps"]
@@ -287,10 +289,10 @@ def microbatch_replays():
     return out
 
 
-def verified_profiles():
+def verified_profiles(directory="paired_replays"):
     """Only publish matched checks with all measured and warmup rows verified."""
     results = []
-    for file in sorted((ROOT / "audit" / "paired_replays").glob("*-online.json")):
+    for file in sorted((ROOT / "audit" / directory).glob("*-online.json")):
         pair = read(file)
         left, right = pair["reference"], pair["candidate"]
         if any(side["server_rows"] != pair["warmup"] + pair["measure"] for side in (left, right)):
@@ -430,6 +432,8 @@ def assemble():
                         train_seconds=sum(r["speed/step_s"] for r in rows),
                         labels=data["progress/labels"],
                         retain_kl=config.get("retain_kl", 0),
+                        loss_kernel=config.get("loss_kernel", False),
+                        route_kernel=config.get("route_kernel", False),
                         replay_positions=data.get("progress/replay_positions", 0),
                         replay_targets=data.get("progress/replay_targets", 0),
                         checkpoint=data["checkpoint_sha256"],
@@ -497,6 +501,7 @@ def assemble():
         devices=devices,
         replays=microbatch_replays(),
         profiles=verified_profiles(),
+        fit_profiles=verified_profiles("fit_profiles"),
         recipes=recipe_data(),
         experiments=experiments,
         effects=pair_records(),
@@ -541,6 +546,7 @@ def export(out):
         "recipes",
         "replays",
         "profiles",
+        "fit_profiles",
     ):
         csv_file(folder / (key + ".csv"), data[key])
     csv_file(folder / "gpu.csv", data["benches"])

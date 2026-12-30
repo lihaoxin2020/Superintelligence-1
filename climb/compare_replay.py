@@ -59,6 +59,7 @@ def compare_updates(rows, replay, cfg):
         varlen_capacity=cfg.get("varlen_capacity"),
         route_kernel=cfg.get("route_kernel", False),
         pack_projections=cfg.get("pack_projections", False),
+        loss_kernel=cfg.get("loss_kernel", False),
         peak_gib=replay[-1]["profile/peak_gib"],
         reserved_gib=replay[-1]["profile/reserved_gib"],
     )

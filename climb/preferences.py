@@ -227,10 +227,17 @@ class PairCorpus:
         return self.pairs[i]
 
 
-def sequence_scores(model, tensors):
+def sequence_scores(model, tensors, *, loss_kernel=False):
     ids, row, col, labels = tensors
-    logits = selected_logits(model, ids, row, col)
-    logp = -F.cross_entropy(logits.float(), labels, reduction="none")
+    if loss_kernel:
+        from climb.capped_loss import capped_loss
+
+        raw = selected_logits(model, ids, row, col, raw_logits=True)
+        cost, _ = capped_loss(raw, labels, model.cfg.logit_softcap)
+        logp = -cost
+    else:
+        logits = selected_logits(model, ids, row, col)
+        logp = -F.cross_entropy(logits.float(), labels, reduction="none")
     return logp.new_zeros(len(ids)).index_add(0, row, logp).reshape(-1, 2)
 
 
@@ -247,15 +254,15 @@ def preference_objective(policy, reference, labels, beta, weight):
     }
 
 
-def preference_loss(model, examples, reference, beta, positive_weight):
+def preference_loss(model, examples, reference, beta, positive_weight, *, loss_kernel=False):
     if reference is model or beta <= 0 or positive_weight < 0:
         raise ValueError("invalid preference configuration")
     flat = [seq for pair in examples for seq in pair]
     packed, positions = pack_sft(flat, next(model.parameters()).device)
     positive_labels = sum(len(seq) - start for seq, start in flat[::2])
     with torch.no_grad():
-        ref = sequence_scores(reference, packed)
-    policy = sequence_scores(model, packed)
+        ref = sequence_scores(reference, packed, loss_kernel=loss_kernel)
+    policy = sequence_scores(model, packed, loss_kernel=loss_kernel)
     loss, stats = preference_objective(policy, ref, positive_labels, beta, positive_weight)
     return loss, stats, positions, len(packed[-1])
 

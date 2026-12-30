@@ -381,6 +381,7 @@ class Model(nn.Module):
         eos_token_id: int | None = None,
         block_masks: tuple | None = None,
         input_embedding: torch.Tensor | None = None,
+        raw_logits: bool = False,
     ) -> torch.Tensor | tuple[torch.Tensor, list[tuple[torch.Tensor, torch.Tensor]]]:
         past_len = past_key_values[0][0].shape[2] if past_key_values else 0
         if pos_offset is None:
@@ -485,7 +486,7 @@ class Model(nn.Module):
 
         logits = self.lm_head(self.norm(x))
         cap = self.cfg.logit_softcap
-        if cap > 0:
+        if cap > 0 and not raw_logits:
             logits = (torch.tanh(logits.float() / cap) * cap).to(logits.dtype)
         if use_cache:
             return logits, present_key_values

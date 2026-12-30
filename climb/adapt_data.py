@@ -186,13 +186,21 @@ def pack_sft(examples, device):
     return tensors, tokens
 
 
-def math_loss(model, examples):
+def math_loss(model, examples, *, loss_kernel=False):
     (ids, row, col, labels), tokens = pack_sft(examples, next(model.parameters()).device)
-    logits = selected_logits(model, ids, row, col)
-    loss = F.cross_entropy(logits.float(), labels)
+    if loss_kernel:
+        from climb.capped_loss import capped_loss
+
+        raw = selected_logits(model, ids, row, col, raw_logits=True)
+        costs, pred = capped_loss(raw, labels, model.cfg.logit_softcap, predict=True)
+        loss = costs.mean()
+    else:
+        logits = selected_logits(model, ids, row, col)
+        loss = F.cross_entropy(logits.float(), labels)
+        pred = logits.detach().argmax(-1)
     stats = {
         "train/answer_nll": loss.detach(),
-        "train/token_accuracy": logits.detach().argmax(-1).eq(labels).float().mean(),
+        "train/token_accuracy": pred.eq(labels).float().mean(),
     }
     return loss, stats, tokens, len(labels)
 

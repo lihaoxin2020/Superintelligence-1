@@ -28,7 +28,10 @@ def counts(method, examples):
 
 def verify_batches(cfg, rows, sources, reps):
     tasks = plan(sources, reps, cfg["epochs"], cfg["batch_tokens"], cfg["seed"])
-    ensure(len(rows) == len(tasks) == cfg["steps"], "update count")
+    steps = cfg["steps"]
+    expected = cfg.get("profile_steps", steps)
+    ensure(len(rows) == expected and 0 < expected <= steps == len(tasks), "update count")
+    tasks = tasks[:expected]
     positions = labels = samples = 0
     for i, ((epoch, group), row) in enumerate(zip(tasks, rows, strict=True), 1):
         n, m = counts(cfg["method"], [sources[k][j] for k, j in group])
@@ -39,7 +42,7 @@ def verify_batches(cfg, rows, sources, reps):
         ensure(row["train/batch_examples"] == len(group), f"step {i} example count")
         ensure(row["progress/step"] == i and row["progress/epoch"] == epoch + 1, f"step {i} cursor")
         ensure(row["progress/tokens"] == positions and row["progress/labels"] == labels, f"step {i} labels")
-        ensure(math.isclose(row["optim/lr"], learning_rate(i, len(rows), cfg["lr"])), f"step {i} LR")
+        ensure(math.isclose(row["optim/lr"], learning_rate(i, steps, cfg["lr"])), f"step {i} LR")
         if "replay" in cfg:
             meta = cfg["replay"]
             ensure(row["progress/replay_positions"] == i * meta["positions"], f"step {i} replay positions")
@@ -57,6 +60,7 @@ def verify_batches(cfg, rows, sources, reps):
 def verify_fit(name, run, remote=False):
     folder = run_dir(name)
     cfg = run["config"]
+    ensure("profile_steps" not in cfg, "use climb.fit_profile for discarded prefix runs")
     launch = read(folder / "fit-000000.json")
     parent = launch["cli"]["source"]
     src = (

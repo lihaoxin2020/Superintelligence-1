@@ -31,6 +31,8 @@ def fit(a):
         raise ValueError("invalid training configuration")
     if not math.isfinite(a.retain_kl) or a.retain_kl < 0:
         raise ValueError("retention weight must be finite and nonnegative")
+    if a.loss_kernel and a.method == "science":
+        raise ValueError("loss kernel supports math or preference supervision")
     if a.name == a.source:
         raise ValueError("source weights are immutable")
     torch.manual_seed(a.seed)
@@ -54,9 +56,17 @@ def fit(a):
         reference = copy.deepcopy(model).eval().requires_grad_(False)
     tasks = plan(sources, reps, a.epochs, a.batch_tokens, a.seed)
     steps = len(tasks)
+    if a.profile_steps is not None and (
+        a.resume or a.stop_after is not None or not 0 < a.profile_steps < steps
+    ):
+        raise ValueError("profiles run a nonempty prefix from scratch and do not support stop or resume")
     print(f"{steps} updates over {len(sources)} sources", flush=True)
     if nparams(model) >= 100_000_000:
         raise ValueError("parameter budget exceeded")
+    if a.route_kernel:
+        from climb.route_kernel import enable
+
+        enable(model)
     model.train()
     opt = build_adamw(model, a.lr, weight_decay=0.0)
     start, seen, labels = 0, 0, 0
@@ -88,11 +98,19 @@ def fit(a):
         precision="BF16 autocast, FP32 weights",
         torch=str(torch.__version__),
     )
+    if a.route_kernel:
+        info.update(route_kernel=True)
+    if a.loss_kernel:
+        info.update(loss_kernel=True)
     if a.method == "preference":
         info.update(beta=a.beta, reference=initial["sha256"])
     if replay is not None:
         info.update(retain_kl=a.retain_kl, replay=replay.meta, reference=initial["sha256"])
-    logger = Journal(folder, info, "posttrain", a.wandb, group=a.method + "-fit", resume=a.resume)
+    if a.profile_steps is not None:
+        info.update(profile_steps=a.profile_steps)
+        logger = Journal(folder, info, "benchmark", a.wandb, group=a.method + "-profile")
+    else:
+        logger = Journal(folder, info, "posttrain", a.wandb, group=a.method + "-fit", resume=a.resume)
     write_json(
         folder / f"fit-{start:06d}.json",
         dict(config=info, cli=vars(a), commit=revision(), allocator=os.getenv("PYTORCH_ALLOC_CONF")),
@@ -117,10 +135,10 @@ def fit(a):
                 g["lr"] = lr
             with torch.autocast("cuda", dtype=torch.bfloat16):
                 if a.method == "math":
-                    loss, stats, n, num_labels = math_loss(model, examples)
+                    loss, stats, n, num_labels = math_loss(model, examples, loss_kernel=a.loss_kernel)
                 elif a.method == "preference":
                     loss, stats, n, num_labels = preference_loss(
-                        model, examples, reference, a.beta, a.positive_weight
+                        model, examples, reference, a.beta, a.positive_weight, loss_kernel=a.loss_kernel
                     )
                 else:
                     loss, stats, n, num_labels = science_loss(model, examples, a.positive_weight)
@@ -160,6 +178,12 @@ def fit(a):
             if replay is not None:
                 metrics["progress/replay_positions"] = step * replay.meta["positions"]
                 metrics["progress/replay_targets"] = step * replay.meta["targets"]
+            if a.profile_steps is not None:
+                # Measure the identical batch plan and LR schedule without writing model state.
+                logger.log(metrics)
+                if step == a.profile_steps or exiting:
+                    break
+                continue
             stop = exiting or a.stop_after == step
             if stop or step % a.save_every == 0 or step == steps:
                 extra = (
@@ -213,9 +237,12 @@ if __name__ == "__main__":
     ap.add_argument("--seed", type=int, default=1337)
     ap.add_argument("--beta", type=float, default=0.1)
     ap.add_argument("--positive-weight", type=float, default=0.4)
+    ap.add_argument("--route-kernel", action="store_true", help="Specialize five-block routing during fit")
+    ap.add_argument("--loss-kernel", action="store_true", help="Use row-wise BF16 math cross entropy")
     ap.add_argument("--batch-tokens", type=int, default=12288)
     ap.add_argument("--save-every", type=int, default=500)
     ap.add_argument("--stop-after", type=int)
+    ap.add_argument("--profile-steps", type=int, help="Time a prefix and discard the model and optimizer")
     ap.add_argument("--resume", action="store_true")
     ap.add_argument("--wandb", choices=("online", "offline", "disabled"), default="online")
     fit(ap.parse_args())

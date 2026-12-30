@@ -479,3 +479,25 @@ CUDA_VISIBLE_DEVICES='' python -m climb.verify_probes --online snapshot-e01-bigr
 With `--by-exposure`, set up the development groups through `python -m climb.pair_usage` before scoring. Each within-domain interval uses the same 8,192-token block size as the trained-model contrast. Disabling the feature affects the whole context. A change on an unseen adjacent pair can reflect features on preceding tokens and row sharing. The optional group estimates cannot attribute the loss change to an isolated token. Every group is defined by its count in the completed pretraining file, even on early checkpoints. The verifier rechecks the number of examples in each bucket and recovers the overall domain loss and difference by weighting the buckets.
 
 The local report exports `data/pair_norms.csv` and `data/pair_exposure.csv`. In the former, `median` is the per-position norm ratio. In the latter, `reference` and `candidate` are losses and `reference_model` and `model` identify the weights. Use the `contrast` column to separate changes between trained models from the loss of an existing feature at inference.
+
+### Timing the vocabulary loss
+
+The optional Triton kernel reads each row of the output projection, applies the logit softcap and reduces the row to a loss. It saves the raw projection, labels and two FP32 scalars per row. Backward recomputes the softcap. In eager math supervision it rounds the capped scores and their gradients to BF16. The experimental pretraining replay keeps these intermediate quantities in FP32, following the fused Inductor graph we observed locally. Check numerical differences on the target GPU.
+
+```bash
+TRITON_INTERPRET=1 CUDA_VISIBLE_DEVICES="" python -m pytest -q -s tests/test_capped_loss.py
+python -m pytest -q -s tests/test_capped_loss.py
+python -m climb.bench --source snapshot-a01-3500 --name bench16ce --micro 16 --dynamic-muon --pack-projections --warmup 4 --measure 24 --loss-kernel
+CUDA_VISIBLE_DEVICES="" python -m climb.paired_replays bench16pack bench16ce --online
+```
+
+For training with supervision, use a discarded prefix to compare the two paths. The profile keeps the original learning-rate schedule and minibatch order. It deliberately writes no checkpoint. There is a separate `--route-kernel` flag for the residual attention model. The standard science objective, model export and all inference and benchmark scoring paths keep their original loss calculation.
+
+```bash
+PYTORCH_ALLOC_CONF=expandable_segments:True python -m climb.fit --name profile-b01-standard --method math --source b01-token-73m-500m --lr 0.0002 --pools 'gsm*2,gsm_aug,math_aug' --profile-steps 56
+PYTORCH_ALLOC_CONF=expandable_segments:True python -m climb.fit --name profile-b01-ce --method math --source b01-token-73m-500m --lr 0.0002 --pools 'gsm*2,gsm_aug,math_aug' --profile-steps 56 --loss-kernel
+CUDA_VISIBLE_DEVICES="" python -m climb.fit_profile profile-b01-standard profile-b01-ce
+CUDA_VISIBLE_DEVICES="" python -m climb.fit_profile profile-b01-standard profile-b01-ce --online
+```
+
+The paired prefix check uses the first six updates for warmup and the remaining 50 for elapsed time. It replays the full batch plan on the CPU to verify token and label counts. The online option checks every timing and training metric used for the comparison. Prefix runs have their own W&B group and cannot be resumed as training runs. Use `data/fit_profiles.csv` in the generated dashboard directory for the measurements.

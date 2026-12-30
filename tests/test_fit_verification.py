@@ -86,3 +86,38 @@ def test_retention_targets_are_separate_from_supervised_labels():
     ]:
         with pytest.raises(ValueError, match=error):
             verify_batches(cfg, [{**row, field: value}], {"a": Mini()}, {"a": 1})
+
+
+def test_profile_retains_full_schedule():
+    from climb.fit import learning_rate
+
+    class Single:
+        lengths = [4]
+
+        def __len__(self):
+            return 1
+
+        def __getitem__(self, i):
+            return [1, 2, 3, 4], 2
+
+    cfg = dict(method="math", steps=100, profile_steps=1, epochs=100, batch_tokens=4, seed=89, lr=0.0002)
+    row = {
+        "train/batch_examples": 1,
+        "progress/step": 1,
+        "progress/epoch": 1,
+        "progress/tokens": 3,
+        "progress/labels": 2,
+        "optim/lr": learning_rate(1, 100, cfg["lr"]),
+        "train/loss": 0.2,
+        "optim/grad_norm": 0.4,
+        "speed/step_s": 0.25,
+        "speed/tokens_per_s": 12,
+    }
+    data = {"source": Single()}
+    reps = {"source": 1}
+    assert verify_batches(cfg, [row], data, reps) == (3, 2, 1)
+    with pytest.raises(ValueError, match="LR"):
+        verify_batches(cfg, [{**row, "optim/lr": cfg["lr"]}], data, reps)
+    del cfg["profile_steps"]
+    with pytest.raises(ValueError, match="update count"):
+        verify_batches(cfg, [row], data, reps)

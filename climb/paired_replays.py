@@ -22,6 +22,7 @@ OPTIONS = dict(
     varlen_capacity=None,
     route_kernel=False,
     pack_projections=False,
+    loss_kernel=False,
 )
 HISTORY = (
     "progress/tokens",

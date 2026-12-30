@@ -71,6 +71,17 @@ def verify_server(run, rows):
     ensure(online.state == "finished", f"server state {online.state}")
     label_key = "train/labels" if "train/labels" in rows[-1] else "progress/labels"
     keys = ["progress/step", "progress/tokens", label_key, "optim/lr", "train/loss"]
+    if run["config"].get("profile_steps") is not None:
+        keys.extend(
+            [
+                "train/batch_examples",
+                "optim/grad_norm",
+                "speed/step_s",
+                "speed/tokens_per_s",
+                "speed/peak_allocated_gib",
+                "speed/peak_reserved_gib",
+            ]
+        )
     if all("optim/muon_lr" in row for row in rows):
         keys.append("optim/muon_lr")
     if "train/replay_kl" in rows[-1]:

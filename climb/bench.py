@@ -65,9 +65,17 @@ def benchmark(a):
         gpu=torch.cuda.get_device_name(),
         commit=revision(),
     )
+    if a.loss_kernel:
+        from climb.capped_loss import capped_loss
+
+        config["loss_kernel"] = True
     log = Journal(folder, config, "benchmark", a.wandb, group="throughput")
 
     def loss_sum(ids, labels, blocks):
+        if a.loss_kernel:
+            raw = model(ids, block_masks=blocks, raw_logits=True)
+            nll, _ = capped_loss(raw.flatten(0, 1), labels.flatten(), cfg.logit_softcap, round_cap=False)
+            return nll.sum()
         logits = model(ids, block_masks=blocks)
         return F.cross_entropy(logits.flatten(0, 1), labels.flatten(), reduction="sum")
 
@@ -148,6 +156,7 @@ if __name__ == "__main__":
         "--route-kernel", action="store_true", help="Use the experimental fused residual reduction"
     )
     ap.add_argument("--pack-projections", action="store_true", help="Group QKV and FFN input GEMMs")
+    ap.add_argument("--loss-kernel", action="store_true", help="Specialize the compiled pretraining CE")
     ap.add_argument("--varlen", type=int, help="Pad the segment count to a multiple of this size")
     ap.add_argument("--warmup", type=int, default=4)
     ap.add_argument("--measure", type=int, default=30)
