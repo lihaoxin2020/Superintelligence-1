@@ -134,3 +134,9 @@ Use all examples for primary scoring. For the short exact-match exclusion and th
 At 125M positions the high–high cell won. The first additional point doubled AdamW again at fixed Muon, to 0.0024 each. That pilot has improved mean loss by 0.0251 relative to the high–high cell at 98.304M positions. If that advantage lasts to the final check, try AdamW 0.0048 at the same Muon rate. Then hold the best completed AdamW setting fixed and test Muon 0.0096. If it loses, also try the intervening 0.0048 rate. Stop at these bounds for this screen. Use all completed pilots and disclose failed or incomplete runs.
 
 These additional points are an adaptive search. Keep them out of the original four comparisons, and use a fresh training run with the selected setting at 500M. If the 500M confirmation fails the original criterion, additional screen results cannot substitute for it.
+
+## Checking the chosen rates at 500M
+
+With the rates selected and G08 underway, before the first full-budget validation, compare two ordinary and two block-residual models that read the identical B file. Compare each residual setting at the original and selected peak rates. Report the difference in changes in validation loss and science accuracy to see whether the two gains add on this workload.
+
+For the interaction, subtract the ordinary model's change from the five-block model's change when both peak rates change together. Use the same windows and questions in all four terms of a paired bootstrap. Show time taken, warmup and clipping counts as well. Treat this contrast as exploratory. The earlier D run used smaller microbatches and the original reduction. G09 uses a specialized reduction and combined input projections. The effect can include numerical and implementation changes. The models share one seed. This analysis adds detail to the previously fixed decision rule for the longer run.
