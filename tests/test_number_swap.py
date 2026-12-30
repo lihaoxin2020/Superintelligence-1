@@ -176,3 +176,21 @@ def test_pair_metrics_do_not_count_equal_parse_failures():
         flags(list(reversed(a)))
     with pytest.raises(ValueError, match="valid"):
         metrics(rows([None, None]))
+
+
+def test_blind_question_review_hides_the_original_position(monkeypatch):
+    import numpy as np
+    from climb import number_review as review
+
+    assert review.join("30 bags of 5", "31 bags of 5") == "[30 | 31] bags of 5"
+    with pytest.raises(ValueError, match="one number"):
+        review.join("35 bags", "37 boxes")
+    monkeypatch.setattr(review, "SIZE", 4)
+    original = [(np.array([1, 2, 3]), 2) for _ in range(12)]
+    modified = [(np.array([4, 2, 8]), 2) for _ in range(5)] + original[:7]
+    sample = review.select([original, modified, modified])
+    assert sample == review.select([original, modified, modified])
+    assert len({i for _, i, _ in sample}) == 4
+    assert all(i < 5 and flip in (0, 1) for _, i, flip in sample)
+    with pytest.raises(ValueError, match="distinct"):
+        review.select([original, original])

@@ -878,3 +878,5 @@ CUDA_VISIBLE_DEVICES='' python -m climb.number_eval compare
 ```
 
 Each paired draw samples entire problems, preserving the original and changed question together across both models. The unchanged answer rate is conditional on two parseable answers. The other accuracy rates count missing answers as wrong. None of these diagnostic scores enter selection.
+
+For a separate quality check, run `CUDA_VISIBLE_DEVICES='' python -m climb.number_review` locally. It draws 64 changed examples with distinct templates and shows the two possible quantities in random order, without revealing either answer key. Save an ordered JSON array of 64 pairs of independent answers. Use `null` for an unclear or impossible problem. Use `python -m climb.number_review --answers YOUR_FILE` to compare the saved answers to both sets of labels. The review is descriptive and independent of selection. Keep its inputs and answers private.
