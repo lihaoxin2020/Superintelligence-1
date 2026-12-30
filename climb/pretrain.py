@@ -106,6 +106,8 @@ def train(args):
     )
     step_tokens = cfg.micro_batch_size * cfg.grad_accum_steps * seq
     steps = math.ceil(cfg.total_tokens / step_tokens)
+    if any(s <= 0 or s > steps for s in args.snapshot_step):
+        raise ValueError("snapshot steps must fall within the training budget")
     if cfg.warmup_steps >= steps:
         raise ValueError("Use a shorter warmup or a larger token budget")
     if not torch.cuda.is_available() or not torch.cuda.is_bf16_supported():
@@ -264,7 +266,7 @@ def train(args):
                 metrics.update(last_eval)
                 metrics["eval/seconds"] = time.monotonic() - eval_start
             stop = exiting or step == args.stop_after
-            if step % args.save_every == 0 or step == steps or stop or step == args.snapshot_step:
+            if step % args.save_every == 0 or step == steps or stop or step in args.snapshot_step:
                 ckpt_start = time.monotonic()
                 save_checkpoint(
                     str(checkpoint),
@@ -276,7 +278,7 @@ def train(args):
                     complete=step == steps,
                     metrics={**metrics, "sha256_data": data_hash},
                 )
-                if step == args.snapshot_step:
+                if step in args.snapshot_step:
                     # Upstream saves by atomic replacement. Linking the current inode preserves
                     # this frozen step while later checkpoints replace their own latest.pt.
                     frozen = folder.parent / f"snapshot-{args.name}-{step:04d}"
@@ -334,7 +336,9 @@ if __name__ == "__main__":
     parser.add_argument("--save-every", type=int, default=250)
     parser.add_argument("--eval-every", type=int, default=500)
     parser.add_argument("--stop-after", type=int, default=None)
-    parser.add_argument("--snapshot-step", type=int, default=None)
+    parser.add_argument(
+        "--snapshot-step", type=int, action="append", default=[], help="Repeat for multiple steps"
+    )
     parser.add_argument("--resume", action="store_true")
     capture = parser.add_mutually_exclusive_group()
     capture.add_argument("--graph-muon", action="store_true")

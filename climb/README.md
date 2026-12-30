@@ -9,7 +9,7 @@ Match the 72,903,699-parameter released v1.1.0 architecture, including tied Phi-
 | Setting | Pilot |
 |---|---|
 | Context | 2,048 tokens |
-| Batch | 8 sequences × 8 gradient accumulation steps |
+| Batch | 64 sequences per update. A began at 8 × 8 and resumed at 16 × 4. B and C use 16 × 4 throughout. |
 | Updates | 3,814 full, then 91,392 real positions in one partial update |
 | Optimizers | Upstream NorMuon / Polar Switch and fused AdamW |
 | Learning rate | 0.0006, 100 warmup updates, 10% cooldown, floor 0.00006 |
@@ -40,7 +40,7 @@ python -m climb.runtime
 python -m climb.pretrain --name a01-si1-73m-500m --recipe baseline
 ```
 
-Use a unique name for each run. Add `--resume` to restore the latest step from its own directory. An interrupt requests a checkpoint after the current optimizer update. The default save interval is 250 updates. If memory is tight use `--micro 4` for a new run. Check the W&B run URL printed at startup. The reference module logs a distinct evaluation run. The pretraining command stops after pretraining.
+Use a unique name for each run. Add `--resume` to restore the latest step from its own directory. An interrupt requests a checkpoint after the current optimizer update. The default save interval is 250 updates. If memory is tight use `--micro 4` for a new run. Check the W&B run URL printed at startup. The reference module logs a distinct evaluation run. The command above runs to completion. To reproduce the pause and throughput comparison in A, add `--stop-after 500` to the initial pretraining command and use the replay and resume commands below. For a fresh, uninterrupted run with the fastest tested optimizer on this machine, use `--micro 16 --dynamic-muon`.
 
 ## Interpreting the comparison
 
@@ -76,14 +76,16 @@ With pretraining stopped at a checkpoint and enough unconsumed tokens, replay re
 ```bash
 python -m climb.bench --name bench08 --source a01-si1-73m-500m --micro 8
 python -m climb.bench --name bench16 --source a01-si1-73m-500m --micro 16
+python -m climb.bench --name bench08g --source a01-si1-73m-500m --micro 8 --graph-muon
+python -m climb.bench --name bench16g --source a01-si1-73m-500m --micro 16 --graph-muon
 ```
 
 To capture the existing Muon update during the constant-rate portion of training, add `--graph-muon` to the benchmark or pretrain commands. This reuses the original implementation and keeps persistent gradient buffers. AdamW and the warmup and cooldown updates still run eagerly. Test with `SI_VERIFY_FULL=1 python -m pytest -q tests/test_throughput.py` on an idle CUDA device. The tests use identical supplied gradients for both optimizers. Independent training runs can differ slightly because of GPU reductions.
 
-The first run paused after the 500th update, immediately following validation. Resume the same W&B ID with the same effective batch using:
+The first run paused after the 500th update, immediately following validation. The following command resumes that W&B ID with the same effective batch and saves both the pre-switch and cooldown snapshots. Repeat the snapshot flag for each desired update.
 
 ```bash
-python -m climb.pretrain --name a01-si1-73m-500m --recipe baseline --resume --micro 16 --graph-muon
+python -m climb.pretrain --name a01-si1-73m-500m --recipe baseline --resume --micro 16 --graph-muon --snapshot-step 2500 --snapshot-step 3500
 ```
 
 W&B launch configuration remains the initial configuration. The per-update runtime metrics and restart JSON list later changes. Use `--micro 16 --dynamic-muon` for subsequent runs with standard residuals on this machine. A smaller microbatch is appropriate if another display workload occupies memory.
@@ -162,6 +164,8 @@ The following command audits the actual token file, per-update cursor, learning 
 python -m climb.verify --online a01-si1-73m-500m
 ```
 
+The online verifier also summarizes the device metrics W&B collected. It counts only recorded observations, excluding gaps of more than 30 seconds and energy-counter resets from the measured graphics-card energy. Device memory includes the rest of the workstation’s graphics use. PyTorch tracks live training tensors separately. The report writes these measurements to `data/devices.csv`.
+
 The JSON receipt under `$SI_ROOT/audit/runs` lists the code revision and batch size at each start or restart. Its training time includes compilation and optimizer updates. Wall time starts at the first recorded update, includes any profiling break, and ends at the final local metric before W&B finishes syncing.
 
 ### Document-order control
@@ -171,7 +175,7 @@ Shuffle the full packed baseline globally at document boundaries, preserving tru
 ```bash
 python -m climb.order baseline
 python -m climb.audit baseline-shuffled
-python -m climb.pretrain --name f01-shuffled-73m-500m --recipe baseline-shuffled --micro 16 --graph-muon
+python -m climb.pretrain --name f01-shuffled-73m-500m --recipe baseline-shuffled --micro 16 --dynamic-muon
 python -m climb.paired text a01-si1-73m-500m f01-shuffled-73m-500m
 ```
 
@@ -183,8 +187,8 @@ A second implementation, `--dynamic-muon`, captures the rate-independent part of
 
 ```bash
 SI_VERIFY_FULL=1 python -m pytest -q tests/test_throughput.py
-python -m climb.bench --source snapshot-a01-3500 --name bench16cool --micro 16 --graph-muon --measure 24
-python -m climb.bench --source snapshot-a01-3500 --name bench16dynamic --micro 16 --dynamic-muon --measure 24
+python -m climb.bench --source snapshot-a01-si1-73m-500m-3500 --name bench16cool --micro 16 --graph-muon --measure 24
+python -m climb.bench --source snapshot-a01-si1-73m-500m-3500 --name bench16dynamic --micro 16 --dynamic-muon --measure 24
 ```
 
 For a new run, create a snapshot with `--snapshot-step 3500`. Its name is `snapshot-<run-name>-3500`. The two graph switches are mutually exclusive. The dynamic version requires cautious weight decay and additional VRAM for the persistent tensors.
@@ -298,7 +302,7 @@ The original three pretraining runs use FlexAttention. An optional replay uses [
 
 ```bash
 python -m pytest -q tests/test_varlen.py
-python -m climb.bench --source snapshot-a01-3500 --name bench16flash --micro 16 --dynamic-muon --varlen 80 --measure 24
+python -m climb.bench --source snapshot-a01-si1-73m-500m-3500 --name bench16flash --micro 16 --dynamic-muon --varlen 80 --measure 24
 ```
 
 The argument rounds the number of segments up to the next multiple to stabilize compiled tensor shapes. Trailing empty segments add no training targets. The tests cover document boundaries, repeated EOS tokens, padding, the local window edge and BF16 forward and backward agreement with dense masked attention. Use CUDA for the numerical checks. The replay loads an existing checkpoint and saves only its own timing and loss journal.
@@ -312,7 +316,7 @@ python -m climb.long_mix --check-only curated-clean --tokens 125000000
 python -m climb.reproduce --screen
 ```
 
-Use only the corrected `curated-clean` file for training. The 125M versions of B and C use fresh two-phase packings rather than prefixes of the 500M files.
+Use only the corrected `curated-clean` file for training. The 125M versions of B and C use fresh two-phase packings, with their own phase transition at 87.5M.
 
 ### Additional grade-school word problems
 
