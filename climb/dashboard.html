@@ -68,6 +68,10 @@ footer{margin-top:44px;border-top:1px solid var(--border);padding-top:13px}
 <p>We doubled the AdamW rate and quadrupled the Muon rate. Each effect below averages the two comparisons at a fixed setting of the other optimizer. The interaction measures how much the effect of changing one rate differed at the two levels of the other. Extra pilots stay outside this calculation.</p>
 <div class="scroll"><table><thead><tr><th>Change</th><th>Mean loss change</th><th>95% interval</th><th>WikiText</th><th>FineWeb-Edu</th><th>FineMath</th><th>Stack V2 Edu</th></tr></thead><tbody id="raterows"></tbody></table></div>
 <p class="fine">We resample the same validation blocks for all four models. The gradient columns count update norms above 1.0 before clipping, over all updates and over the last 454. <a href="data/rate_pilots.csv" download>Optimizer settings and gradients</a> · <a href="data/rate_effects.csv" download>Paired estimates</a></p></section>
+<section id="joint" hidden><h2>Keeping science and math in one model</h2>
+<p>Each checkpoint starts with the math specialist and adds a fraction of the change learned by the science specialist from the same parent. The deficit is the larger of the two accuracy drops from the respective specialists on science and OpenMath development questions. Gains have zero deficit.</p>
+<div class="scroll"><table><thead><tr><th>Model · W&amp;B</th><th>Parent</th><th>Science weight</th><th>Science</th><th>GSM8K dev</th><th>OpenMath</th><th>Deficit in points</th><th>Text loss change</th><th>Choice</th></tr></thead><tbody id="jointrows"></tbody></table></div>
+<p class="fine">The smallest deficit wins within each family. Lower mean text loss breaks ties. The last loss column compares each checkpoint with the original parent, in nats. <a href="data/joint.csv" download>Parent models, measurements and coefficients</a></p></section>
 <section id="science" hidden><div class="info"><h2>Science questions</h2><select aria-label="Data split" id="split"><option value="dev">Development</option><option value="test">Final test</option></select></div>
 <p>Each model scores one answer at a time. The science score averages raw ARC-Easy accuracy, length-normalized ARC-Challenge accuracy and raw SciQ accuracy.</p>
 <div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>ARC-Easy</th><th>ARC-Challenge</th><th>SciQ</th><th>Mean</th></tr></thead><tbody id="scorerows"></tbody></table></div></section>
@@ -410,6 +414,10 @@ for(const s of (report.seed_pairs||[]).filter(x=>x.metric==='science')){
  const count=k=>fmt(subset.reduce((n,r)=>n+(r[k]||0),0));
  const ci=(r,m,p)=>'['+fmt(m*r.low,p)+', '+fmt(m*r.high,p)+']';
  el('seedrows').insertAdjacentHTML('beforeend',tr([esc((s.reference_arm+' → '+s.candidate_arm).toUpperCase()),fmt(t.delta,4),ci(t,1,4),fmt(s.delta*100,2),ci(s,100,2),...['gain_both','loss_both','opposite','one_flip','neither'].map(count)]));
+}
+for(const r of report.joint||[]){
+ el('joint').hidden=false;
+ el('jointrows').insertAdjacentHTML('beforeend',tr([link(r.url,r.name),esc(r.base),fmt(r.weight,2),pct(r.science),pct(r.gsm),pct(r.proxy),fmt(r.deficit*100,2),fmt(r.text_delta,4),r.chosen?'<strong>Selected</strong>':'—']));
 }
 const science=report.evaluations.filter(x=>x.metrics['science/score']!==undefined);
 el('science').hidden=!science.length;

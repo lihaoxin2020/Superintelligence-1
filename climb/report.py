@@ -826,6 +826,7 @@ def assemble():
         experiments=experiments,
         effects=pair_records(),
         fits=fits,
+        joint=[row for file in sorted((ROOT / "audit" / "joint").glob("*.json")) for row in read(file)],
         evidence=support,
         evidence_effects=support_effects,
         rollouts=sampled_math(),
@@ -864,6 +865,7 @@ def export(out):
     for key in (
         "effects",
         "fits",
+        "joint",
         "evidence",
         "evidence_effects",
         "rollouts",

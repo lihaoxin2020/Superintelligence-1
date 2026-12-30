@@ -633,3 +633,14 @@ CUDA_VISIBLE_DEVICES="" python -m climb.check_math
 ```
 
 To test the change during supervised math fitting, replace `rephrased` with `rephrased_equations` in the pool list. This reuses the original questions, prompting effort and target final answers. It shortens the explanation when the source GSM8K training record has exactly verifiable calculator annotations and the rewrite preserves the numeric mentions. The program reconstructs each input record against the raw files, then checks prompt-token identity and label agreement. Rephrasing can still alter the meaning of a problem. The variant changes the number of answer labels and the batch plan.
+
+### One checkpoint for science and math
+
+Follow the [development rule](DOWNSTREAM.md#selecting-one-combined-checkpoint-per-family) separately for each family. With the same parent, make three blends using 0.25, 0.5 and 0.75 of the science change and the full math change. For each, run `climb.choices --suite dev`, both `climb.math_eval --suite dev` and `climb.math_eval --suite proxy`, and `climb.paired text PARENT BLEND`. Verify the three evaluation journals, each component run and the blend against W&B. Keep the standard run names for the evaluation scripts.
+
+```bash
+CUDA_VISIBLE_DEVICES="" python -m climb.verify_blend --online joint25 joint50 joint75
+CUDA_VISIBLE_DEVICES="" python -m climb.joint joint25 joint50 joint75
+```
+
+The selection script checks parent identities, parameter counts, the three coefficients and the two independent training receipts. Its scores come from the verified development journals. It saves `$SI_ROOT/audit/joint/PARENT.json`. Regenerating the report adds a comparison table and `data/joint.csv`. The selection receipt for the full set of tests is a separate step.
