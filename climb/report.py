@@ -342,6 +342,102 @@ def gradient_blocks(rows, name):
     return output
 
 
+def rate_confirmation():
+    path = ROOT / "audit" / "rate-confirmation.json"
+    if not path.exists():
+        return [], []
+    table = read(path)
+    if len(table["arms"]) != 4 or len(table["effects"]) != 5:
+        raise ValueError("missing comparison")
+    for model in table["arms"]:
+        folder = ROOT / "runs" / model["name"]
+        final = read(folder / "complete.json")
+        score = read(folder.parent / (folder.name + "-dev") / "complete.json")["metrics"]
+        if (
+            model["checkpoint"] != final["checkpoint_sha256"]
+            or model["mean_loss"] != final["val/mean_loss"]
+            or table["data_hash"] != final["sha256_data"]
+            or abs(model["science"] - score["science/score"]) > 1e-8
+        ):
+            raise ValueError("changed rate confirmation input")
+    effects = [
+        dict(effect=key, domain=domain, **value)
+        for key, entries in table["effects"].items()
+        for domain, value in entries.items()
+    ]
+    return table["arms"], effects
+
+
+def spike_rows():
+    from climb.fetch import digest
+
+    folder = ROOT / "audit" / "spike-probe"
+    if not (folder / "results.json").exists():
+        return [], []
+    results = read(folder / "results.json")
+    if digest(folder / "inputs.json") != results["inputs"]:
+        raise ValueError("content statistics changed")
+    inputs = read(folder / "inputs.json")["rows"]
+    observations = []
+    for model in results["runs"]:
+        path = ROOT / "runs" / model["name"]
+        records = journal(path)
+        for v in model["observations"]:
+            step = v["step"]
+            b = inputs[step - 1]
+            if records[step - 1]["optim/grad_norm"] != v["norm"] or step != b["step"]:
+                raise ValueError("changed gradient")
+            fields = (
+                "labels",
+                "documents",
+                "source",
+                "top_share",
+                "max_id_share",
+                "byte_share",
+                "repeat_share",
+            )
+            observations.append(
+                dict(
+                    name=model["name"],
+                    url=model["url"],
+                    median=model["median"],
+                    n=model["n"],
+                    **v,
+                    **{k: b[k] for k in fields},
+                )
+            )
+    replay = []
+    for prefix in ("g08", "g09"):
+        directory = ROOT / "runs" / (prefix + "-gradient")
+        verification = folder / (directory.name + "-online.json")
+        if not verification.exists():
+            continue
+        receipt = read(verification)
+        info = read(directory / "run.json")
+        payload = read(directory / "complete.json")
+        if (
+            receipt["sha256"] != digest(directory / "complete.json")
+            or receipt["run"] != digest(directory / "run.json")
+            or info["id"] != receipt["wandb"]["id"]
+            or results["inputs"] != payload["config"]["dataset_stats"]
+        ):
+            raise ValueError("stale gradient replay")
+        for step, row in payload["results"].items():
+            frozen = 750 if prefix == "g08" else int(step) - 1
+            snapshot = payload["config"]["checkpoints"][str(frozen)]
+            replay.append(
+                dict(
+                    name=snapshot["parent"],
+                    url=info["url"],
+                    step=int(step),
+                    weights=frozen,
+                    checkpoint=snapshot["sha256"],
+                    **row,
+                )
+            )
+    return observations, replay
+
+
 def rate_study():
     path = ROOT / "audit" / "rates.json"
     if not path.exists():
@@ -752,6 +848,8 @@ def assemble():
 
     compaction, occupancy = replay_profile()
     rate_pilots, rate_effects, rate_gradients = rate_study()
+    confirmed, confirmation_effects = rate_confirmation()
+    spikes, attributions = spike_rows()
     arithmetic, arithmetic_effects = last_equations()
     support, support_effects = science_support()
     recipes = recipe_data()
@@ -901,6 +999,10 @@ def assemble():
         compaction=compaction,
         occupancy=occupancy,
         seed_pairs=data_seed_pairs(),
+        confirmed=confirmed,
+        confirmation_effects=confirmation_effects,
+        spikes=spikes,
+        attributions=attributions,
         rate_pilots=rate_pilots,
         rate_effects=rate_effects,
         rate_gradients=rate_gradients,
@@ -977,6 +1079,10 @@ def export(out):
         "compaction",
         "occupancy",
         "seed_pairs",
+        "confirmed",
+        "confirmation_effects",
+        "spikes",
+        "attributions",
         "rate_pilots",
         "rate_effects",
         "rate_gradients",

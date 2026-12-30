@@ -69,6 +69,16 @@ footer{margin-top:44px;border-top:1px solid var(--border);padding-top:13px}
 <p>We doubled the AdamW rate and quadrupled the Muon rate. Each effect below averages the two comparisons at a fixed setting of the other optimizer. The interaction measures how much the effect of changing one rate differed at the two levels of the other. Extra pilots stay outside this calculation.</p>
 <div class="scroll"><table><thead><tr><th>Change</th><th>Mean loss change</th><th>95% interval</th><th>WikiText</th><th>FineWeb-Edu</th><th>FineMath</th><th>Stack V2 Edu</th></tr></thead><tbody id="raterows"></tbody></table></div>
 <p class="fine">We resample the same validation blocks for all four models. The gradient columns count update norms above 1.0 before clipping, over all updates and over the last 454. <a href="data/rate_pilots.csv" download>Optimizer settings and gradients</a> · <a href="data/rate_effects.csv" download>Paired estimates</a></p></section>
+<section id="confirmation" hidden><h2>Do the gains add up at 500M?</h2>
+<p>Four models used the same 500M training positions. The selected rates multiply AdamW by eight and Muon by four. The later five-block model also used combined projections and a specialized residual calculation.</p>
+<div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>Residuals</th><th>AdamW</th><th>Muon</th><th>Mean loss</th><th>Science dev</th><th>Minutes</th><th>Clipped after 500</th></tr></thead><tbody id="confirmationrows"></tbody></table></div>
+<div class="scroll"><table><thead><tr><th>Comparison</th><th>Loss change</th><th>95% interval</th><th>Science points</th><th>95% interval</th></tr></thead><tbody id="interactionrows"></tbody></table></div>
+<p class="fine">The last row subtracts the ordinary model’s response to tuning from the five-block model’s response. Each resample uses the same held-out items for all four models. The timings include evaluation and checkpoint writes. <a href="data/confirmed.csv" download>Run settings</a> · <a href="data/confirmation_effects.csv" download>All domains</a></p></section>
+<section id="spikes" hidden><div class="info"><h2>When a document fills a batch</h2><select id="spikeselect" aria-label="Select a training step"></select></div>
+<p id="batchtext"></p>
+<div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>Training loss</th><th>Gradient norm</th><th>Median norm</th><th>Multiple</th><th>Rank by norm</th></tr></thead><tbody id="batchrows"></tbody></table></div>
+<div class="scroll" id="gradienttable"><table><thead><tr><th>Replay · W&amp;B</th><th>Weights at step</th><th>Labels in document</th><th>Full norm</th><th>Document</th><th>Others</th><th>Others rescaled</th><th>Sum error</th></tr></thead><tbody id="gradientrows"></tbody></table></div>
+<p class="fine">Ranks and medians use 3,315 updates after step 500, before gradient clipping. We flagged 821 and 1,206 in four runs, then checked the two new runs. Other steps provide context. The replay assigns labels to the largest document or to the rest, keeping every input unchanged. Rescaling uses the remaining label count. Error measures how far the vector sum is from the full gradient relative to its norm. <a href="data/spikes.csv" download>Training batches</a> <span id="attributionlink">· <a href="data/attributions.csv" download>Replays</a></span></p></section>
 <section id="joint" hidden><h2>Keeping science and math in one model</h2>
 <p>Each checkpoint starts with the math specialist and adds a fraction of the change learned by the science specialist from the same parent. The deficit is the larger of the two accuracy drops from the respective specialists on science and OpenMath development questions. Gains have zero deficit.</p>
 <div class="scroll"><table><thead><tr><th>Model · W&amp;B</th><th>Parent</th><th>Science weight</th><th>Science</th><th>GSM8K dev</th><th>OpenMath</th><th>Deficit in points</th><th>Text loss change</th><th>Choice</th></tr></thead><tbody id="jointrows"></tbody></table></div>
@@ -322,6 +332,36 @@ if(report.rate_pilots?.length){
   const byDomain=['wikitext','fineweb_edu','finemath','stackv2_edu'].map(d=>fmt(value(d).delta,4));
   el('raterows').insertAdjacentHTML('beforeend',tr([label,fmt(v.delta,4),fmt(v.low,4)+' to '+fmt(v.high,4),...byDomain]));
  }
+}
+if(report.confirmed?.length){
+ el('confirmation').hidden=false;
+ for(const r of report.confirmed){
+   el('confirmationrows').insertAdjacentHTML('beforeend',tr([link(r.url,idFor(r).toUpperCase()),r.residual_blocks?'Five blocks':'Ordinary',fmt(r.adamw,4),fmt(r.muon,4),fmt(r.mean_loss,4),pct(r.science),fmt(r.loop_seconds/60,1),fmt(r.clipped_after_500)]));
+ }
+ for(const [key,label] of Object.entries({ordinary_rate:'Tune ordinary',five_block_rate:'Tune five blocks',original_residual:'Add blocks at original rates',selected_residual:'Add blocks at selected rates',interaction:'Difference in changes'})){
+  const pair=(d,scale,digits)=>{
+   const v=report.confirmation_effects.find(r=>r.effect===key&&r.domain===d),write=x=>fmt(scale*x,digits);
+   return [write(v.delta),write(v.low)+' to '+write(v.high)];
+  };
+  el('interactionrows').insertAdjacentHTML('beforeend',tr([label,...pair('mean',1,4),...pair('science',100,2)]));
+ }
+}
+if(report.spikes?.length){
+ el('spikes').hidden=false;
+ const sourceNames={wiki:"Wikipedia",openwebmath:"OpenWebMath",finemath:"FineMath",stackv2_edu:"Stack V2 Edu"};
+ const pick=el('spikeselect');
+ for(const step of [821,1206,726,995,1542])pick.add(new Option('Step '+fmt(step),String(step)));
+ const drawBatch=()=>{
+  const subset=r=>r.step===Number(pick.value),rows=report.spikes.filter(subset),r=rows[0];
+  el('batchtext').textContent='This batch spans '+fmt(r.documents)+' documents. The largest, from '+(sourceNames[r.source]||r.source)+', fills '+pct(r.top_share)+' of the input. Byte tokens account for '+pct(r.byte_share)+' of non-terminal positions. Of the four-token sequences within documents, '+pct(r.repeat_share)+' are repeated copies.';
+  el('batchrows').innerHTML=rows.map(x=>tr([link(x.url,idFor(x).toUpperCase()),fmt(x.loss,3),fmt(x.norm,3),fmt(x.median,3),fmt(x.multiple,1)+'×',fmt(x.rank)+' of '+fmt(x.n)])).join('');
+  const replays=report.attributions.filter(subset);
+  el('gradienttable').hidden=!replays.length;
+  el('attributionlink').hidden=!report.attributions.length;
+  el('gradientrows').innerHTML=replays.map(x=>tr([link(x.url,idFor(x).toUpperCase()),fmt(x.weights),fmt(x.main_labels),fmt(x.norm,3),fmt(x.main,3),fmt(x.remaining,3),fmt(x.remaining_mean_norm,3),pct(x.residual)])).join('');
+ };
+ pick.onchange=drawBatch;
+ drawBatch();
 }
 if(report.repetition?.length){
  el('repeats').hidden=false;

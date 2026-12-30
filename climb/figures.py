@@ -589,6 +589,137 @@ def compact_curve(rows, out):
     f.save(out / "compact.svg")
 
 
+def rate_confirmation(data, out):
+    arms = data.get("confirmed")
+    if not arms:
+        return
+    stats = {(r["effect"], r["domain"]): r for r in data["confirmation_effects"]}
+    f = Figure(
+        562,
+        "Do the two changes add up?",
+        "All four runs used the same 500M positions. Each estimate compares the same held-out items.",
+    )
+    keys = (
+        ("ordinary_rate", "Raise rates, ordinary"),
+        ("five_block_rate", "Raise rates, five blocks"),
+        ("original_residual", "Add blocks, original rates"),
+        ("selected_residual", "Add blocks, higher rates"),
+        ("interaction", "Difference in changes"),
+    )
+    f.text(42, 139, "Comparison", 20, INK, 650)
+    for i, (_, label) in enumerate(keys):
+        f.text(42, 211 + 63 * i, label, 18, INK, 650 if i == 4 else 400)
+    f.line(42, 425, 1038, 425, width=1.3)
+    for j, (domain, title, unit, scale, places, color) in enumerate(
+        (
+            ("mean", "Text loss · nats", "← lower loss", 1, 3, COLORS[0]),
+            ("science", "Science · points", "higher accuracy →", 100, 2, COLORS[2]),
+        )
+    ):
+        x0 = 296 + j * 389
+        span = 260
+        values = [stats[key, domain] for key, _ in keys]
+        low = min(0, *[r["low"] * scale for r in values])
+        high = max(0, *[r["high"] * scale for r in values])
+        tick = max(10**-places, 10 ** math.floor(math.log10(max(1e-8, (high - low) / 2))))
+        if (high - low) / tick > 7:
+            tick *= 2
+        if (high - low) / tick > 7:
+            tick *= 2.5
+        left = min(-1, math.floor(low / tick))
+        right = max(1, math.ceil(high / tick))
+
+        def x(v):
+            return x0 + span * (v / tick - left) / (right - left)
+
+        f.text(x0, 139, title, 20, INK, 650)
+        f.text(x0, 165, unit, 16, color, 500)
+        for idx in range(left, right + 1):
+            if (right - left) > 5 and idx % 2:
+                continue
+            pos = x(idx * tick)
+            f.line(pos, 181, pos, 475, GRAY if idx == 0 else LINE, 1.6 if idx == 0 else 1)
+            f.text(pos, 500, format(idx * tick, ".3g"), 15, GRAY, 400, "middle")
+        for i, value in enumerate(values):
+            low_bound, center, high_bound = (scale * value[k] for k in ("low", "delta", "high"))
+            y = 205 + 63 * i
+            c = color if i < 4 else COLORS[3]
+            f.line(x(low_bound), y, x(high_bound), y, c, 3)
+            f.line(x(low_bound), y - 5, x(low_bound), y + 5, c, 2)
+            f.line(x(high_bound), y - 5, x(high_bound), y + 5, c, 2)
+            f.dot(x(center), y, c, 6.5)
+            f.text(x0 + 351, y + 6, f"{center:+.{places}f}", 18, c, 600, "end")
+    f.text(
+        42,
+        542,
+        "Lines show paired 95% intervals for one seed. The tuned five-block run also changed how we compute the layers.",
+        16,
+    )
+    f.save(out / "confirmation.svg")
+
+
+def spike_figure(data, out):
+    rows = data.get("attributions", [])
+    original = [r for r in rows if r["weights"] == 750]
+    before = [r for r in rows if r["weights"] != 750]
+    if not original or not before:
+        return
+    rows = original + before
+    f = Figure(
+        618,
+        "How much of the gradient came from one document?",
+        "Each row replays a batch with fixed weights. All three gradients use the same number of labels as denominator.",
+    )
+    f.text(42, 137, "Weights", 18, INK, 650)
+    f.text(202, 137, "Batch", 18, INK, 650)
+    f.text(300, 137, "Share", 18, INK, 650)
+    f.text(432, 137, "Gradient norm before clipping · log scale", 18, INK, 650)
+    for x, label, c in (
+        (432, "Full", INK),
+        (535, "Largest document", COLORS[1]),
+        (780, "Remaining labels", COLORS[0]),
+    ):
+        f.dot(x, 170, c, 5)
+        f.text(x + 15, 176, label, 17, c, 500)
+    fields = ["norm", "main", "remaining"]
+    raw = [r[k] for r in rows for k in fields]
+    start = math.floor(math.log10(min(raw)))
+    end = math.ceil(math.log10(max(raw)))
+
+    def pos(v):
+        return 432 + 582 * (math.log10(v) - start) / (end - start)
+
+    for i in range(start, end + 1):
+        z = 10**i
+        f.line(pos(z), 195, pos(z), 512)
+        f.text(pos(z), 539, f"{z:g}", 16, GRAY, 400, "middle")
+        if i < end:
+            for j in (2, 5):
+                f.line(pos(z * j), 195, pos(z * j), 512, LINE, 1, "3,5")
+    f.line(42, 411, 1040, 411)
+    for idx, r in enumerate(rows):
+        y = 215 + idx * 43 + (13 if idx >= 5 else 0)
+        heavy = r["step"] in (821, 1206)
+        f.text(42, y + 6, f"{r['name'][:3].upper()}  ·  {r['weights']:,}", 18, INK, 500)
+        f.text(202, y + 6, f"{r['step']:,}", 18, INK, 650 if heavy else 400)
+        f.text(300, y + 6, f"{r['main_labels']/r['labels']:.1%}", 18)
+        for offset, key, c in zip((-7, 0, 7), fields, (INK, COLORS[1], COLORS[0]), strict=True):
+            f.dot(pos(r[key]), y + offset, c, 5)
+    f.text(
+        42,
+        578,
+        "The share counts labels in the largest document. G08 uses one checkpoint. G09 uses the weights from one step earlier.",
+        16,
+    )
+    f.text(
+        42,
+        601,
+        "The component vectors add before taking norms. Their lengths need not add to the full norm.",
+        16,
+    )
+    f.save(out / "gradients.svg")
+
+
 def export(out):
     out.mkdir(parents=True, exist_ok=True)
     data = assemble()
@@ -603,6 +734,8 @@ def export(out):
         order_curves,
         cache_speed,
         rates,
+        rate_confirmation,
+        spike_figure,
     ):
         chart(data, out)
 
