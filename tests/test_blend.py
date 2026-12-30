@@ -55,3 +55,60 @@ def test_check_full_parent_chain(monkeypatch, tmp_path):
     save("fit", "other", base)
     with pytest.raises(ValueError, match="parent"):
         blend.require_ancestor("parent", branch)
+
+
+@torch.no_grad()
+def test_rebuild_blend_and_reject_mutation(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    from checkpoints import build_payload, save_payload
+    from climb import checkpoint, verify_blend
+    from climb.fetch import digest
+    from climb.runtime import write_json
+
+    for module in (checkpoint, verify_blend):
+        monkeypatch.setattr(module, "ROOT", tmp_path)
+
+    class Recorder:
+        def __init__(self, folder, setup, *args, **kwargs):
+            self.folder = folder
+            folder.mkdir()
+            write_json(folder / "run.json", dict(id="mock", config=setup))
+
+        def log(self, metrics):
+            (self.folder / "metrics.jsonl").write_text(json.dumps(dict(utc="mock", **metrics)) + "\n")
+
+        def close(self, *args):
+            pass
+
+    monkeypatch.setattr(blend, "Journal", Recorder)
+    initial = tiny()
+    for name, amount in (("base", 0), ("specialist", 0.008), ("other", -0.002)):
+        model = copy.deepcopy(initial)
+        model.tok_emb.weight.add_(amount)
+        folder = checkpoint.run_dir(name)
+        path = folder / "latest.pt"
+        save_payload(str(path), build_payload(model.cfg, "fit", 1, model, complete=True))
+        receipt = dict(checkpoint_sha256=digest(path))
+        if name != "base":
+            receipt.update(source=checkpoint.load_model("base", "cpu")[1])
+        write_json(folder / "complete.json", receipt)
+    blend.build(
+        SimpleNamespace(
+            name="joined", base="base", component=["specialist=0.25", "other=1"], wandb="disabled"
+        )
+    )
+    proof = verify_blend.verify("joined")
+    assert proof["tensors"] == len(initial.state_dict()) and len(proof["parents"]) == 3
+    saved, _ = checkpoint.load_model("joined", "cpu")
+    torch.testing.assert_close(saved.tok_emb.weight, initial.tok_emb.weight)
+
+    folder = checkpoint.run_dir("joined")
+    path = folder / "latest.pt"
+    receipt = json.loads((folder / "complete.json").read_text())
+    saved.tok_emb.weight[0, 0].add_(0.001)
+    save_payload(str(path), build_payload(saved.cfg, "blend", 0, saved, complete=True))
+    receipt.update(checkpoint_sha256=digest(path))
+    write_json(folder / "complete.json", receipt)
+    with pytest.raises(ValueError, match="changed tensor"):
+        verify_blend.verify("joined")

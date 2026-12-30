@@ -269,7 +269,10 @@ The optional blend command forms a single FP32 checkpoint with the same paramete
 
 ```bash
 CUDA_VISIBLE_DEVICES="" python -m climb.blend --base released --name combined --component release-science=0.75 --component release-math=1.0
+CUDA_VISIBLE_DEVICES="" python -m climb.verify_blend --online combined
 ```
+
+The second command reconstructs the changes from the recorded parent checkpoints on CPU, checks exact equality for every saved tensor and compares all logged norms and the cosine with W&B. Its receipt is in `$SI_ROOT/audit/blends`. Score the resulting model with the same `choices`, `math_eval` and `paired text` commands as any trained checkpoint.
 
 The goal is to retain gains on one task when specializing on another. Evaluate the combined model independently and compare it to both of its components. Report the total supervision of both branches. A model that descends from the public release always includes that release's earlier work.
 
