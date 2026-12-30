@@ -105,6 +105,7 @@ def get_sources(method, spec, *, use_cache=False):
         "stories",
         "matched",
         "rephrased",
+        "rephrased_equations",
         "agreed",
         "supplement",
     }

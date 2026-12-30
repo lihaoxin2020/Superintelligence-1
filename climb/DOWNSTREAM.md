@@ -69,3 +69,7 @@ Compare three observations on the same items.
 3. Also supply all preceding checked arithmetic lines in order and repeat that last-step measurement.
 
 Show how often the target already appeared as a digit sequence in the question or supplied trace. Report the other cases separately. The original question stays in all prompts. The format differs from many natural-language explanations and one training variant explicitly uses short traces. The last two measurements are assisted completion tasks and can benefit from copying or memorization. A difference from ordinary answering cannot be interpreted as a count of errors in choosing a plan. Keep all three measures separate from the primary test and from selection.
+
+### More questions with short explanations
+
+The supplied-equation check suggests testing whether additional practice picking a sequence of operations helps unassisted answers. In a separate comparison on rephrased training questions, use the short checked annotations from their original GSM8K questions. Keep the original explanation in any case that fails a check. Test this on the same parent, with the same learning rate and other sources as the unmodified rewrite pool. Record changes in tokens, predictions, updates and time along with the two development scores. The exercise tests a change of training target and its effects on training exposure. It cannot prove that a model learned to plan.

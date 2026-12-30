@@ -619,3 +619,14 @@ The first command stores only the generated suffixes and aggregate results local
 ### Verifying the extended training stream
 
 After preparing the larger pools and packing the long run, execute `CUDA_VISIBLE_DEVICES="" python -m climb.reproduce --screen --extended`. This includes the proxy selection, all 19 source token files, the packed 2.5B positions with their lookahead, the realized shares and the prompt audits. To build independent copies from the pinned raw data in a fresh local temporary directory, add `--rebuild --workers 4`. Reserve about 24 GiB for this full rebuild, in addition to the original files. This check uses the CPU and can take more than an hour.
+
+### Short solutions for rephrased questions
+
+For a paired comparison on the MetaMathQA questions from the earlier optional data preparation, run the following.
+
+```bash
+CUDA_VISIBLE_DEVICES="" python -m climb.rewrite_traces
+CUDA_VISIBLE_DEVICES="" python -m climb.check_math
+```
+
+To test the change during supervised math fitting, replace `rephrased` with `rephrased_equations` in the pool list. This reuses the original questions, prompting effort and target final answers. It shortens the explanation when the source GSM8K training record has exactly verifiable calculator annotations and the rewrite preserves the numeric mentions. The program reconstructs each input record against the raw files, then checks prompt-token identity and label agreement. Rephrasing can still alter the meaning of a problem. The variant changes the number of answer labels and the batch plan.
