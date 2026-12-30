@@ -456,3 +456,13 @@ CUDA_VISIBLE_DEVICES="" python -m climb.paired_replays bench-d01-route bench-d01
 Both `climb.pretrain` and `climb.bench` accept `--pack-projections` and `--route-kernel`. The latter requires a 512-wide model with positive `--attn-res-blocks` of at most five. Enable them explicitly when starting a fresh run. They are off by default. Both changes affect training only and keep the same parameter objects. The optimizer still updates each projection separately. The pretraining logger records the flags when enabled and checks them on resume. The normal inference implementation loads the weights without either flag.
 
 On this GPU, the eight-sequence D replay using the fused residual reduction processed 124,749 positions/s versus 93,773 for the upstream version. Both used four warmups and the same 30 timed updates. Peak live memory fell from 18.83 to 10.07 GiB. Grouped projections on an ordinary-residual A checkpoint increased the rate from 148,031 to 156,351 positions/s in a separate 24-update cooldown comparison. Device, initial compile cost, tensor shapes and GPU load can affect the result. The benchmarks alone cannot certify long-run training quality.
+
+### Magnitude of the learned pair contribution
+
+For E, keep checkpoints with both `--snapshot-step 500` and `--snapshot-step 2500`. These positions are fixed before the late mixture switch. The original 500 snapshot used a hard link to the periodic save. With the exposure groups from `climb.pair_usage` on disk, run
+
+```bash
+CUDA_VISIBLE_DEVICES="" python -m climb.pair_signal snapshot-e01-bigram-73m-500m-0500 snapshot-e01-bigram-73m-500m-2500 e01-bigram-73m-500m
+```
+
+This measures the FP32 norm of the projected pair vector divided by the norm of the token embedding at each eligible development position. It reads the same input sequences at every checkpoint and uses no future labels. The exposure bins remain fixed by the full 500M input file. At intermediate checkpoints those are eventual counts in the file, so they include positions still to come. A large norm does not tell us whether the feature helps prediction. The with-and-without inference check measures reliance on the feature. The comparison with B measures the net effect of the parameter trade.
