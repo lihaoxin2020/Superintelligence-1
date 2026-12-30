@@ -209,3 +209,14 @@ python -m climb.math_eval --source released --suite proxy
 python -m climb.math_eval --source my-math-fit --suite proxy
 python -m climb.paired mathproxy released-math-proxy my-math-fit-math-proxy
 ```
+
+### Sensitivity to shared passages
+
+The primary four-domain loss includes all valid targets. To quantify the contribution from text that also occurs in the pilot streams, use the optional native scanner with g++ on little-endian Linux. The scanner confirms every candidate by comparing the actual tokens. The tests compare its masks against brute force, including overlapping and repeated passages and EOS boundaries.
+
+```bash
+python -m climb.spans --widths 32 64 16
+python -m climb.sensitivity released a01-si1-73m-500m
+```
+
+Each threshold produces a common mask for both models. Exclude each target inside a contiguous matched passage of that length in any of the three pilot streams. Never match across EOS. Both the search and the mask are conservative about context boundaries within documents. A shared span can be boilerplate. This test says nothing about exposure in the original 20B-token run. Results and 8,192-position block bootstrap intervals are in `$SI_ROOT/audit/pairs`.
