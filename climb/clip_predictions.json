@@ -1,0 +1,11 @@
+{
+  "stream": "extended-2500000000-1337",
+  "sha256": "cb0610968df1cf77951cb924d6c1d4af284912224c49ee85824cf2d58ec611f6",
+  "first": 5001,
+  "last": 19073,
+  "width": 131072,
+  "total": 14073,
+  "flagged": 55,
+  "predictions": "19dd16009ce9d57a786b7f7ade858c71397d3e8a7ad91944b260181ddcd4f744",
+  "measurements": "c817723dc7b204478404547b4ea5982d401e21a74d92ef53310dc8551c1d85b4"
+}

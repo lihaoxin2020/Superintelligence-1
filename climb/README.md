@@ -955,3 +955,14 @@ CUDA_VISIBLE_DEVICES='' python -m climb.horizon compare h01-mix-73m-2500m prefix
 ```
 
 The final check reads each logged learning rate, compares label counts and positions to the original journal, checks W&B and bootstraps paired validation windows. The reported loss difference is the shortened schedule minus the original schedule. The two replays each include 65,536,000 input positions already seen by the longer run. Count this compute separately from the training of any contender.
+
+### Forecasting which updates will exceed the clipping threshold
+
+See the [prospective H01 rule](PROTOCOL.md#can-batch-contents-predict-future-gradient-clipping). The prediction command reads the packed tokens and public receipts only. It checks the ordered list of predicted step numbers and the per-update counts against [the frozen digests](clip_predictions.json). No token ID or document text is retained. The scoring command requires H01’s completed W&B verification and checks each input position and supervised count against the corresponding training step.
+
+```bash
+CUDA_VISIBLE_DEVICES="" python -m climb.clip_warning predict
+CUDA_VISIBLE_DEVICES="" python -m climb.clip_warning score
+```
+
+The primary row uses either condition. The separate document and token rows overlap, so use the row for both conditions when computing their union. A norm of exactly one counts as an update within the limit.
