@@ -147,3 +147,38 @@ def test_speed_includes_every_draw_and_uses_elapsed_batch_time():
         summarize(records, 2)
     with pytest.raises(ValueError):
         summarize([{**row, "time/loop_s": 2.1}])
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA policy refresh")
+@pytest.mark.parametrize("fp8", [False, True])
+def test_rollout_graph_tracks_new_weights_and_draws(fp8):
+    from climb.kv_kernel import TrialDecoder
+
+    torch.manual_seed(7312)
+    cfg = experiment_config(
+        vocab_size=128,
+        d_model=512,
+        d_ff=512,
+        n_heads=8,
+        n_kv_heads=2,
+        n_layers=2,
+        sliding_window=8,
+        max_seq_len=128,
+    )
+    trainable = Model(cfg).cuda()
+    sampler = copy.deepcopy(trainable).eval().requires_grad_(False).bfloat16()
+    prompts = [[4, 7, 13, 36], [5, 2, 7], [9, 2, 1, 1, 8], [22, 8]]
+    a = TrialDecoder(sampler, 4, 64, fp8=fp8, graph=True, stops=())
+    b = TrialDecoder(sampler, 4, 64, fp8=fp8, graph=False, stops=())
+    original = a.generate(prompts, 13)
+    assert original == b.generate(prompts, 13)
+    trainable.load_state_dict(Model(cfg).state_dict())
+    refresh(sampler, trainable)
+    updated = a.generate(prompts, 13)
+    assert updated != original and updated == b.generate(prompts, 13)
+    stochastic = TrialDecoder(sampler, 4, 64, fp8=fp8, temperature=1, graph=True, stops=())
+    repeated = [prompts[0]] * 4
+    one = stochastic.generate(repeated, 19, include_stop=True)
+    two = stochastic.generate(repeated, 19, include_stop=True)
+    assert len(set(tuple(x) for x in one + two)) == 8
+    assert stochastic.graph is not None
