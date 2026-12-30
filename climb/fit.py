@@ -1,5 +1,6 @@
 """Explicitly separate downstream supervision from the fixed pretraining token budget."""
 import argparse
+import copy
 import math
 import signal
 import time
@@ -10,6 +11,7 @@ from checkpoints import build_payload, save_payload
 from climb.adapt_data import get_sources, math_loss, plan, science_loss
 from climb.checkpoint import load_model, run_dir
 from climb.fetch import digest
+from climb.preferences import PairCorpus, preference_loss
 from climb.runtime import Journal, nparams, revision, write_json
 from train import build_adamw
 
@@ -33,11 +35,19 @@ def fit(a):
     dest = folder / "latest.pt"
     if (folder / "complete.json").exists() or (dest.exists() and not a.resume):
         raise FileExistsError(folder)
-    sources, reps = get_sources(a.method, a.pools)
+    model, initial = load_model(a.source)
+    reference = None
+    if a.method == "preference":
+        if a.beta <= 0:
+            raise ValueError("positive beta required")
+        sources = {a.pools: PairCorpus(a.pools, initial["sha256"])}
+        reps = {a.pools: 1}
+        reference = copy.deepcopy(model).eval().requires_grad_(False)
+    else:
+        sources, reps = get_sources(a.method, a.pools)
     tasks = plan(sources, reps, a.epochs, a.batch_tokens, a.seed)
     steps = len(tasks)
     print(f"{steps} updates over {len(sources)} sources", flush=True)
-    model, initial = load_model(a.source)
     if nparams(model) >= 100_000_000:
         raise ValueError("parameter budget exceeded")
     model.train()
@@ -71,6 +81,8 @@ def fit(a):
         precision="BF16 autocast, FP32 weights",
         torch=str(torch.__version__),
     )
+    if a.method == "preference":
+        info.update(beta=a.beta, reference=initial["sha256"])
     logger = Journal(folder, info, "posttrain", a.wandb, group=a.method + "-fit", resume=a.resume)
     write_json(folder / f"fit-{start:06d}.json", dict(config=info, cli=vars(a), commit=revision()))
     exiting = False
@@ -94,6 +106,10 @@ def fit(a):
             with torch.autocast("cuda", dtype=torch.bfloat16):
                 if a.method == "math":
                     loss, stats, n, num_labels = math_loss(model, examples)
+                elif a.method == "preference":
+                    loss, stats, n, num_labels = preference_loss(
+                        model, examples, reference, a.beta, a.positive_weight
+                    )
                 else:
                     loss, stats, n, num_labels = science_loss(model, examples, a.positive_weight)
             loss.backward()
@@ -161,13 +177,14 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--name", required=True)
     ap.add_argument("--source", required=True)
-    ap.add_argument("--method", choices=("math", "science"), required=True)
+    ap.add_argument("--method", choices=("math", "science", "preference"), required=True)
     ap.add_argument(
         "--pools", required=True, help="Ordered names and explicit repetitions, e.g. gsm*2,gsm_aug"
     )
     ap.add_argument("--epochs", type=int, default=1)
     ap.add_argument("--lr", type=float, required=True)
     ap.add_argument("--seed", type=int, default=1337)
+    ap.add_argument("--beta", type=float, default=0.1)
     ap.add_argument("--positive-weight", type=float, default=0.4)
     ap.add_argument("--batch-tokens", type=int, default=12288)
     ap.add_argument("--save-every", type=int, default=500)

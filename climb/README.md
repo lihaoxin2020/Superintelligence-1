@@ -239,3 +239,14 @@ After preparing the math development proxy, optionally run `python -m climb.math
 The simple equation filter rejects contradictions in a subset of explicit two-operand equations. It cannot establish correctness of all reasoning. We exclude the full original OpenMath and supervised shards by question shape. A holdout remains a development set even if some public model previously saw it.
 
 Run `python -m climb.check_math` after building the instruction pools. It scans the actual token files against the two development sets and the two official math tests. Full prompts and versions without the leading token are checked when at least eight tokens remain. This scan is in addition to normalized text anchors and can miss paraphrases. The program records only indices and digests in its audit output.
+
+### Training on paired model answers
+
+A separate optional experiment follows [Direct Preference Optimization](https://arxiv.org/abs/2305.18290) and the positive likelihood term in [Iterative Reasoning Preference Optimization](https://arxiv.org/abs/2404.19733). The sampler uses only audited training prompts. It accepts a pair when one generated answer matches the label and a different answer misses it. Both must finish and contain a single box after the reasoning section. A contradiction caught by the simple arithmetic check disqualifies a positive. Among the eligible pairs, prefer the closest length match. Agreement on the final answer cannot establish that every intermediate step was sound.
+
+```bash
+python -m climb.preferences --name release-pairs --source released --pools gsm,agreed --groups 4096 --draws 4
+python -m climb.fit --method preference --source released --pools release-pairs --name release-pref --lr 0.000005 --beta 0.1 --positive-weight 0.4
+```
+
+The continuation loss is a logistic preference loss on sequence log-probability differences relative to the frozen parent, plus a weighted next-token loss on the selected responses. Fitting checks both the source weight and pair file digests. W&B receives acceptance, format and answer outcome counts and numerical training metrics. Generated tokens stay local. The optimization uses a single frozen draw of training examples. Test-time generation uses one greedy completion per prompt.
