@@ -49,3 +49,22 @@ def test_exact_number_and_format_are_separate():
     assert reward(s + s, "1200", True) == (0, 0, 1)
     assert reward(r"\boxed{8}", "8", True) == (0, 0, 1)
     assert reward(r"<think>x</think>", "8", True) == (0, 0, 0)
+
+
+def test_slot_count_includes_finished_rows_and_periodic_check():
+    class Tok:
+        def decode(self, values, skip_special_tokens):
+            return ""
+
+    prompts = [([1, 2], "5", "test", 0)]
+    for longest, limit, expected in [
+        (1, 320, 16),
+        (16, 320, 16),
+        (17, 320, 32),
+        (25, 29, 29),
+        (35, 35, 35),
+    ]:
+        seq = [3] * (longest - 1) + [32007]
+        _, stats = grade(prompts, [seq, [32000]], Tok(), 2, limit)
+        assert stats["rollout/generated"] == longest + 1
+        assert stats["rollout/slots"] == expected * 2

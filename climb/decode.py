@@ -178,6 +178,7 @@ class Decoder:
                 if used % 16 == 0 and self.done.all().item():
                     break
         results = []
+        self.last_slots = self.batch * used
         for row in out[: len(prompts), :used].tolist():
             cut = next((i for i, v in enumerate(row) if v in self.stops), len(row))
             results.append(row[: cut + int(include_stop)])

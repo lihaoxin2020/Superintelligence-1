@@ -105,8 +105,11 @@ def grade(batch, outputs, tok, draws, limit):
         pairs.append(((prefix + answer, len(prefix)), float(advantages.ravel()[i])))
         labels += len(answer)
         positions += len(prefix) + len(answer) - 1
+    # This decoder checks for a finished batch every 16 steps and keeps all rows in flight.
+    padded = min(limit, ((max(map(len, outputs)) + 15) // 16) * 16)
     stats = {
         "rollout/generated": generated,
+        "rollout/slots": padded * len(outputs),
         "rollout/stopped": stopped,
         "rollout/rewarded": int(y.sum()),
         "rollout/valid": int(a[:, 1].sum()),

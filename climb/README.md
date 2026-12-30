@@ -726,3 +726,12 @@ python -m climb.report --out ../Climb-Notes
 ```
 
 The ledger relates run IDs, model parents, digests and the row counts observed in W&B. It rejects a changed local training journal or a missing verification. The optional weights check recalculates every final checkpoint digest. The report exports `data/ledger.csv`. Each row represents a completed training run that saved its model, including experiments that lost. It excludes discarded timing profiles, non-training jobs and the explicitly marked local interruption test. Scores, timing profiles and model combinations have their own verification commands.
+
+For the additional timing pair, use the same Git commit and hardware and reverse the execution order. Score each model on the same two development splits as before. The comparison command below requires completed online verification.
+
+```bash
+PYTORCH_ALLOC_CONF=expandable_segments:True python -m climb.policy --name r-online-fp8-7331 --source released --cache fp8 --seed 7331
+PYTORCH_ALLOC_CONF=expandable_segments:True python -m climb.policy --name r-online-bf16-7331 --source released --cache bf16 --seed 7331
+CUDA_VISIBLE_DEVICES='' python -m climb.verify --online r-online-fp8-7331 r-online-bf16-7331
+CUDA_VISIBLE_DEVICES='' python -m climb.policy_stats r-online-bf16 r-online-fp8 --repeat r-online-bf16-7331 r-online-fp8-7331
+```

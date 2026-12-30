@@ -128,6 +128,7 @@ def test_speed_includes_every_draw_and_uses_elapsed_batch_time():
         "speed/learning_s": 1,
         "rollout/batch": 16,
         "rollout/generated": 60,
+        "rollout/slots": 128,
         "rollout/rewarded": 3,
         "rollout/valid": 11,
         "rollout/mixed": 1,
@@ -143,6 +144,18 @@ def test_speed_includes_every_draw_and_uses_elapsed_batch_time():
     later = summarize(records, 1)
     assert later["generated_per_s"] == 40
     assert later["loop_s"] == 4.5
+    assert later["useful_fraction"] == 120 / 128
+    from climb.policy_stats import combine, repeat
+
+    pair = combine([summarize(records[:1]), later])
+    assert pair["useful_fraction"] == 180 / 256 and pair["slot_rate"] == 256 / 5
+    assert pair["generated_per_s"] == 180 / 5 and pair["attempts_per_s"] == 32 / 8
+    with pytest.raises(ValueError, match="generation slots"):
+        summarize([{**row, "rollout/slots": 21}])
+    with pytest.raises(ValueError, match="distinct"):
+        repeat([({"seed": 17}, records, records), ({"seed": 17}, records, records)])
+    with pytest.raises(ValueError, match="distinct"):
+        repeat([({"seed": 17, "lr": 1}, records, records), ({"seed": 19, "lr": 2}, records, records)])
     with pytest.raises(ValueError):
         summarize(records, 2)
     with pytest.raises(ValueError):

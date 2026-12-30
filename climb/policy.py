@@ -130,6 +130,7 @@ def run(a):
                 torch.cuda.synchronize()
                 sampled = time.perf_counter()
                 pairs, metrics = grade(task, actions, tok, a.draws, a.limit)
+                ensure(metrics["rollout/slots"] == decoder.last_slots, "generation slot count")
                 archive(actions, a.limit).tofile(fp)
                 loss = torch.zeros((), device="cuda")
                 grad = 0.0
