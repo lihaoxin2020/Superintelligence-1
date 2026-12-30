@@ -904,3 +904,17 @@ CUDA_VISIBLE_DEVICES='' python -m climb.finalists --check
 ```
 
 This last check reads the frozen slate and confirms every required role. It can be repeated after the tests. The separate `climb.selection check` also requires completed and verified test evaluations.
+
+### Timing the extra text replay during arithmetic training
+
+The optional `--replay-graph` flag applies only with a positive `--retain-kl` weight. The ordinary supervised backward pass comes first. The saved graph adds the text gradients to that update. Each GPU graph reads the current weights and uses fresh input arrays. A separate graph handles batches with boundaries inside a row. Both forms use 512-token rows, which fit in the model's local attention window. The first two occurrences of each form run eagerly. A restart warms up again. No graph state goes into the saved model.
+
+For the paired prefix measurement, run both of these in the same environment. Add `--route-kernel` to both commands for the five-block parent. Its measurement uses `equations*2,agreed,rephrased_equations,tiny_named` instead of the small original math pool and substitutes `d01-attnres-73m-500m` for the parent.
+
+```bash
+PYTORCH_ALLOC_CONF=expandable_segments:True python -m climb.fit --name profile-b01-kl-ref --method math --source b01-token-73m-500m --lr 0.0002 --pools 'gsm*2,gsm_aug,math_aug' --profile-steps 56 --batch-tokens 12288 --loss-kernel --flat-fit --retain-kl 0.5
+PYTORCH_ALLOC_CONF=expandable_segments:True python -m climb.fit --name profile-b01-kl-var --method math --source b01-token-73m-500m --lr 0.0002 --pools 'gsm*2,gsm_aug,math_aug' --profile-steps 56 --batch-tokens 12288 --loss-kernel --flat-fit --retain-kl 0.5 --replay-graph
+CUDA_VISIBLE_DEVICES='' python -m climb.fit_profile profile-b01-kl-ref profile-b01-kl-var --online
+```
+
+Compare identical steps, labels, task loss, KL and gradient norms. Allow time for W&B to index both histories before the last command. The reported throughput uses supervised input positions. The extra replay work on each side is 2,048 input positions and 256 sampled predictions per update on the adapting model and its frozen parent. The test runs discard their weights.

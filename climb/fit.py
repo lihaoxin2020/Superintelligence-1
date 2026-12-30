@@ -31,6 +31,8 @@ def fit(a):
         raise ValueError("invalid training configuration")
     if not math.isfinite(a.retain_kl) or a.retain_kl < 0:
         raise ValueError("retention weight must be finite and nonnegative")
+    if a.replay_graph and not a.retain_kl:
+        raise ValueError("replay graph requires a positive KL weight")
     if a.loss_kernel and a.method == "science":
         raise ValueError("loss kernel requires a math objective")
     if a.flat_fit and (a.method != "math" or not a.loss_kernel):
@@ -88,6 +90,11 @@ def fit(a):
         torch.set_rng_state(ckpt["rng"])
         torch.cuda.set_rng_state(ckpt["rng_cuda"])
         del ckpt
+    kl_backward = None
+    if a.replay_graph:
+        from climb.kl_graph import ReplayBackward
+
+        kl_backward = ReplayBackward(model, reference, a.retain_kl)
     info = dict(
         method=a.method,
         initial=initial,
@@ -112,6 +119,8 @@ def fit(a):
         info.update(loss_kernel=True)
     if a.flat_fit:
         info.update(flat_fit=True)
+    if kl_backward is not None:
+        info.update(replay_graph=True)
     if a.method == "preference":
         info.update(beta=a.beta, reference=initial["sha256"])
     if replay is not None:
@@ -160,9 +169,12 @@ def fit(a):
             loss.backward()
             if replay is not None:
                 # Backpropagate separately so the two activation sets do not coexist.
-                with torch.autocast("cuda", dtype=torch.bfloat16):
-                    kl = parent_kl(model, reference, replay[step])
-                (a.retain_kl * kl).backward()
+                if kl_backward is not None:
+                    kl = kl_backward(replay[step])
+                else:
+                    with torch.autocast("cuda", dtype=torch.bfloat16):
+                        kl = parent_kl(model, reference, replay[step])
+                    (a.retain_kl * kl).backward()
                 stats["train/task_loss"] = loss.detach()
                 stats["train/replay_kl"] = kl.detach()
                 loss = loss.detach() + a.retain_kl * kl.detach()
@@ -193,6 +205,8 @@ def fit(a):
             if replay is not None:
                 metrics["progress/replay_positions"] = step * replay.meta["positions"]
                 metrics["progress/replay_targets"] = step * replay.meta["targets"]
+                if kl_backward is not None:
+                    metrics["runtime/kl_graph"] = int(kl_backward.replayed)
             if a.profile_steps is not None:
                 # Measure the identical batch plan and LR schedule without writing model state.
                 logger.log(metrics)
@@ -259,6 +273,7 @@ if __name__ == "__main__":
         action="store_true",
         help="Compile packed math batches with variable-length attention and combined input projections",
     )
+    ap.add_argument("--replay-graph", action="store_true", help="Capture the retained text KL pass only")
     ap.add_argument("--batch-tokens", type=int, default=12288)
     ap.add_argument("--save-every", type=int, default=500)
     ap.add_argument("--stop-after", type=int)

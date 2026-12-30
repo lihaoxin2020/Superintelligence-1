@@ -48,7 +48,7 @@ def load(name, online):
 def paired(a, b, warmup):
     cfg, rows, left = a
     trial, more, right = b
-    flags = ("loss_kernel", "route_kernel", "flat_fit")
+    flags = ("loss_kernel", "route_kernel", "flat_fit", "replay_graph")
     changed = [k for k in flags if cfg.get(k, False) != trial.get(k, False)]
     ensure(changed, "no kernel difference")
     ensure(
@@ -86,6 +86,7 @@ def paired(a, b, warmup):
             labels_per_s=float(m / times.sum()),
             peak_gib=max(r["speed/peak_allocated_gib"] for r in records),
             reserved_gib=max(r["speed/peak_reserved_gib"] for r in records),
+            kl_graph_steps=sum(r.get("runtime/kl_graph", 0) for r in records),
             **{k: settings.get(k, False) for k in flags},
         )
     loss = np.array([abs(x["train/loss"] - y["train/loss"]) for x, y in zip(rows, more, strict=True)])
@@ -115,6 +116,10 @@ def paired(a, b, warmup):
         max_loss_gap=float(loss.max()),
         first_relative_norm_gap=float(grads[0]),
         max_relative_norm_gap=float(grads.max()),
+        max_kl_gap=max(
+            abs(r.get("train/replay_kl", 0) - s.get("train/replay_kl", 0))
+            for r, s in zip(rows, more, strict=True)
+        ),
     )
 
 

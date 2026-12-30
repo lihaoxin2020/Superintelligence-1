@@ -45,6 +45,8 @@ def verify_batches(cfg, rows, sources, reps):
         ensure(row["progress/step"] == i and row["progress/epoch"] == epoch + 1, f"step {i} cursor")
         ensure(row["progress/tokens"] == positions and row["progress/labels"] == labels, f"step {i} labels")
         ensure(math.isclose(row["optim/lr"], learning_rate(i, steps, cfg["lr"])), f"step {i} LR")
+        if cfg.get("replay_graph"):
+            ensure("replay" in cfg and row.get("runtime/kl_graph") in (0, 1), f"step {i} replay graph")
         if "replay" in cfg:
             meta = cfg["replay"]
             ensure(row["progress/replay_positions"] == i * meta["positions"], f"step {i} replay positions")

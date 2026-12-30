@@ -1138,6 +1138,8 @@ def assemble():
                         loss_kernel=config.get("loss_kernel", False),
                         route_kernel=config.get("route_kernel", False),
                         flat_fit=config.get("flat_fit", False),
+                        replay_graph=config.get("replay_graph", False),
+                        kl_graph_steps=sum(r.get("runtime/kl_graph", 0) for r in rows),
                         replay_positions=data.get("progress/replay_positions", 0),
                         replay_targets=data.get("progress/replay_targets", 0),
                         checkpoint=data["checkpoint_sha256"],

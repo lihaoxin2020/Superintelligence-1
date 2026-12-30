@@ -54,13 +54,14 @@ class Replay:
         return sample(self.buf, self.seed, step)
 
 
-def parent_kl(model, parent, batch):
+def parent_kl(model, parent, batch, *, block_masks=None):
     """Forward KL from the fixed parent to the adapting model, in nats per selected token."""
     device = next(model.parameters()).device
     ids, row, col = (torch.as_tensor(a, dtype=torch.long, device=device) for a in batch)
+    mask = dict(eos_token_id=EOS) if block_masks is None else dict(block_masks=block_masks)
     with torch.no_grad():
-        frozen = selected_logits(parent, ids, row, col, eos_token_id=EOS)
+        frozen = selected_logits(parent, ids, row, col, **mask)
         logp = F.log_softmax(frozen.float(), dim=-1)
-    trainable = selected_logits(model, ids, row, col, eos_token_id=EOS)
+    trainable = selected_logits(model, ids, row, col, **mask)
     logq = F.log_softmax(trainable.float(), dim=-1)
     return F.kl_div(logq, logp, reduction="batchmean", log_target=True)
