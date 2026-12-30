@@ -25,7 +25,7 @@ def entry(folder, receipt, weights=False):
     journal = folder / "metrics.jsonl"
     sha = result["checkpoint_sha256"]
     if weights:
-        require(digest(folder / "latest.pt") == sha, name, "changed checkpoint")
+        require(digest(folder / "latest.pt", release=True) == sha, name, "changed checkpoint")
     history = list(map(json.loads, journal.read_text().splitlines()))
     n = len(history)
     require(n == cfg["steps"] == result["progress/step"] > 0, name, "wrong step count")

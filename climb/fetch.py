@@ -78,9 +78,24 @@ def fetch(key, name):
     raise RuntimeError(f"Cannot fetch {key}/{name}")
 
 
-def digest(file):
+def digest(file, *, release=False):
+    """Hash a file, optionally releasing completed ranges during large one-pass audits."""
     with file.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
+        if not release or not hasattr(os, "posix_fadvise"):
+            return hashlib.file_digest(stream, "sha256").hexdigest()
+        sha = hashlib.sha256()
+        start = 0
+        while chunk := stream.read(1 << 20):
+            sha.update(chunk)
+            end = stream.tell()
+            if end - start >= 32 << 20:
+                try:
+                    os.posix_fadvise(stream.fileno(), start, end - start, os.POSIX_FADV_DONTNEED)
+                except OSError:
+                    # Storage backends may not implement this optional hint.
+                    pass
+                start = end
+        return sha.hexdigest()
 
 
 if __name__ == "__main__":

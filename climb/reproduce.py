@@ -13,7 +13,7 @@ PRINTS = json.loads(Path(__file__).with_name("fingerprints.json").read_text())
 
 
 def check(path, expected):
-    actual = digest(path)
+    actual = digest(path, release=True)
     if actual != expected:
         raise ValueError(f"{path.name}: expected {expected}, got {actual}")
 
