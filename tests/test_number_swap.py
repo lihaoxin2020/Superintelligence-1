@@ -123,3 +123,28 @@ def test_distinct_ranked_pairs():
         take(data, {1: 3})
     with pytest.raises(ValueError, match="duplicate"):
         take(data + [entry("z", 2, 17)], {2: 1, 3: 1})
+
+
+def test_exact_batched_sequence_and_template_alignment():
+    import numpy as np
+    from climb.number_match import fingerprint, specs
+
+    class Tiny:
+        def __init__(self):
+            self.lengths = np.array([10, 15, 14, 11, 23], dtype=np.uint64)
+            self.prompts = np.array([3, 7, 9, 5, 19], dtype=np.uint16)
+
+        def __len__(self):
+            return len(self.lengths)
+
+    assert specs("plain")[1].endswith("tiny_plain,tiny_number1_plain,tiny_number2_plain,tiny_number3_plain")
+    control = {"shared": Tiny(), "tiny_named": Tiny()}
+    trial = {**control, **{f"tiny_number{i}_named": Tiny() for i in (1, 2, 3)}}
+    reps = dict.fromkeys(trial, 1)
+    baseline = fingerprint(control, {"shared": 1, "tiny_named": 4}, 40, 1337)
+    assert fingerprint(trial, reps, 40, 1337) == baseline
+    assert fingerprint(trial, reps, 40, 7331) != baseline
+    trial["tiny_number1_named"].prompts[:2] = [4, 6]
+    new = fingerprint(trial, reps, 40, 1337)
+    assert new["positions"] == baseline["positions"] and new["labels"] == baseline["labels"]
+    assert new["batches"] != baseline["batches"]
