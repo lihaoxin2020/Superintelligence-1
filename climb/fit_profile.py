@@ -29,7 +29,7 @@ def load(name, online):
     )
     sha = digest(path)
     ensure(cfg["initial"]["sha256"] == sha, "starting weights")
-    if cfg["method"] == "preference":
+    if cfg["method"] in ("preference", "rejection"):
         sources = {cfg["pools"]: PairCorpus(cfg["pools"], sha)}
         reps = {cfg["pools"]: 1}
     else:

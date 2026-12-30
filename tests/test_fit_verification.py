@@ -9,6 +9,7 @@ def test_eligible_positions_for_different_methods():
     second = ([4, 3, 2, 1], 3)
     assert counts("math", [first, second]) == (7, 4)
     assert counts("preference", [[first, second]]) == (7, 4)
+    assert counts("rejection", [[first, second]]) == (4, 3)
     assert counts("science", [Question([first, second], 0, [8, 8])]) == (7, 5)
 
 

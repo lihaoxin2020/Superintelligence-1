@@ -19,7 +19,7 @@ from climb.instruction import Corpus
 from climb.math_eval import STOPS
 from climb.math_extra import easy_checks
 from climb.runtime import Journal, revision, write_json
-from grpo import _has_think_format, extract_answer
+from grpo import _extract_boxed, _has_think_format, extract_answer
 
 ALLOWED = {"orca", "gsm", "gsm_aug", "stories", "agreed", "supplement", "rephrased"}
 
@@ -37,8 +37,10 @@ def label_samples(outputs, expected, tokenizer, budget):
             or not answer
             or not _has_think_format(text)
             or text.count("\\boxed{") != 1
+            or _extract_boxed(text) is None
+            or text.count("<think>") != 1
             or text.count("</think>") != 1
-            or any(t >= 32000 for t in out)
+            or any(t < 0 or t >= 32000 for t in out)
         ):
             counts["invalid"] += 1
         elif answer == expected:
@@ -134,10 +136,13 @@ def sample(a):
     generated = used = 0
     size = a.batch // a.draws
     path = folder / "pairs.jsonl"
+    # Keep all attempts local. This lets us independently reconstruct pair selection,
+    # including the prompts which yielded no usable pair.
+    samples_path = folder / "draws.jsonl"
     begin = time.perf_counter()
     torch.cuda.reset_peak_memory_stats()
     try:
-        with path.open("x") as dest:
+        with path.open("x") as dest, samples_path.open("x") as archive:
             for start in range(0, len(data), size):
                 part = data[start : start + size]
                 repeated = [p[0] for p in part for _ in range(a.draws)]
@@ -145,6 +150,9 @@ def sample(a):
                 generated += sum(map(len, draws))
                 for j, (prefix, answer, src, index) in enumerate(part):
                     samples = draws[j * a.draws : (j + 1) * a.draws]
+                    archive.write(
+                        json.dumps(dict(source=src, index=index, draws=samples), separators=(",", ":")) + "\n"
+                    )
                     pair, stats = label_samples(samples, answer, tok, a.budget)
                     totals.update(stats)
                     if pair:
@@ -163,6 +171,7 @@ def sample(a):
                             + "\n"
                         )
                 dest.flush()
+                archive.flush()
                 done = start + len(part)
                 elapsed = time.perf_counter() - begin
                 logger.log(
@@ -188,6 +197,7 @@ def sample(a):
                 counts=dict(totals),
                 pairs=used,
                 digest=digest(path),
+                draws_sha256=digest(samples_path),
                 generated_tokens=generated,
                 seconds=time.perf_counter() - begin,
             ),

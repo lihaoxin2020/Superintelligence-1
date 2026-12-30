@@ -21,6 +21,8 @@ def counts(method, examples):
         return sum(len(sequence) - 1 for sequence, _ in pairs), sum(n for _, n in pairs)
     if method == "preference":
         examples = [pair for x in examples for pair in x]
+    elif method == "rejection":
+        examples = [x[0] for x in examples]
     elif method != "math":
         raise ValueError("unknown fitting method")
     return sum(len(seq) - 1 for seq, _ in examples), sum(len(seq) - prompt for seq, prompt in examples)
@@ -72,7 +74,7 @@ def verify_fit(name, run, remote=False):
     ensure(
         launch["config"] == cfg and cfg["initial"]["sha256"] == source, "parent or configuration changed"
     )
-    if cfg["method"] == "preference":
+    if cfg["method"] in ("preference", "rejection"):
         sources = {cfg["pools"]: PairCorpus(cfg["pools"], source)}
         reps = {cfg["pools"]: 1}
     else:

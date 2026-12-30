@@ -63,3 +63,68 @@ def test_reference_has_no_gradient_and_prompt_is_masked():
     assert m.tok_emb.weight.grad.norm() > 0
     with pytest.raises(ValueError):
         preference_loss(m, data, m, 0.1, 0.2)
+
+
+def test_bad_box_and_special_tokens_rejected():
+    class Malformed(FakeTokenizer):
+        output = {
+            **FakeTokenizer.output,
+            6: r"<think>3+5=8</think>\boxed{8" + "\n#### 8",
+            7: r"<think><think>3+5=8</think>\boxed{8}",
+        }
+
+    _, stats = label_samples([[6] * 18, [7] * 18, [1] * 17 + [32007]], "8", Malformed(), 32)
+    assert stats == {"invalid": 3}
+
+
+def test_replay_draws_and_partial_batch():
+    from climb.verify_pairs import validate_draws
+
+    cfg = {
+        "settings": {"groups": 3, "draws": 2, "budget": 32, "batch": 4},
+        "generated_tokens": 90,
+        "pairs": 1,
+        "counts": {"correct": 3, "wrong": 2, "invalid": 1},
+    }
+    data = [([11], "8", "test", i) for i in range(3)]
+    archive = [
+        dict(source="test", index=i, draws=[[j] * 15 for j in draws])
+        for i, draws in enumerate([(1, 1), (2, 1), (4, 2)])
+    ]
+    retained = [
+        dict(source="test", index=1, prompt=[11], positive=[1] * 15 + [32007], negative=[2] * 15 + [32007])
+    ]
+    rows = [
+        {
+            "progress/tokens": n * 30,
+            "progress/groups": n,
+            "progress/fraction": n / 3,
+            "rollout/accepted": 1,
+            "rollout/acceptance": 1 / n,
+            "rollout/flagged": 0,
+            "rollout/correct": 3 / (n * 2),
+            "rollout/invalid": int(n == 3) / (n * 2),
+            "speed/tokens_per_s": 100,
+            "speed/peak_allocated_gib": 1,
+        }
+        for n in (2, 3)
+    ]
+
+    def run():
+        return validate_draws(cfg, data, archive, retained, rows, FakeTokenizer())
+
+    result = run()["test"]
+    assert (result["groups"], result["pairs"], result["correct_first"]) == (3, 1, 1)
+    assert (result["all_correct"], result["any_correct"]) == (1, 2)
+    assert result["absolute_length_gap"] == 0
+    retained[0]["negative"][0] = 1
+    with pytest.raises(ValueError, match="pair choice"):
+        run()
+    retained[0]["negative"][0] = 2
+    archive[-1]["index"] = 1
+    with pytest.raises(ValueError, match="source identity"):
+        run()
+    archive[-1]["index"] = 2
+    rows[-1]["rollout/invalid"] = 0
+    with pytest.raises(ValueError, match="journal"):
+        run()

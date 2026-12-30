@@ -250,8 +250,12 @@ A separate optional experiment follows [Direct Preference Optimization](https://
 
 ```bash
 python -m climb.preferences --name release-pairs --source released --pools gsm,agreed --groups 4096 --draws 4
-python -m climb.fit --method preference --source released --pools release-pairs --name release-pref --lr 0.000005 --beta 0.1 --positive-weight 0.4
+CUDA_VISIBLE_DEVICES="" python -m climb.verify_pairs release-pairs --online
+PYTORCH_ALLOC_CONF=expandable_segments:True python -m climb.fit --method preference --source released --pools release-pairs --name release-pref --lr 0.000005 --beta 0.1 --positive-weight 0.4
+PYTORCH_ALLOC_CONF=expandable_segments:True python -m climb.fit --method rejection --source released --pools release-pairs --name release-positive --lr 0.000005
 ```
+
+The verification step replays the source sampling and relabels all attempts in the local draw archive. It checks the accepted pairs in order, including the choice of length match, and compares the complete W&B history. The rejection-sampling control keeps the same prompt groups, batch order, updates and starting weights. It uses only the successful continuation from each pair and therefore consumes fewer positions. Both arms see the same correct answers. The comparison tests the additional value of a preference objective using the mistakes.
 
 The continuation loss is a logistic preference loss on sequence log-probability differences relative to the frozen parent, plus a weighted next-token loss on the selected responses. Fitting checks both the source weight and pair file digests. W&B receives acceptance, format and answer outcome counts and numerical training metrics. Generated tokens stay local. The optimization uses a single frozen draw of training examples. Test-time generation uses one greedy completion per prompt.
 

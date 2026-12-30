@@ -32,7 +32,7 @@ def fit(a):
     if not math.isfinite(a.retain_kl) or a.retain_kl < 0:
         raise ValueError("retention weight must be finite and nonnegative")
     if a.loss_kernel and a.method == "science":
-        raise ValueError("loss kernel supports math or preference supervision")
+        raise ValueError("loss kernel requires a math objective")
     if a.name == a.source:
         raise ValueError("source weights are immutable")
     torch.manual_seed(a.seed)
@@ -43,12 +43,13 @@ def fit(a):
         raise FileExistsError(folder)
     model, initial = load_model(a.source)
     reference = None
-    if a.method == "preference":
-        if a.beta <= 0:
+    if a.method in ("preference", "rejection"):
+        if a.method == "preference" and a.beta <= 0:
             raise ValueError("positive beta required")
         sources = {a.pools: PairCorpus(a.pools, initial["sha256"])}
         reps = {a.pools: 1}
-        reference = copy.deepcopy(model).eval().requires_grad_(False)
+        if a.method == "preference":
+            reference = copy.deepcopy(model).eval().requires_grad_(False)
     else:
         sources, reps = get_sources(a.method, a.pools, use_cache=True)
     replay = Replay(a.seed) if a.retain_kl else None
@@ -134,8 +135,11 @@ def fit(a):
             for g in opt.param_groups:
                 g["lr"] = lr
             with torch.autocast("cuda", dtype=torch.bfloat16):
-                if a.method == "math":
-                    loss, stats, n, num_labels = math_loss(model, examples, loss_kernel=a.loss_kernel)
+                if a.method in ("math", "rejection"):
+                    # Use the same ordered groups as preference training. Forward only
+                    # successful continuations and count only their positions and labels.
+                    selected = [pair[0] for pair in examples] if a.method == "rejection" else examples
+                    loss, stats, n, num_labels = math_loss(model, selected, loss_kernel=a.loss_kernel)
                 elif a.method == "preference":
                     loss, stats, n, num_labels = preference_loss(
                         model, examples, reference, a.beta, a.positive_weight, loss_kernel=a.loss_kernel
@@ -225,7 +229,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--name", required=True)
     ap.add_argument("--source", required=True)
-    ap.add_argument("--method", choices=("math", "science", "preference"), required=True)
+    ap.add_argument("--method", choices=("math", "science", "preference", "rejection"), required=True)
     ap.add_argument(
         "--pools", required=True, help="Ordered names and explicit repetitions, e.g. gsm*2,gsm_aug"
     )
