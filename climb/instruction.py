@@ -78,8 +78,11 @@ def synthetic_rows(path, count=8):
             yield "stories", (q, rationale, "\\boxed{" + str(answer) + "}")
 
 
-def encode_chat(tok, q, reasoning, final):
-    effort = "low" if identity(q) % 4 == 0 and len(reasoning) < 400 else "medium"
+def encode_chat(tok, q, reasoning, final, *, effort=None):
+    if effort is None:
+        effort = "low" if identity(q) % 4 == 0 and len(reasoning) < 400 else "medium"
+    if effort not in ("low", "medium"):
+        raise ValueError("unsupported effort")
     prefix = chat_prompt(q, effort)
     completion = (
         "<think>\n" + reasoning.strip() + "\n</think>\n\n" + final.strip() + "<|end|>\n<|endoftext|>"
@@ -92,9 +95,9 @@ def encode_chat(tok, q, reasoning, final):
 
 
 class Writer:
-    def __init__(self, name):
+    def __init__(self, name, *, directory=None):
         self.name = name
-        self.path = BASE / name
+        self.path = (BASE if directory is None else directory) / name
         self.path.mkdir(parents=True, exist_ok=True)
         self.offsets = [0]
         self.prompts = []
@@ -132,8 +135,8 @@ class Writer:
 
 
 class Corpus:
-    def __init__(self, name):
-        folder = BASE / name
+    def __init__(self, name, *, directory=None):
+        folder = (BASE if directory is None else directory) / name
         self.name = name
         self.meta = json.loads((folder / "manifest.json").read_text())
         for file, sha in self.meta["digests"].items():

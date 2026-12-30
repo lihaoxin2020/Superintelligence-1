@@ -656,3 +656,19 @@ CUDA_VISIBLE_DEVICES="" python -m climb.near_math --compare released r01-math --
 ```
 
 We obtained SHA-256 `5696ebc5e8481ee15fa806671092f9ea572f59484e88288d4b5160665db1393d` for `$SI_ROOT/audit/near-math.json` with the hosted and length-matched pools included. The dashboard exports counts to `data/near_questions.csv` and includes the paired comparisons under the filter “exclude similar math prompts”. Use `--suite test` only for existing verified final evaluations. Primary scores retain all prompts.
+
+### Additional practice with paired arithmetic traces
+
+Run these after the original supervision and holdouts are ready. They keep their own data directory at `$SI_ROOT/practice`. The four [TinyGSM](https://huggingface.co/datasets/TinyGSM/TinyGSM) shards and expected file hashes are in [tinygsm.json](tinygsm.json). [arithmetic_data.py](arithmetic_data.py) parses the records as data and follows a small set of allowed arithmetic operations. No input program is run.
+
+```bash
+export CUDA_VISIBLE_DEVICES=""
+python -m climb.practice scan --fetch --workers 2
+python -m climb.practice select
+python -m climb.practice_build
+python -m climb.practice_build --verify
+```
+
+The sampler orders normalized templates by seeded hash within each difficulty group. It keeps the first eligible occurrence of a template. It assigns 49,152 problems with one calculation, 98,304 with two and 114,688 with three through seven. Each problem is encoded twice with the same medium-effort prompt. One response contains just the intermediate calculations and final answer, the other includes short labels from variable names where possible. Both use the standard chat template.
+
+The verification pass recreates each example from its source row. It checks every expression with separate rational arithmetic, checks both sets of input and target tokens and verifies that the two versions share the identical prompt. It also compares the decoded prompts to protected questions and repeats the full-question token scan. The local receipt is `$SI_ROOT/audit/practice.json`. Use `tiny_plain` and `tiny_named` separately in a math fit. Adding the two pool sizes as distinct examples would double count all of the questions. A verified numerical expression can still be the wrong operation for a particular story.

@@ -18,7 +18,7 @@ from climb.choices import (
     selected_logits,
     tokenize_option,
 )
-from climb.fetch import paths, raw_path
+from climb.fetch import ROOT, paths, raw_path
 from climb.instruction import Corpus, guarded, identity
 from climb.prepare import RESERVED, build_guard
 
@@ -96,7 +96,9 @@ class Science:
 
 def get_sources(method, spec, *, use_cache=False):
     """Order matters for cross-source deduplication. Repetition is explicit."""
+    extra = {"tiny_plain", "tiny_named"}
     math_pools = {
+        *extra,
         "equations",
         "orca",
         "gsm",
@@ -122,7 +124,9 @@ def get_sources(method, spec, *, use_cache=False):
         if not 1 <= weights[key] <= 12:
             raise ValueError("repetitions must be in 1..12")
     if method == "math":
-        return {k: Corpus(k) for k in weights}, weights
+        return {
+            k: Corpus(k, directory=ROOT / "practice") if k in extra else Corpus(k) for k in weights
+        }, weights
     if use_cache:
         from climb.cache_science import read
 

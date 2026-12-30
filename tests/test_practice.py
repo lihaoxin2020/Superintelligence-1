@@ -38,3 +38,43 @@ def test_examples_are_streamed_from_two_columns(tmp_path):
     path = tmp_path / "test.parquet"
     pq.write_table(pa.table({"question": ["q"], "code": ["a"], "other": ["unused"]}), path)
     assert list(practice.examples(path)) == [{"question": "q", "code": "a"}]
+
+
+def test_prompt_match_and_verified_replay(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    from climb import adapt_data
+    from climb.arithmetic_data import Trace
+    from climb.instruction import Writer
+    from climb.near_math import Index
+    from climb.practice_build import NAMES, check_pair, versions
+
+    class Char:
+        def encode(self, text, add_special_tokens):
+            return SimpleNamespace(ids=[ord(c) for c in text])
+
+        def decode(self, ids, skip_special_tokens):
+            return "".join(chr(int(i)) for i in ids)
+
+    tok = Char()
+    q = "If there are 4 cats, how many paws are there?"
+    steps = [Trace("4*4", 16, "paws")]
+    data = versions(tok, q, steps)
+    assert len(data[0][0]) + len("paws = ") == len(data[1][0])
+    monkeypatch.setattr(adapt_data, "ROOT", tmp_path)
+    for name, (seq, start) in zip(NAMES, data, strict=True):
+        w = Writer(name, directory=tmp_path / "practice")
+        w.add(seq, start)
+        w.finish({"tiny": "test"})
+    sources, reps = adapt_data.get_sources("math", ",".join(NAMES))
+    assert reps == {k: 1 for k in NAMES}
+    seen = set()
+    protected = Index()
+    check_pair(tok, sources, 0, data, protected, seen)
+    with pytest.raises(ValueError, match="duplicate"):
+        check_pair(tok, sources, 0, data, protected, seen)
+    protected.add(1, q.replace("4", "8"))
+    with pytest.raises(ValueError, match="protected"):
+        check_pair(tok, sources, 0, data, protected, set())
+    data[1][0][-3] = 10
+    with pytest.raises(ValueError, match="replay"):
+        check_pair(tok, sources, 0, data, protected, set())
