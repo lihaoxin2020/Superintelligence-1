@@ -715,3 +715,14 @@ CUDA_VISIBLE_DEVICES='' python -m climb.practice_build --extra --verify
 ```
 
 Each new pool contains only the additional 786,432 prompts. Use `tiny_plain,tiny_more_plain` or `tiny_named,tiny_more_named` to include the initial 262,144 as well. For four exposures to each of the original prompts, use `tiny_plain*4` or `tiny_named*4`. The check in `$SI_ROOT/audit/practice-extra.json` requires a million distinct templates across the two sets and rechecks the first receipt.
+
+### Checking all saved training runs
+
+For each completed pretraining, supervised, preference or online policy run, run `python -m climb.verify --online NAME` after the final W&B history has appeared. This checks the checkpoint and data, compares the configuration and reads back every numeric field, including sparse validation, timing and checkpoint events. The service can omit empty nested dictionaries. The verifier records these omissions separately and requires every nonempty value. W&B receives training measurements and configuration. No checkpoint upload is required.
+
+```bash
+CUDA_VISIBLE_DEVICES='' python -m climb.ledger --strict --weights
+python -m climb.report --out ../Climb-Notes
+```
+
+The ledger relates run IDs, model parents, digests and the row counts observed in W&B. It rejects a changed local training journal or a missing verification. The optional weights check recalculates every final checkpoint digest. The report exports `data/ledger.csv`. Each row represents a completed training run that saved its model, including experiments that lost. It excludes discarded timing profiles, non-training jobs and the explicitly marked local interruption test. Scores, timing profiles and model combinations have their own verification commands.

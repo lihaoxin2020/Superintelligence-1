@@ -134,6 +134,7 @@ def verify_policy(name, run, remote=False):
         cache=cfg["cache"],
         actions=end["actions"],
         metrics=digest(folder / "metrics.jsonl"),
+        metadata=digest(folder / "run.json"),
         steps=len(rows),
         **totals,
     )

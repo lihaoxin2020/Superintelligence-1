@@ -78,9 +78,63 @@ def check_history(history, rows, keys):
     for local, remote in zip(expected, history, strict=True):
         for key in keys:
             value = remote[key]
-            ok = local[key] == value if key in exact else math.isclose(local[key], value, rel_tol=1e-6)
+            ok = (
+                local[key] == value
+                if key in exact or isinstance(local[key], int)
+                else math.isclose(local[key], value, rel_tol=1e-6)
+            )
             ensure(ok, f"W&B mismatch at {local['progress/step']} {key}")
     return len(history)
+
+
+def history_columns(rows):
+    """Check all logged scalars, including validation, saves and instrumentation added on resume."""
+    ensure(rows, "empty history")
+    sparse = {
+        "validation": lambda k: k == "eval/seconds" or k.startswith(("val/", "ppl/")),
+        "writes": lambda k: k == "time/checkpoint_s",
+        "runtime": lambda k: k.startswith("runtime/"),
+    }
+    counts = {}
+    for row in rows:
+        for key in row:
+            if key != "utc":
+                counts[key] = counts.get(key, 0) + 1
+    dense = sorted(k for k, n in counts.items() if n == len(rows))
+    required = {"progress/step", "progress/tokens", "train/loss", "optim/lr"}
+    ensure(required.issubset(dense), "required columns missing")
+    events = {}
+    for key in sorted(set(counts) - set(dense)):
+        group = next((k for k, match in sparse.items() if match(key)), None)
+        ensure(group is not None, f"missing training metric {key}")
+        events.setdefault(group, []).append(key)
+    for fields in events.values():
+        for row in rows:
+            ensure(sum(k in row for k in fields) in (0, len(fields)), "partial local event")
+    return dense, events
+
+
+def config_match(expected, actual):
+    """W&B may omit empty nested maps. Require all nonempty values and record the omissions."""
+    omitted = []
+
+    def visit(local, remote, path):
+        if not isinstance(local, dict):
+            ensure(local == remote, f"W&B configuration mismatch on {path}")
+            return
+        ensure(isinstance(remote, dict), f"W&B configuration type on {path}")
+        if path:
+            ensure(remote.keys() <= local.keys(), f"unexpected W&B configuration under {path}")
+        for key, value in local.items():
+            field = f"{path}.{key}" if path else key
+            if key not in remote and value == {} and path:
+                omitted.append(field)
+                continue
+            ensure(key in remote, f"W&B missing configuration {field}")
+            visit(value, remote[key], field)
+
+    visit(expected, actual, "")
+    return sorted(omitted)
 
 
 def verify_server(run, rows):
@@ -91,45 +145,8 @@ def verify_server(run, rows):
     api = wandb.Api(timeout=45)
     online = api.run("/".join([*parts[-4:-2], run["id"]]))
     ensure(online.state == "finished", f"server state {online.state}")
-    label_key = "train/labels" if "train/labels" in rows[-1] else "progress/labels"
-    keys = ["progress/step", "progress/tokens", label_key, "optim/lr", "train/loss"]
-    if run["config"].get("method") == "rloo":
-        keys.extend(sorted(set(rows[-1]) - set(keys) - {"utc"}))
-    if run["config"].get("profile_steps") is not None:
-        keys.extend(
-            [
-                "train/batch_examples",
-                "optim/grad_norm",
-                "speed/step_s",
-                "speed/tokens_per_s",
-                "speed/peak_allocated_gib",
-                "speed/peak_reserved_gib",
-            ]
-        )
-    pretraining = (
-        "time/segment_s" in rows[-1] and "val/mean_loss" in rows[-1] and "train/labels" in rows[-1]
-    )
-    if pretraining:
-        keys.extend(
-            [
-                "optim/grad_norm",
-                "speed/step_s",
-                "speed/tokens_per_s",
-                "speed/peak_allocated_gib",
-                "speed/peak_reserved_gib",
-                "time/segment_s",
-            ]
-        )
-    if all("optim/muon_lr" in row for row in rows):
-        keys.append("optim/muon_lr")
-    if "train/replay_kl" in rows[-1]:
-        keys.extend(
-            ["train/replay_kl", "train/task_loss", "progress/replay_positions", "progress/replay_targets"]
-        )
-    checks = {}
-    if pretraining:
-        losses = sorted(k for k in rows[-1] if k.startswith("val/"))
-        checks = {"validation": ["eval/seconds", *losses], "writes": ["time/checkpoint_s"]}
+    omitted = config_match(run["config"], online.config)
+    keys, checks = history_columns(rows)
     requested = keys + [key for group in checks.values() for key in group]
     history = list(online.scan_history(keys=requested, page_size=500))
     if checks and len(history) < len(rows):
@@ -154,6 +171,8 @@ def verify_server(run, rows):
         id=run["id"],
         url=run["url"],
         state=online.state,
+        config_keys=sorted(run["config"]),
+        omitted_empty_maps=omitted,
         matched=matched,
         keys=keys,
         events=events,
@@ -182,11 +201,17 @@ def report(name, remote=False):
     ensure(run["id"] == setup["run_id"] and info["holdouts"] == dev_ids(), "wrong run or holdouts")
     ensure(len(rows) == info["steps"], "step count")
     ensure(all(end[k] == v for k, v in rows[-1].items() if k != "utc"), "final receipt")
-    path = ROOT / "corpus" / f"{data['recipe']}-{data['total_tokens']}-{data['seed']}" / "train.u16"
+    fixture = data.get("label") == "unit-test-only" and setup["args"].get("wandb") == "disabled"
+    seed = info["data_seed"] if fixture else data["seed"]
+    path = ROOT / "corpus" / f"{data['recipe']}-{data['total_tokens']}-{seed}" / "train.u16"
     ensure(digest(path) == data["sha256"] == end["sha256_data"] == info["data_hash"], "data digest")
     stream = np.memmap(path, mode="r", dtype="<u2")
     labels = verify_steps(stream, cfg, rows)
-    doc_count = sum(sum(p["documents"].values()) for p in data["phases"])
+    doc_count = (
+        int(np.count_nonzero(stream[:-1] == EOS))
+        if fixture
+        else sum(sum(p["documents"].values()) for p in data["phases"])
+    )
     ensure(labels + doc_count == cfg["total_tokens"], "document count")
     ckpt = folder / "latest.pt"
     ensure(digest(ckpt) == end["checkpoint_sha256"], "checkpoint hash")
@@ -210,6 +235,8 @@ def report(name, remote=False):
         tokens=state["tokens_seen"],
         labels=labels,
         ignored=doc_count,
+        metadata=digest(folder / "run.json"),
+        metrics=digest(folder / "metrics.jsonl"),
         parameters=info["parameters"],
         sha256=end["checkpoint_sha256"],
         train_seconds=sum(durations),

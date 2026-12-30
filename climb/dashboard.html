@@ -42,6 +42,7 @@ footer{margin-top:44px;border-top:1px solid var(--border);padding-top:13px}
 <h1>Climbing below 100M</h1>
 <p class="lead">What can a 73M-parameter language model learn on a single RTX 4090? Follow the experiments from raw text to held-out performance.</p>
 <div id="kpis" class="grid"></div>
+<p class="fine" id="checked" hidden></p>
 <div class="info"><h2>Learning curves</h2>
 <select aria-label="Horizontal axis" id="axis"><option value="tokens">Input positions</option><option value="time">Training minutes</option><option value="loop">Minutes including validation and saves</option></select>
 <select aria-label="Chart metric" id="metric">
@@ -164,6 +165,12 @@ const link=(url,label)=>url&&url.startsWith('https://')?'<a target="_blank" rel=
 const tr=cells=>'<tr>'+cells.map(v=>'<td>'+v+'</td>').join('')+'</tr>';
 const C=['#21599b','#bc4a21','#07755c','#7443ab','#126d84','#a03760','#80571d','#52586a'];
 const runs=report.experiments;
+if(report.ledger?.length){
+ const checked=report.ledger.filter(x=>x.status==='matched'), total=k=>fmt(checked.reduce((s,x)=>s+x[k],0));
+ const left=report.ledger.length-checked.length;
+ el('checked').hidden=false;
+ el('checked').textContent='W&B history checked for '+fmt(checked.length)+' of '+fmt(report.ledger.length)+' completed training runs. Matched '+total('matched')+' steps and '+total('scalars')+' numeric values.'+(left?' Verification pending for '+fmt(left)+'.':'');
+}
 const idFor=r=>r.name.split('-')[0];
 const presets=[
  ['First six runs',r=>/^[a-f]01$/.test(idFor(r))],

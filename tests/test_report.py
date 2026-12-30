@@ -68,3 +68,47 @@ def test_ten_billion_is_a_proposal_separate_from_training(tmp_path, monkeypatch)
     assert targets["cosmo2"]["minimum_shortfall"] == 670_000_000
     assert recipes[1]["phase2"] == 45_000_000
     assert report.ten_billion_plan([]) == []
+
+
+def test_history_partitions_preserve_missing_events_and_every_logged_key():
+    from climb.verify import history_columns, check_history
+
+    a = {
+        "utc": "today",
+        "progress/step": 1,
+        "progress/tokens": 100000000,
+        "optim/lr": 0.01,
+        "train/loss": 3.2,
+        "speed/step_s": 1.03,
+    }
+    b = {**a, "progress/step": 2, "runtime/micro": 16, "runtime/accumulation": 4}
+    c = {
+        **b,
+        "progress/step": 3,
+        "eval/seconds": 2.1,
+        "val/mean_loss": 3.0,
+        "ppl/wiki": 20.0,
+        "time/checkpoint_s": 1.5,
+    }
+    d = {**a, "progress/step": 4, "time/checkpoint_s": 0.25}
+    dense, events = history_columns([a, b, c, d])
+    assert set(dense) == set(a) - {"utc"}
+    assert events == {
+        "runtime": ["runtime/accumulation", "runtime/micro"],
+        "writes": ["time/checkpoint_s"],
+        "validation": ["eval/seconds", "ppl/wiki", "val/mean_loss"],
+    }
+    assert check_history([a, b, c, d], [a, b, c, d], dense) == 4
+    with pytest.raises(ValueError, match="partial local"):
+        history_columns([a, {**a, "val/mean_loss": 2.3}, c])
+    with pytest.raises(ValueError, match="missing training metric"):
+        history_columns([a, {**b, "optim/grad_norm": 0.1}, c])
+    with pytest.raises(ValueError, match="required columns"):
+        history_columns([{"progress/step": 1}])
+    x = {**a, "progress/generated": 100000000}
+    with pytest.raises(ValueError, match="mismatch"):
+        check_history(
+            [{**x, "progress/generated": x["progress/generated"] + 1}],
+            [x],
+            ["progress/step", "progress/generated"],
+        )

@@ -693,6 +693,7 @@ def pooled_decode(records):
 
 
 def assemble():
+    from climb.ledger import completed
     from climb.policy_stats import verified as policies
 
     rate_pilots, rate_effects, rate_gradients = rate_study()
@@ -768,6 +769,7 @@ def assemble():
                         retain_kl=config.get("retain_kl", 0),
                         loss_kernel=config.get("loss_kernel", False),
                         route_kernel=config.get("route_kernel", False),
+                        flat_fit=config.get("flat_fit", False),
                         replay_positions=data.get("progress/replay_positions", 0),
                         replay_targets=data.get("progress/replay_targets", 0),
                         checkpoint=data["checkpoint_sha256"],
@@ -840,6 +842,7 @@ def assemble():
     return dict(
         generated=datetime.now(timezone.utc).isoformat(),
         devices=devices,
+        ledger=completed(ROOT),
         seed_pairs=data_seed_pairs(),
         rate_pilots=rate_pilots,
         rate_effects=rate_effects,
@@ -913,6 +916,7 @@ def export(out):
         "pair_exposure",
         "cooldown",
         "devices",
+        "ledger",
         "seed_pairs",
         "rate_pilots",
         "rate_effects",
