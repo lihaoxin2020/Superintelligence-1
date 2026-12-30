@@ -379,7 +379,7 @@ def order_curves(data, out):
                 key = (max(left, row["start"]), row["end"])
                 intervals[key] = intervals.get(key, 0.0) + row["fraction"] * 100
         share.append([(p, h) for (a, b), h in sorted(intervals.items()) for p in (a, b)])
-    train = [[(p, y) for p, y, _ in r["train"] if p >= left] for r in runs]
+    train = [[(p, y) for p, y, *_ in r["train"] if p >= left] for r in runs]
     held = [[(v["tokens"], v["mean"]) for v in r["val"] if v["tokens"] >= left] for r in runs]
     for i, (title, series, step) in enumerate(
         (

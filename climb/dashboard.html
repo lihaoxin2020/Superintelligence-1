@@ -43,12 +43,12 @@ footer{margin-top:44px;border-top:1px solid var(--border);padding-top:13px}
 <p class="lead">What can a 73M-parameter language model learn on a single RTX 4090? Follow the experiments from raw text to held-out performance.</p>
 <div id="kpis" class="grid"></div>
 <div class="info"><h2>Learning curves</h2>
-<select aria-label="Horizontal axis" id="axis"><option value="tokens">Input positions</option><option value="time">Training minutes</option></select>
+<select aria-label="Horizontal axis" id="axis"><option value="tokens">Input positions</option><option value="time">Training minutes</option><option value="loop">Minutes including validation and saves</option></select>
 <select aria-label="Chart metric" id="metric">
 <option value="mean">Mean validation loss</option><option value="wikitext">WikiText-103</option>
 <option value="fineweb_edu">FineWeb-Edu</option><option value="finemath">FineMath</option>
 <option value="stackv2_edu">Stack V2 Edu</option><option value="train">Training loss · 100-step mean</option></select></div>
-<p class="fine">Loss in nats per valid target. Lower is better. Dashes on the colored curves identify seed 7331. The gray dashed line shows the published model rescored locally after its 20B-token pretraining and post-training. Training time includes the initial compiled step of each launch and excludes evaluation, saves and benchmark pauses.</p>
+<p class="fine">Loss in nats per valid target. Lower is better. Dashes on the colored curves identify seed 7331. The gray dashed line shows the published model rescored locally after its 20B-token pretraining and post-training. Training time includes the initial compiled step of each launch and excludes evaluation, saves and benchmark pauses. The third axis adds evaluation, checkpoint writes and logging within each launch.</p>
 <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:15px"><label for="preset">Compare</label><select id="preset"></select><button id="clear">Clear curves</button></div>
 <div id="legend"></div><div class="chart"><svg id="chart" role="img" aria-label="Validation loss by number of training tokens"></svg></div>
 <div id="reading" aria-live="polite"></div>
@@ -113,6 +113,10 @@ footer{margin-top:44px;border-top:1px solid var(--border);padding-top:13px}
 <p>Each row compares two independent replays of the same saved update sequence. Follow either run name to W&amp;B. Every step, including warmup, matched its online record.</p>
 <div class="scroll"><table><thead><tr><th>Reference → trial</th><th>Step</th><th>Tokens/s</th><th>Gain</th><th>Faster steps</th><th>Max loss gap</th><th>First norm gap</th><th>Max norm gap</th></tr></thead><tbody id="profilerows"></tbody></table></div>
 <p class="fine">The step identifies the starting checkpoint. Timings exclude warmup. The absolute loss gap and relative gradient norm gap include warmup. Only the first gradients come from identical weights. <a href="data/profiles.csv" download>Download all settings and measurements</a></p></section>
+<section id="timing" hidden><h2>Where the minutes went</h2>
+<p>The speed at the top of the page summarizes the last 100 updates. The full loop includes warmup, compilation inside the first update, validation passes, saving checkpoints and time between updates. It excludes setup before the first update, breaks between launches and cleanup.</p>
+<div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>Training min</th><th>Validation min</th><th>Writes</th><th>Saving min</th><th>Longest write</th><th>Full loop min</th><th>Full loop tokens/s</th></tr></thead><tbody id="timerows"></tbody></table></div>
+<p class="fine">Each time is cumulative through the last recorded update. <a href="data/pretraining.csv" download>Download run totals</a> · <a href="data/validation.csv" download>Download curves</a></p></section>
 <section id="device" hidden><h2>What the 4090 used</h2>
 <p>These W&amp;B samples cover the full device during each run, including evaluations and saves. Peak device memory includes other applications and cached blocks. Peak tensor memory counts only PyTorch allocations in the training process.</p>
 <div class="scroll"><table><thead><tr><th>Run</th><th>GPU samples</th><th>Mean use</th><th>Median use</th><th>Peak device GiB</th><th>Peak tensor GiB</th><th>Peak °C</th><th>GPU kWh</th><th>Minutes covered</th></tr></thead><tbody id="devicerows"></tbody></table></div>
@@ -178,12 +182,12 @@ runs.forEach((r,i)=>{
  el('runs').insertAdjacentHTML('beforeend',tr(['<i class="dots" style="background:'+colors.get(r.name)+'"></i>'+link(r.url,r.name),fmt(r.tokens/1e6,1)+'M',fmt(r.steps),fmt(r.train_seconds/60,1),r.val.length?fmt(r.val.at(-1).mean,4):'—',fmt(r.tps/1000,1)+'k/s',fmt(r.allocated_gib,2),r.seed]));
 });
 function curve(){
- const svg=el('chart'), key=el('metric').value, ref=report.reference[key], timed=el('axis').value==='time';
- const xlabel=timed?'Training time (minutes)':'Training tokens (millions)';
+ const svg=el('chart'), key=el('metric').value, ref=report.reference[key], timed=el('axis').value!=='tokens', loop=el('axis').value==='loop';
+ const xlabel=loop?'Minutes including validation and saves':timed?'Training time (minutes)':'Training tokens (millions)';
  svg.setAttribute('aria-label',el('metric').selectedOptions[0].textContent+' by '+xlabel.toLowerCase());
  const W=Math.max(315,Math.round(svg.parentElement.clientWidth)), H=W>610?343:280;
  const m={l:44,r:16,t:22,b:49};
- const series=runs.map((r,i)=>({id:r.name.split('-')[0].toUpperCase(),name:r.name,series:key==='train'?r.train.map(x=>[timed?x[2]:x[0],x[1]]):r.val.map(x=>[timed?x.seconds:x.tokens,x[key]]),color:colors.get(r.name),budget:timed?r.train_seconds:r.budget,switch:timed?null:r.switch})).filter(x=>marked.has(x.name)&&x.series.length);
+ const series=runs.map((r,i)=>({id:r.name.split('-')[0].toUpperCase(),name:r.name,series:key==='train'?r.train.map(x=>[loop?x[3]:timed?x[2]:x[0],x[1]]):r.val.map(x=>[loop?x.loop_seconds:timed?x.seconds:x.tokens,x[key]]),color:colors.get(r.name),budget:loop?r.loop_seconds:timed?r.train_seconds:r.budget,switch:timed?null:r.switch})).filter(x=>marked.has(x.name)&&x.series.length);
  svg.setAttribute('viewBox','0 0 '+W+' '+H);svg.replaceChildren();svg.onpointermove=null;
  const add=(t,attrs,text)=>{const n=document.createElementNS('http://www.w3.org/2000/svg',t);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);if(text!==undefined)n.textContent=text;svg.append(n);return n};
  if(!series.length){el('reading').textContent='Choose a run with recorded metrics.';return}
@@ -281,6 +285,11 @@ for(const p of report.fit_profiles||[]){
  const pair=link(p.base_url,p.base_name)+' → '+link(p.trial_url,p.trial_name);
  const arrow=(x,d=0)=>fmt(p['base_'+x],d)+' → '+fmt(p['trial_'+x],d);
  el('fitprofilerows').insertAdjacentHTML('beforeend',tr([pair,p.warmup+' + '+p.measure,arrow('aggregate_tps'),pct(p.speedup),p.faster_steps+' / '+p.measure,arrow('peak_gib',2),fmt(p.max_loss_gap,6)]));
+}
+for(const r of runs){
+ el('timing').hidden=false;
+ const mins=k=>fmt(r[k]/60,2);
+ el('timerows').insertAdjacentHTML('beforeend',tr([link(r.url,r.name),mins('train_seconds'),mins('evaluation_seconds'),fmt(r.saves),mins('save_seconds'),fmt(r.longest_save,1)+' s',mins('loop_seconds'),fmt(r.loop_tps)]));
 }
 if(report.devices?.length){
  el('device').hidden=false;

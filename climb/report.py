@@ -61,6 +61,22 @@ def csv_file(path, rows):
         w.writerows(rows)
 
 
+def loop_timing(rows, restarts):
+    """Segment clocks stop before that update's evaluation, save and log call."""
+    prior = 0.0
+    accumulated = []
+    for i, row in enumerate(rows):
+        if i and i in restarts:
+            prior = accumulated[-1]
+        elapsed = (
+            prior + row["time/segment_s"] + row.get("eval/seconds", 0) + row.get("time/checkpoint_s", 0)
+        )
+        if elapsed <= (accumulated[-1] if accumulated else 0):
+            raise ValueError("nonmonotone run clock, check restart receipts")
+        accumulated.append(elapsed)
+    return accumulated
+
+
 def curve(folder):
     info = read(folder / "run.json")
     cfg = info["config"]
@@ -75,12 +91,17 @@ def curve(folder):
     val = []
     train = []
     seconds = 0.0
+    restarts = {read(path)["start_step"] for path in folder.glob("restart-*.json")}
+    loop = loop_timing(rows, restarts)
     for i, r in enumerate(rows):
         seconds += r["speed/step_s"]
         if "val/mean_loss" in r:
             val.append(
                 dict(
-                    tokens=r["progress/tokens"], seconds=seconds, **{d: r[f"val/{d}_loss"] for d in DOMAINS}
+                    tokens=r["progress/tokens"],
+                    seconds=seconds,
+                    loop_seconds=loop[i],
+                    **{d: r[f"val/{d}_loss"] for d in DOMAINS},
                 )
             )
         if (i + 1) % 25 == 0 or i == len(rows) - 1:
@@ -90,6 +111,7 @@ def curve(folder):
                     r["progress/tokens"],
                     round(statistics.mean(x["train/loss"] for x in chunk), 5),
                     round(seconds, 4),
+                    round(loop[i], 4),
                 ]
             )
     name = folder.name
@@ -120,7 +142,13 @@ def curve(folder):
         labels=labels,
         allocated_gib=max(r["speed/peak_allocated_gib"] for r in rows),
         tps=statistics.median(x["speed/tokens_per_s"] for x in rows[-100:]),
-        train_seconds=sum(r["speed/step_s"] for r in rows),
+        train_seconds=seconds,
+        loop_seconds=loop[-1],
+        loop_tps=rows[-1]["progress/tokens"] / loop[-1],
+        evaluation_seconds=sum(r.get("eval/seconds", 0) for r in rows),
+        save_seconds=sum(r.get("time/checkpoint_s", 0) for r in rows),
+        longest_save=max(r.get("time/checkpoint_s", 0) for r in rows),
+        saves=sum("time/checkpoint_s" in r for r in rows),
         extra_seconds=sum(r.get("eval/seconds", 0) + r.get("time/checkpoint_s", 0) for r in rows),
         complete=(folder / "complete.json").exists(),
         data_hash=cfg["data_hash"],

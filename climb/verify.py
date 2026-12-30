@@ -61,6 +61,28 @@ def verify_steps(stream, cfg, rows, partial=False):
     return valid
 
 
+def check_history(history, rows, keys):
+    """Match observations by update. Event fields are null between validation passes or writes."""
+    expected = [r for r in rows if all(k in r for k in keys)]
+    ensure(len(expected) > 0, f"missing history for {keys}")
+    observed = []
+    for row in history:
+        present = [row.get(k) is not None for k in keys if k not in ("progress/step", "progress/tokens")]
+        if not any(present):
+            continue
+        ensure(all(present), "partial W&B observation")
+        observed.append(row)
+    history = observed
+    ensure(len(history) == len(expected), f"W&B has {len(history)} rows, expected {len(expected)}")
+    exact = {"progress/step", "progress/tokens", "progress/labels", "train/labels", "train/batch_examples"}
+    for local, remote in zip(expected, history, strict=True):
+        for key in keys:
+            value = remote[key]
+            ok = local[key] == value if key in exact else math.isclose(local[key], value, rel_tol=1e-6)
+            ensure(ok, f"W&B mismatch at {local['progress/step']} {key}")
+    return len(history)
+
+
 def verify_server(run, rows):
     import wandb
 
@@ -82,18 +104,44 @@ def verify_server(run, rows):
                 "speed/peak_reserved_gib",
             ]
         )
+    pretraining = (
+        "time/segment_s" in rows[-1] and "val/mean_loss" in rows[-1] and "train/labels" in rows[-1]
+    )
+    if pretraining:
+        keys.extend(
+            [
+                "optim/grad_norm",
+                "speed/step_s",
+                "speed/tokens_per_s",
+                "speed/peak_allocated_gib",
+                "speed/peak_reserved_gib",
+                "time/segment_s",
+            ]
+        )
     if all("optim/muon_lr" in row for row in rows):
         keys.append("optim/muon_lr")
     if "train/replay_kl" in rows[-1]:
         keys.extend(
             ["train/replay_kl", "train/task_loss", "progress/replay_positions", "progress/replay_targets"]
         )
-    history = list(online.scan_history(keys=keys, page_size=500))
-    ensure(len(history) == len(rows), f"W&B has {len(history)} rows, expected {len(rows)}")
-    for step, (local, remote) in enumerate(zip(rows, history), 1):
-        for k in keys:
-            ok = local[k] == remote[k] if k in keys[:3] else math.isclose(local[k], remote[k], rel_tol=1e-6)
-            ensure(ok, f"W&B mismatch at {step} {k}")
+    checks = {}
+    if pretraining:
+        losses = sorted(k for k in rows[-1] if k.startswith("val/"))
+        checks = {"validation": ["eval/seconds", *losses], "writes": ["time/checkpoint_s"]}
+    requested = keys + [key for group in checks.values() for key in group]
+    history = list(online.scan_history(keys=requested, page_size=500))
+    if checks and len(history) < len(rows):
+        # Some API versions return only rows that have every requested field.
+        history = list(online.scan_history(page_size=500))
+    ensure(len(history) == len(rows), f"W&B returned {len(history)} updates, expected {len(rows)}")
+    matched = check_history(history, rows, keys)
+    ensure(matched == len(rows), "incomplete dense history")
+    events = {}
+    for name, columns in checks.items():
+        event_keys = ["progress/step", "progress/tokens", *columns]
+        count = check_history(history, rows, event_keys)
+        ensure(count == sum(columns[0] in r for r in rows), "missing local event metric")
+        events[name] = dict(keys=event_keys, matched=count)
     final_key = "val/mean_loss" if "val/mean_loss" in rows[-1] else "train/loss"
     ensure(
         math.isclose(online.summary[final_key], rows[-1][final_key], rel_tol=1e-6),
@@ -101,7 +149,13 @@ def verify_server(run, rows):
     )
     device = summarize(online.history(stream="events", samples=10000, pandas=False))
     return dict(
-        id=run["id"], url=run["url"], state=online.state, matched=len(history), keys=keys, device=device
+        id=run["id"],
+        url=run["url"],
+        state=online.state,
+        matched=matched,
+        keys=keys,
+        events=events,
+        device=device,
     )
 
 
