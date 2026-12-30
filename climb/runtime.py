@@ -11,8 +11,8 @@ import numpy as np
 import torch
 from torch.nn import functional as F
 
+from climb.architecture import PilotConfig
 from climb.fetch import ROOT, SOURCES, digest, raw_path
-from config import Config
 from model import Model
 
 EOS = 32000
@@ -36,7 +36,7 @@ def experiment_config(**changes):
         warmup_steps=100,
     )
     overrides.update(changes)
-    return Config(**overrides)
+    return PilotConfig(**overrides)
 
 
 def nparams(model):

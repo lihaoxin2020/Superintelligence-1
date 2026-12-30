@@ -4,10 +4,9 @@ from pathlib import Path
 
 import torch
 
+from climb.architecture import PilotConfig, architecture
 from climb.fetch import ROOT, SOURCES, digest, raw_path
 from climb.runtime import nparams, released_model
-from config import Config
-from model import Model
 
 
 def run_dir(name):
@@ -35,8 +34,8 @@ def load_model(name, device="cuda", *, completed=True):
     state = torch.load(path, map_location="cpu", weights_only=True, mmap=True)
     if completed and not state["complete"]:
         raise ValueError("checkpoint is incomplete")
-    cfg = Config(**state["config"])
-    model = Model(cfg)
+    cfg = PilotConfig(**state["config"])
+    model = architecture(cfg)
     model.load_state_dict(state["model"], strict=True)
     if cfg.tie_embeddings and model.lm_head.weight is not model.tok_emb.weight:
         raise ValueError("Weight tying lost")

@@ -9,11 +9,11 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
+from climb.architecture import architecture
 from climb.fetch import ROOT, digest
 from climb.optim import OptimizerStep
 from climb.pretrain import masks, step_batch
 from climb.runtime import Journal, experiment_config, revision, write_json
-from model import Model
 from train import _lr_multiplier, _set_lr, build_optimizers, load_checkpoint
 
 
@@ -37,7 +37,7 @@ def benchmark(a):
     steps = math.ceil(cfg.total_tokens / span)
     device = torch.device("cuda:0")
     torch.set_float32_matmul_precision("high")
-    model = Model(cfg).to(device).train()
+    model = architecture(cfg).to(device).train()
     opts = build_optimizers(model, cfg)
     update = OptimizerStep(opts, a.graph_muon)
     ckpt = parent / "latest.pt"

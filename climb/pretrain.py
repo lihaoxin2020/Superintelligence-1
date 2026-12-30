@@ -11,6 +11,7 @@ import torch
 import torch.nn.functional as F
 from torch.nn.attention.flex_attention import create_block_mask
 
+from climb.architecture import architecture
 from climb.fetch import ROOT, digest
 from climb.optim import OptimizerStep
 from climb.runtime import (
@@ -25,7 +26,6 @@ from climb.runtime import (
     revision,
     write_json,
 )
-from model import Model
 from train import (
     _lr_multiplier,
     _set_lr,
@@ -86,7 +86,15 @@ def train(args):
     seq = 2048
     if args.micro <= 0 or 64 % args.micro:
         raise ValueError("--micro must divide 64")
+    if min(args.lr, args.muon_lr) <= 0 or not 0 < args.cooldown < 1:
+        raise ValueError("invalid learning rate or cooldown")
     cfg = experiment_config(
+        bigram=args.bigram,
+        d_ff=1344 if args.bigram else 1408,
+        lr=args.lr,
+        min_lr=args.lr / 10.0 if args.lr != 0.0006 else 0.00006,
+        muon_lr=args.muon_lr,
+        cooldown_fraction=args.cooldown,
         micro_batch_size=args.micro,
         grad_accum_steps=64 // args.micro,
         total_tokens=args.tokens,
@@ -121,7 +129,7 @@ def train(args):
     buf = np.memmap(data / "train.u16", dtype="<u2", mode="r")
     assert len(buf) == args.tokens + 1 and buf.max() <= EOS and buf[-2] == EOS
     val = dev_data()
-    model = Model(cfg).to(device)
+    model = architecture(cfg).to(device)
     size = nparams(model)
     if size >= 100_000_000 or (cfg.attn_res_blocks == 0 and size != 72_903_699):
         raise ValueError(f"Unexpected model size: {size}")
@@ -158,6 +166,10 @@ def train(args):
         compile=args.compile,
         precision="bf16 autocast",
     )
+    if args.bigram:
+        info.update(bigram=True, d_ff=cfg.d_ff, bigram_parameters=nparams(model.pair))
+    if cfg.muon_lr != 0.0006 or cfg.cooldown_fraction != 0.1:
+        info.update(muon_lr=cfg.muon_lr, cooldown=cfg.cooldown_fraction)
     if args.resume:
         info = original_config(info, json.loads((folder / "run.json").read_text())["config"])
     tracker = Journal(folder, info, "pretrain", args.wandb, group=args.group, resume=args.resume)
@@ -267,7 +279,7 @@ def train(args):
                     folder / "complete.json",
                     {
                         **metrics,
-                        "commit": revision(),
+                        "commit": description["commit"],
                         "sha256_data": data_hash,
                         "checkpoint_sha256": digest(checkpoint),
                     },
@@ -289,6 +301,10 @@ if __name__ == "__main__":
     parser.add_argument("--data-seed", type=int, default=1337)
     parser.add_argument("--micro", type=int, default=8)
     parser.add_argument("--attn-res-blocks", type=int, default=0)
+    parser.add_argument("--bigram", action="store_true")
+    parser.add_argument("--lr", type=float, default=0.0006)
+    parser.add_argument("--muon-lr", type=float, default=0.0006)
+    parser.add_argument("--cooldown", type=float, default=0.1)
     parser.add_argument("--warmup", type=int, default=100)
     parser.add_argument("--save-every", type=int, default=250)
     parser.add_argument("--eval-every", type=int, default=500)

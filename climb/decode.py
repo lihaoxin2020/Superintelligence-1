@@ -64,6 +64,8 @@ class Decoder:
         self.positions = self.cursor.new_zeros((batch, 1))
         self.first = torch.zeros_like(self.positions)
         self.token = torch.zeros_like(self.positions)
+        self.pairs = getattr(cfg, "bigram", False)
+        self.previous = torch.zeros_like(self.token)
         self.done = torch.zeros_like(self.positions, dtype=torch.bool)
         shape = (batch, cfg.n_kv_heads, capacity, cfg.d_model // cfg.n_heads)
         self.slots = [(weight.new_zeros(shape), weight.new_zeros(shape)) for _ in model.layers]
@@ -122,6 +124,7 @@ class Decoder:
         for (k, v), (kb, vb) in zip(past, self.slots, strict=True):
             kb[:, :, :length].copy_(k)
             vb[:, :, :length].copy_(v)
+        self.previous.copy_(prompt[:, -1:])
         self.accept(logits)
         return logits
 
@@ -129,7 +132,11 @@ class Decoder:
         visible = (self.cols >= self.first) & (self.cols <= self.cursor)
         self.valid = visible[:, None, None, :]
         self.local = (visible & (self.cols > self.cursor - self.model.cfg.sliding_window))[:, None, None, :]
-        logits = self.model(self.token, pos_ids=self.positions)
+        if self.pairs:
+            logits = self.model(self.token, pos_ids=self.positions, previous_token=self.previous)
+            self.previous.copy_(self.token)
+        else:
+            logits = self.model(self.token, pos_ids=self.positions)
         self.accept(logits)
         self.cursor.add_(1)
         self.positions.add_(1)

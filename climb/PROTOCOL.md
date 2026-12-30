@@ -32,3 +32,14 @@ C has 36% deduplicated FineWeb-Edu, 25% FineMath 4+, 15% Cosmopedia v2 textbook 
 ## Reproducibility limits
 
 The upstream corpus order, full data lineage, model seed history and checkpoint exposure to the holdouts are unknown. Files are pinned, some are bounded prefixes, and the overlap filter is approximate. The development score gives equal weight to four chosen domains. It is not a reasoning benchmark. One GPU and a few seeds do not establish a scaling law.
+
+## Architecture extensions
+
+Added while A was still running, before B or C. Two planned comparisons use the best matched data mix. Use the same seed and positions as the chosen control and count all trainable weights.
+
+* Enable the repository's five-block attention residual option with `--attn-res-blocks 5`. Test whether it provides a lower development mean at an acceptable throughput cost.
+* Trade feed-forward width for two adjacent-token lookup tables with `--bigram`. Starting from width 1,408, remove 64 channels from each of the three matrices in each of 20 layers. This frees 20 × 3 × 512 × 64 = 1,966,080 weights. Two 60,928 × 16 tables and one 32 × 512 projection use exactly that budget. There is no projection bias. The resulting model has 72,903,699 parameters. An input projection initialized to zero lets the new pathway learn gradually. Each lookup sees the current and previous token only, and is masked at the first token, document boundaries and left-padding boundaries. A static decode cache carries the last token across generation steps.
+
+The bigram test is motivated by [Engram](https://arxiv.org/abs/2601.07372) and the [modded-nanoGPT bigram experiment](https://github.com/KellerJordan/modded-nanogpt/blob/master/records/track_1_short/2026-01-19_BigramHashEmbedding/README.md). This smaller model uses a simple input lookup. It does not implement the full conditional-memory architecture. Equal parameter counts do not imply equal arithmetic cost. Report actual throughput and wall time.
+
+Training configurations that change learning rates or cooldown fractions are exploratory. Keep them separate from the data-only result.

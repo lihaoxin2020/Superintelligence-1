@@ -365,6 +365,7 @@ class Model(nn.Module):
         use_cache: bool = False,
         eos_token_id: int | None = None,
         block_masks: tuple | None = None,
+        input_embedding: torch.Tensor | None = None,
     ) -> torch.Tensor | tuple[torch.Tensor, list[tuple[torch.Tensor, torch.Tensor]]]:
         past_len = past_key_values[0][0].shape[2] if past_key_values else 0
         if pos_offset is None:
@@ -374,7 +375,7 @@ class Model(nn.Module):
             raise ValueError(
                 f"sequence end {pos_offset + T} exceeds max_seq_len {self.cfg.max_seq_len}"
             )
-        x = self.embed_drop(self.tok_emb(input_ids))
+        x = self.embed_drop(self.tok_emb(input_ids) if input_embedding is None else input_embedding)
 
         kv_len = past_len + T
         global_mask = None

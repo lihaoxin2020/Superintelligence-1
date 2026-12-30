@@ -75,6 +75,8 @@ def curve(folder):
     label = FRIENDLY.get(cfg["recipe"], cfg["recipe"])
     if cfg.get("attn_res_blocks", 0):
         label += " + AttnRes"
+    if cfg.get("bigram"):
+        label += " + bigrams"
     return dict(
         name=name,
         label=label,
