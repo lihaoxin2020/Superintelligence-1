@@ -26,3 +26,10 @@ def test_roundtrip_and_integrity(tmp_path, bigram, blocks):
     assert torch.equal(original(ids), model(ids))
     with pytest.raises(ValueError, match="checksum"):
         read_weights(tmp_path, dict(meta, weights_sha256="invalid"))
+    if bigram:
+        assert meta["pair_lookup"] == {"scheme": "linear-v2", "rows": 60928, "width": 16}
+        for other in (None, {**meta["pair_lookup"], "scheme": "different"}):
+            with pytest.raises(ValueError, match="bigram lookup"):
+                read_weights(tmp_path, dict(meta, pair_lookup=other))
+    else:
+        assert "pair_lookup" not in meta

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
-from climb.architecture import SLOTS, pair_slots
+from climb.architecture import PAIR_SCHEME, SLOTS, pair_slots
 from climb.checkpoint import run_dir
 from climb.fetch import ROOT, digest
 from climb.runtime import DEV, EOS, dev_data, dev_ids, write_json
@@ -104,7 +104,7 @@ def prepare():
     bins = {k: {b: int((g == i).sum()) for i, b in enumerate(BINS)} for k, g in groups.items()}
     report = dict(
         stream=STREAM,
-        scheme="linear-v2",
+        scheme=PAIR_SCHEME,
         sha256=expected,
         holdouts=dev_ids(),
         groups_sha256=digest(dest),
@@ -165,7 +165,7 @@ def evaluate(ref, candidate):
     for name, lookup in [(ref, False), (candidate, True)]:
         cfg = read(run_dir(name) / "run.json")["config"]
         if lookup:
-            ensure(setup["scheme"] == cfg.get("bigram_scheme") == "linear-v2", "incompatible pair scheme")
+            ensure(setup["scheme"] == cfg.get("bigram_scheme") == PAIR_SCHEME, "incompatible pair scheme")
         ensure(
             cfg["data_hash"] == setup["sha256"] and bool(cfg.get("bigram")) == lookup, "incompatible run"
         )

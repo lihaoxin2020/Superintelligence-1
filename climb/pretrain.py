@@ -12,7 +12,7 @@ import torch
 import torch.nn.functional as F
 from torch.nn.attention.flex_attention import create_block_mask
 
-from climb.architecture import architecture
+from climb.architecture import PAIR_SCHEME, architecture
 from climb.fetch import ROOT, digest
 from climb.optim import OptimizerStep
 from climb.runtime import (
@@ -191,7 +191,7 @@ def train(args):
     if args.route_kernel:
         info.update(route_kernel=True)
     if args.bigram:
-        info.update(bigram=True, d_ff=cfg.d_ff, bigram_parameters=nparams(model.pair), bigram_scheme="linear-v2")
+        info.update(bigram=True, d_ff=cfg.d_ff, bigram_parameters=nparams(model.pair), bigram_scheme=PAIR_SCHEME)
     if cfg.muon_lr != 0.0006 or cfg.cooldown_fraction != 0.1:
         info.update(muon_lr=cfg.muon_lr, cooldown=cfg.cooldown_fraction)
     if args.resume:

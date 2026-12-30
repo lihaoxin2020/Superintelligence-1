@@ -9,7 +9,7 @@ import torch
 from safetensors.torch import load_file, save_file
 from tokenizers import Tokenizer
 
-from climb.architecture import PilotConfig, architecture
+from climb.architecture import PAIR_SCHEME, SLOTS, WIDTH, PilotConfig, architecture
 from climb.checkpoint import load_model
 from climb.decode import Decoder
 from climb.fetch import digest, raw_path
@@ -48,12 +48,16 @@ def write_weights(model, folder):
             raise ValueError("word embeddings are not tied")
         del state["lm_head.weight"]
     save_file({k: t.detach().cpu().contiguous() for k, t in state.items()}, f, metadata={"format": "pt"})
-    return dict(
+    receipt = dict(
         model={k: getattr(model.cfg, k) for k in MODEL_KEYS},
         parameters=nparams(model),
         weights_sha256=digest(f),
         format=VERSION,
     )
+    if model.cfg.bigram:
+        # The lookup rule affects predictions without changing any tensor shape.
+        receipt["pair_lookup"] = dict(scheme=PAIR_SCHEME, rows=SLOTS, width=WIDTH)
+    return receipt
 
 
 def read_weights(folder, meta):
@@ -63,6 +67,8 @@ def read_weights(folder, meta):
     if set(meta["model"]) != set(MODEL_KEYS):
         raise ValueError("missing or unexpected model settings")
     cfg = PilotConfig(**meta["model"])
+    if cfg.bigram and meta.get("pair_lookup") != dict(scheme=PAIR_SCHEME, rows=SLOTS, width=WIDTH):
+        raise ValueError("unrecognized bigram lookup configuration")
     m = architecture(cfg)
     state = load_file(path, device="cpu")
     if cfg.tie_embeddings:

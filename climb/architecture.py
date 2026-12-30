@@ -10,6 +10,7 @@ from model import Model
 EOS = 32000
 SLOTS = 60_928
 WIDTH = 16
+PAIR_SCHEME = "linear-v2"
 
 
 @dataclass
