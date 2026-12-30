@@ -104,3 +104,14 @@ The audit reconciles document counts, token totals and ignored labels on disk. I
 The default evaluation uses only development data. Use `--suite test` after selecting models, with the same settings for the released checkpoint and each contender. Results include the test splits of ARC-Easy, ARC-Challenge and SciQ plus the labeled validation splits of HellaSwag, WinoGrande and PIQA. PIQA is secondary. Each job writes answer IDs and scores locally and sends only aggregate metrics to W&B.
 
 The local scorer follows the zero-shot completion conventions of the [EleutherAI harness](https://github.com/EleutherAI/lm-evaluation-harness/tree/main/lm_eval/tasks). It is a separate implementation. It jointly tokenizes context plus continuation and projects only answer positions. Length normalization divides summed log likelihood by answer character count. SciQ includes the support passage. WinoGrande compares likelihoods of the same suffix given two ways to fill the blank. Scores use the first maximum on ties. GPU evaluations use BF16 model weights. Always compare models rerun by this scorer. The upstream JSON is a separate publication, not the source of local predictions.
+
+### Math evaluation
+
+```bash
+python -m climb.math_eval --source released --suite dev
+python -m climb.math_eval --source released --suite test
+```
+
+Use the same commands on a chat-trained contender. The development set is a fixed 512-example holdout from GSM8K train. It is excluded from our supervised fitting. The public checkpoint may have trained on it. The test command evaluates all GSM8K test and MATH-500 examples with one greedy response per problem, medium effort and a maximum of 512 new tokens. This follows the [release evaluation note](https://huggingface.co/plasmova/Superintelligence-1/blob/ba4ae3a5e9423f31fd2fe5d1c654ce124374acce/.eval_results/gsm8k.yaml) and the upstream GRPO evaluation prompt. The exact published harness, hardware and rounding are unknown. The upstream answer parser uses the last boxed answer or a hash-delimited answer, with limited mathematical normalization. Invalid completions count as incorrect.
+
+The decoder caches K and V in the model dtype. The CUDA evaluation path uses BF16, left-padding masks, per-row positions, local attention windows and fixed capacity. CUDA graph replay handles one token at a time after prefill. Tests exercise unequal prompt lengths, cache reuse, local and global attention, both residual configurations, stop handling and the uncached reference forward pass. Outputs are retained locally for error analysis.
