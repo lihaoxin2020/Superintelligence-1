@@ -4,8 +4,9 @@ import concurrent.futures as cf
 import hashlib
 import json
 import os
-from pathlib import Path
 import time
+from pathlib import Path
+
 import requests
 
 ROOT = Path(os.getenv("SI_ROOT", Path.home() / "si1-climb"))
@@ -31,8 +32,11 @@ def fetch(key, name):
     receipt = target.with_name(target.name + ".receipt")
     if receipt.exists() and target.exists():
         check = json.loads(receipt.read_text())
-        if (check["limit"] == limit and check["size"] == target.stat().st_size
-                and check["sha256"] == digest(target)):
+        if (
+            check["limit"] == limit
+            and check["size"] == target.stat().st_size
+            and check["sha256"] == digest(target)
+        ):
             return
     for attempt in range(5):
         try:
@@ -49,15 +53,18 @@ def fetch(key, name):
                     assert limit
                 with temp.open("wb") as stream:
                     for block in response.iter_content(1 << 20):
-                        stream.write(block[:limit - stream.tell()] if limit else block)
+                        stream.write(block[: limit - stream.tell()] if limit else block)
                         if limit and stream.tell() == limit:
                             break
                 size = temp.stat().st_size
                 if not size or (expected and size != min(expected, limit or expected)):
                     raise IOError(f"size {size}, expected {expected}")
                 sha = digest(temp)
-                etag = (response.history[0].headers.get("x-linked-etag", "").strip('"')
-                        if response.history else "")
+                etag = (
+                    response.history[0].headers.get("x-linked-etag", "").strip('"')
+                    if response.history
+                    else ""
+                )
                 if not limit and len(etag) == 64 and etag.lower() != sha:
                     raise IOError("LFS sha256 mismatch")
                 temp.replace(target)
@@ -67,7 +74,7 @@ def fetch(key, name):
         except (ValueError, OSError, requests.RequestException) as ex:
             reason = str(ex)[:95].split("?")[0]
             print(f"{key}/{name}: attempt {attempt + 1} failed ({reason})", flush=True)
-            time.sleep(2 ** attempt)
+            time.sleep(2**attempt)
     raise RuntimeError(f"Cannot fetch {key}/{name}")
 
 
@@ -82,7 +89,8 @@ if __name__ == "__main__":
     parser.add_argument("--workers", type=int, default=4)
     args = parser.parse_args()
     with cf.ThreadPoolExecutor(args.workers) as pool:
-        tasks = [pool.submit(fetch, key, name) for key in args.keys or SOURCES
-                 for name in SOURCES[key]["files"]]
+        tasks = [
+            pool.submit(fetch, key, name) for key in args.keys or SOURCES for name in SOURCES[key]["files"]
+        ]
         for task in cf.as_completed(tasks):
             task.result()

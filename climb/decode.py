@@ -5,9 +5,10 @@ the original Model. Only the one-query attention routine knows about the static 
 No training code or source checkpoint is modified.
 """
 from contextlib import contextmanager
+
 import torch
-from torch import nn
 import torch.nn.functional as F
+from torch import nn
 
 
 class StaticAttention(nn.Module):
@@ -27,7 +28,7 @@ class StaticAttention(nn.Module):
             v0 = v
         elif a.use_v_res:
             lam = a.v_lambda.sigmoid().to(v.dtype)
-            v = (1.0-lam)*v + lam*v0
+            v = (1.0 - lam) * v + lam * v0
         q = rope(a.q_norm(q), pos_ids=pos_ids)
         k = rope(a.k_norm(k), pos_ids=pos_ids)
         keys, vals = cache.slots[a.layer_idx]
@@ -45,28 +46,28 @@ class StaticAttention(nn.Module):
 
 
 class Decoder:
-    def __init__(self, model, batch, capacity, *, graph=True, temperature=0, stops=(32000,32007)):
+    def __init__(self, model, batch, capacity, *, graph=True, temperature=0, stops=(32000, 32007)):
         self.model = model.eval()
         weight = next(model.parameters())
         self.device = weight.device
         self.batch, self.capacity = batch, capacity
         cfg = model.cfg
-        if capacity > cfg.max_seq_len or batch<1 or capacity<2:
+        if capacity > cfg.max_seq_len or batch < 1 or capacity < 2:
             raise ValueError("invalid decode limits")
         self.enabled = graph and self.device.type == "cuda"
         self.graph = None
         self.warmup = 0
         self.temperature = temperature
         self.stops = tuple(stops)
-        self.cursor = torch.zeros(1,device=self.device,dtype=torch.long)
-        self.cols = torch.arange(capacity,device=self.device)[None,:]
-        self.positions = self.cursor.new_zeros((batch,1))
+        self.cursor = torch.zeros(1, device=self.device, dtype=torch.long)
+        self.cols = torch.arange(capacity, device=self.device)[None, :]
+        self.positions = self.cursor.new_zeros((batch, 1))
         self.first = torch.zeros_like(self.positions)
         self.token = torch.zeros_like(self.positions)
-        self.done = torch.zeros_like(self.positions,dtype=torch.bool)
-        shape = (batch, cfg.n_kv_heads, capacity, cfg.d_model//cfg.n_heads)
-        self.slots = [(weight.new_zeros(shape),weight.new_zeros(shape)) for _ in model.layers]
-        self.attentions = [StaticAttention(layer.attn,self) for layer in self.model.layers]
+        self.done = torch.zeros_like(self.positions, dtype=torch.bool)
+        shape = (batch, cfg.n_kv_heads, capacity, cfg.d_model // cfg.n_heads)
+        self.slots = [(weight.new_zeros(shape), weight.new_zeros(shape)) for _ in model.layers]
+        self.attentions = [StaticAttention(layer.attn, self) for layer in self.model.layers]
 
     @contextmanager
     def use_cache(self):
@@ -86,7 +87,7 @@ class Decoder:
             raise ValueError("negative temperature")
         # Independent Gumbel-max draws from the entire temperature-adjusted vocabulary.
         noise = torch.empty_like(logits, dtype=torch.float32).exponential_()
-        return (logits.float()/self.temperature-noise.log()).argmax(dim=-1)
+        return (logits.float() / self.temperature - noise.log()).argmax(dim=-1)
 
     def accept(self, logits):
         self.token.copy_(self.choose(logits))
@@ -95,37 +96,39 @@ class Decoder:
 
     def prefill(self, prompts):
         length = max(map(len, prompts))
-        if not 1 <= len(prompts) <= self.batch or min(map(len,prompts))==0 or length>self.capacity:
+        if not 1 <= len(prompts) <= self.batch or min(map(len, prompts)) == 0 or length > self.capacity:
             raise ValueError("empty or oversize batch")
         # Repeat the final example in unused rows to keep exactly one graph shape.
-        padded = prompts + [prompts[-1]]*(self.batch-len(prompts))
-        prompt = torch.tensor([[0]*(length-len(p))+p for p in padded], device=self.device)
-        first = torch.tensor([[length-len(p)] for p in padded], device=self.device)
-        pos = self.cols[:,:length]-first
+        padded = prompts + [prompts[-1]] * (self.batch - len(prompts))
+        prompt = torch.tensor([[0] * (length - len(p)) + p for p in padded], device=self.device)
+        first = torch.tensor([[length - len(p)] for p in padded], device=self.device)
+        pos = self.cols[:, :length] - first
         self.first.copy_(first)
         self.cursor.fill_(length)
-        self.positions.copy_(length-first)
+        self.positions.copy_(length - first)
         self.done.fill_(False)
-        self.done[len(prompts):].fill_(True)
+        self.done[len(prompts) :].fill_(True)
 
         def last(head, args):
-            return (args[0][:,-1:],)
+            return (args[0][:, -1:],)
+
         handle = self.model.lm_head.register_forward_pre_hook(last)
         try:
-            logits, past = self.model(prompt, pos_ids=pos.clamp_min(0), key_padding_mask=pos>=0,
-                                      use_cache=True)
+            logits, past = self.model(
+                prompt, pos_ids=pos.clamp_min(0), key_padding_mask=pos >= 0, use_cache=True
+            )
         finally:
             handle.remove()
-        for (k,v), (kb,vb) in zip(past,self.slots,strict=True):
-            kb[:,:,:length].copy_(k)
-            vb[:,:,:length].copy_(v)
+        for (k, v), (kb, vb) in zip(past, self.slots, strict=True):
+            kb[:, :, :length].copy_(k)
+            vb[:, :, :length].copy_(v)
         self.accept(logits)
         return logits
 
     def step(self):
         visible = (self.cols >= self.first) & (self.cols <= self.cursor)
-        self.valid = visible[:,None,None,:]
-        self.local = (visible & (self.cols > self.cursor-self.model.cfg.sliding_window))[:,None,None,:]
+        self.valid = visible[:, None, None, :]
+        self.local = (visible & (self.cols > self.cursor - self.model.cfg.sliding_window))[:, None, None, :]
         logits = self.model(self.token, pos_ids=self.positions)
         self.accept(logits)
         self.cursor.add_(1)
@@ -134,14 +137,14 @@ class Decoder:
 
     @torch.inference_mode()
     def generate(self, prompts, max_new):
-        if not prompts or max_new < 1 or max(map(len,prompts)) + max_new > self.capacity:
+        if not prompts or max_new < 1 or max(map(len, prompts)) + max_new > self.capacity:
             raise ValueError("requested generation does not fit")
         self.prefill(prompts)
         out = self.token.new_empty(self.batch, max_new)
-        out[:,0].copy_(self.token[:,0])
+        out[:, 0].copy_(self.token[:, 0])
         used = 1
         with self.use_cache():
-            for i in range(1,max_new):
+            for i in range(1, max_new):
                 if self.enabled and self.warmup >= 2:
                     if self.graph is None:
                         self.graph = torch.cuda.CUDAGraph()
@@ -151,12 +154,12 @@ class Decoder:
                 else:
                     self.step()
                     self.warmup += 1
-                out[:,i].copy_(self.token[:,0])
-                used = i+1
-                if used%16 == 0 and self.done.all().item():
+                out[:, i].copy_(self.token[:, 0])
+                used = i + 1
+                if used % 16 == 0 and self.done.all().item():
                     break
         results = []
-        for row in out[:len(prompts),:used].tolist():
-            cut = next((i for i,v in enumerate(row) if v in self.stops),len(row))
+        for row in out[: len(prompts), :used].tolist():
+            cut = next((i for i, v in enumerate(row) if v in self.stops), len(row))
             results.append(row[:cut])
         return results

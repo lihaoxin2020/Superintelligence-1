@@ -1,23 +1,24 @@
 """Produce deduplicated document pools and fixed held-out text. No model calls."""
 import argparse
-from collections import Counter
 import concurrent.futures as cf
 import gzip
 import itertools
 import json
 import os
-from pathlib import Path
 import re
 import time
 import unicodedata
+from collections import Counter
+from pathlib import Path
 
 import ahocorasick
 import numpy as np
 import pyarrow.parquet as pq
-from tokenizers import Tokenizer
 import xxhash
+from tokenizers import Tokenizer
 
-from climb.fetch import ROOT, SOURCES as LOCK, digest, paths, raw_path
+from climb.fetch import ROOT, digest, paths, raw_path
+from climb.fetch import SOURCES as LOCK
 from data import SOURCES, _extract
 
 EOS = 32000
@@ -25,11 +26,27 @@ DATA = ROOT / "corpus"
 HELD = {"fineweb_edu": 512, "finemath": 384, "stackv2_edu": 512}
 # Upper bounds for the offline pools in millions. Mixing stops at the exact budget.
 POOL = {
-    "fineweb_edu": 178, "fineweb_extra": 60, "finemath": 75, "stackv2_edu": 68, "cosmopedia": 69,
-    "arxiv": 145, "pes2o": 95, "algebraic": 29, "code_reasoning": 65,
-    "nemotron_math": 45, "nemotron_code": 55, "nemotron_science": 30,
-    "wiki": 49, "stackexchange": 25, "openwebmath": 60, "natural_reasoning": 20,
-    "fineweb_dedup": 210, "finemath4": 150, "cosmo2": 90, "openmath2": 24, "procedural": 26,
+    "fineweb_edu": 178,
+    "fineweb_extra": 60,
+    "finemath": 75,
+    "stackv2_edu": 68,
+    "cosmopedia": 69,
+    "arxiv": 145,
+    "pes2o": 95,
+    "algebraic": 29,
+    "code_reasoning": 65,
+    "nemotron_math": 45,
+    "nemotron_code": 55,
+    "nemotron_science": 30,
+    "wiki": 49,
+    "stackexchange": 25,
+    "openwebmath": 60,
+    "natural_reasoning": 20,
+    "fineweb_dedup": 210,
+    "finemath4": 150,
+    "cosmo2": 90,
+    "openmath2": 24,
+    "procedural": 26,
 }
 RESERVED = ("<|endoftext|>", "<|system|>", "<|assistant|>", "<|user|>", "<|end|>")
 
@@ -41,8 +58,12 @@ def normalize(text):
 def source_spec(key):
     if key == "procedural":
         from climb.exercises import SEED
-        return {"generator": "climb.exercises", "seed": SEED,
-                "sha256": digest(Path(__file__).with_name("exercises.py"))}
+
+        return {
+            "generator": "climb.exercises",
+            "seed": SEED,
+            "sha256": digest(Path(__file__).with_name("exercises.py")),
+        }
     if key == "fineweb_extra":
         src = LOCK["fineweb_edu"]
         return {**src, "files": src["files"][1:]}
@@ -52,6 +73,7 @@ def source_spec(key):
 def rows(key):
     if key == "procedural":
         from climb.exercises import exercises
+
         yield from exercises()
         return
     if key == "fineweb_extra":
@@ -106,8 +128,14 @@ def text_of(key, row):
 
 def protected():
     """Screen held-out prompts; preserve official test sets exclusively for evaluation."""
-    for key, field in [("gsm8k", "question"), ("math", "problem"), ("arc", "question"),
-                       ("sciq", "question"), ("hellaswag", "ctx"), ("winogrande", "sentence")]:
+    for key, field in [
+        ("gsm8k", "question"),
+        ("math", "problem"),
+        ("arc", "question"),
+        ("sciq", "question"),
+        ("hellaswag", "ctx"),
+        ("winogrande", "sentence"),
+    ]:
         for path in paths(key):
             if not path.name.startswith(("test-", "validation-")):
                 continue
@@ -129,7 +157,7 @@ def build_guard():
         else:
             # Nonoverlapping anchors, including the final 13 words, control RAM.
             for i in range(0, len(words) - 12, 13):
-                guard.add_word(" " + " ".join(words[i:i+13]) + " ", True)
+                guard.add_word(" " + " ".join(words[i : i + 13]) + " ", True)
             if len(words) > 13:
                 guard.add_word(" " + " ".join(words[-13:]) + " ", True)
     guard.make_automaton()
@@ -229,10 +257,11 @@ def build_pool(item):
     (dest / "ids.u16.partial").replace(dest / "ids.u16")
     np.asarray(offsets, dtype="<u8").tofile(dest / "offsets.u64")
     np.asarray(hashes, dtype="<u8").tofile(dest / "hash.u64")
-    meta = dict(spec=spec, tokens=kept, documents=len(hashes), dropped=dict(stats),
-                sha256=digest(dest / "ids.u16"))
+    meta = dict(
+        spec=spec, tokens=kept, documents=len(hashes), dropped=dict(stats), sha256=digest(dest / "ids.u16")
+    )
     done.write_text(json.dumps(meta, indent=2) + "\n")
-    print(name, kept, len(hashes), stats, round(time.perf_counter()-start, 2), flush=True)
+    print(name, kept, len(hashes), stats, round(time.perf_counter() - start, 2), flush=True)
 
 
 if __name__ == "__main__":

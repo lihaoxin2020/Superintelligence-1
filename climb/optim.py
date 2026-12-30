@@ -8,6 +8,7 @@ class OptimizerStep:
     Keep static gradient storage alive as long as the graph. The standard fused AdamW and
     every warmup or cooldown step remain eager. Never save a graph in a training checkpoint.
     """
+
     def __init__(self, opts, capture):
         self.muon, self.adam = opts
         self.capture = capture

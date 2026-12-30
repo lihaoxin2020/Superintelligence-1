@@ -1,5 +1,6 @@
 import copy
 import os
+
 import pytest
 import torch
 
@@ -7,16 +8,16 @@ from climb.optim import OptimizerStep
 from climb.pretrain import original_config
 from climb.runtime import experiment_config
 from model import Model
-from train import build_optimizers, _set_lr
+from train import _set_lr, build_optimizers
 
 
 def test_resume_shape_only():
-    old = {"micro":8, "accumulation":8, "recipe":"baseline"}
-    changed = {**old, "micro":16, "accumulation":4}
+    old = {"micro": 8, "accumulation": 8, "recipe": "baseline"}
+    changed = {**old, "micro": 16, "accumulation": 4}
     assert original_config(changed, old) == old
     for key, val in [("micro", 8), ("accumulation", 8), ("recipe", "quota")]:
         with pytest.raises(ValueError):
-            original_config({**changed, key:val}, old)
+            original_config({**changed, key: val}, old)
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA graph verification")

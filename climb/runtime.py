@@ -1,18 +1,17 @@
 """Shared evaluation and durable telemetry for the single-GPU experiments."""
-from datetime import datetime, timezone
 import json
 import math
 import os
-from pathlib import Path
 import subprocess
 import time
 import uuid
+from datetime import datetime, timezone
 
 import numpy as np
 import torch
 from torch.nn import functional as F
 
-from climb.fetch import ROOT, SOURCES, raw_path, digest
+from climb.fetch import ROOT, SOURCES, digest, raw_path
 from config import Config
 from model import Model
 
@@ -29,8 +28,13 @@ def write_json(path, value):
 
 
 def experiment_config(**changes):
-    overrides = dict(attn_res_blocks=0, total_tokens=500_000_000,
-                     micro_batch_size=8, grad_accum_steps=8, warmup_steps=100)
+    overrides = dict(
+        attn_res_blocks=0,
+        total_tokens=500_000_000,
+        micro_batch_size=8,
+        grad_accum_steps=8,
+        warmup_steps=100,
+    )
     overrides.update(changes)
     return Config(**overrides)
 
@@ -75,11 +79,11 @@ def evaluate(model, data, limit=None, batch=4):
             n = min(n, limit)
         if n < 1:
             raise ValueError(f"{name}: holdout too short")
-        x = torch.as_tensor(buf[:n * seq+1].astype(np.int64), device=device)
+        x = torch.as_tensor(buf[: n * seq + 1].astype(np.int64), device=device)
         total = torch.zeros((), device=device, dtype=torch.float64)
         count = torch.zeros((), device=device, dtype=torch.int64)
         for offset in range(0, n * seq, batch * seq):
-            window = x[offset:offset+batch*seq+1]
+            window = x[offset : offset + batch * seq + 1]
             ids = window[:-1].view(-1, seq)
             targets = window[1:].view(-1, seq).masked_fill(ids == EOS, -100)
             with torch.autocast("cuda", dtype=torch.bfloat16, enabled=device.type == "cuda"):
@@ -87,27 +91,31 @@ def evaluate(model, data, limit=None, batch=4):
                 total += F.cross_entropy(logits.flatten(0, 1), targets.flatten(), reduction="sum")
                 count += targets.ne(-100).sum()
             del logits
-        loss = (total/count).item()
+        loss = (total / count).item()
         if not math.isfinite(loss):
             raise ValueError(f"{name}: nonfinite validation loss")
         metrics[f"val/{name}_loss"] = loss
         metrics[f"ppl/{name}"] = math.exp(loss)
-    metrics["val/mean_loss"] = sum(v for k,v in metrics.items() if k.startswith("val/")) / len(data)
+    metrics["val/mean_loss"] = sum(v for k, v in metrics.items() if k.startswith("val/")) / len(data)
     model.train(was_training)
     return metrics
 
 
 def revision():
     try:
-        return subprocess.check_output(["git","rev-parse","HEAD"], text=True, stderr=subprocess.DEVNULL).strip()
+        return subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], text=True, stderr=subprocess.DEVNULL
+        ).strip()
     except (FileNotFoundError, subprocess.CalledProcessError):
         return "unknown"
 
 
 class Journal:
     """Persist metrics locally before sending to W&B. Never upload examples or weights."""
+
     def __init__(self, folder, config, job, mode="online", group="p500", resume=False):
         import wandb
+
         self.folder = folder
         folder.mkdir(parents=True, exist_ok=True)
         idfile = folder / "run.json"
@@ -121,9 +129,19 @@ class Journal:
         else:
             uid = uuid.uuid4().hex[:12]
         settings = wandb.Settings(disable_code=True, disable_git=True, console="off")
-        self.run = wandb.init(project=PROJECT, name=folder.name, group=group, job_type=job,
-                              config=config, dir=str(folder), mode=mode, save_code=False,
-                              settings=settings, id=uid, resume="allow" if mode=="online" else None)
+        self.run = wandb.init(
+            project=PROJECT,
+            name=folder.name,
+            group=group,
+            job_type=job,
+            config=config,
+            dir=str(folder),
+            mode=mode,
+            save_code=False,
+            settings=settings,
+            id=uid,
+            resume="allow" if mode == "online" else None,
+        )
         self.run.define_metric("progress/tokens")
         for key in ("train/*", "val/*", "ppl/*", "speed/*", "optim/*"):
             self.run.define_metric(key, step_metric="progress/tokens")
@@ -144,10 +162,16 @@ class Journal:
 
 def reference():
     model = released_model()
-    info = dict(model=SOURCES["released"]["repo"], checkpoint=SOURCES["released"]["rev"],
-                parameters=nparams(model), holdouts=dev_ids(), upstream=UPSTREAM,
-                precision="bf16 autocast", stage="released post-training")
-    journal = Journal(ROOT/"runs"/"ref-si1-v1.1.0", info, "reference", group="reference")
+    info = dict(
+        model=SOURCES["released"]["repo"],
+        checkpoint=SOURCES["released"]["rev"],
+        parameters=nparams(model),
+        holdouts=dev_ids(),
+        upstream=UPSTREAM,
+        precision="bf16 autocast",
+        stage="released post-training",
+    )
+    journal = Journal(ROOT / "runs" / "ref-si1-v1.1.0", info, "reference", group="reference")
     try:
         t = time.monotonic()
         vals = evaluate(model, dev_data())

@@ -4,37 +4,62 @@ import collections
 import concurrent.futures
 import json
 import os
-from pathlib import Path
 import random
 import re
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 # Fixed reference programs. Operands are inputs (a-e) or previous step results (x-z).
 PROGRAMS = (
-    "a*b x+c", "a*b x-c", "a+b x*c", "a-b x*c",
-    "a*b c*d x+y", "a*b c*d x-y", "a*b x+c y-d", "a*b x-c y/d",
-    "a+b x/c", "a-b x/c", "a/b x*c", "a/b x+c", "a/b x-c",
-    "a*b x/c", "a*b x*c", "a+b x+c y/d", "a*b x+c y/d", "a+b x*c y-d",
-    "a-b x*c y+d", "a+b c+d x*y", "a*b x+c y*d", "a-b x/c y+d",
-    "a+b x*c y+d", "a/b x*c y+d", "a*b c*d x+y z-e", "a*b c*d x+y z/e",
-    "a+b x*c y/d", "a*b x-c y*d", "a*b c+d x-y", "a*b c+d x+y",
-    "a+b x-c y*d", "a-b x+c y/d",
+    "a*b x+c",
+    "a*b x-c",
+    "a+b x*c",
+    "a-b x*c",
+    "a*b c*d x+y",
+    "a*b c*d x-y",
+    "a*b x+c y-d",
+    "a*b x-c y/d",
+    "a+b x/c",
+    "a-b x/c",
+    "a/b x*c",
+    "a/b x+c",
+    "a/b x-c",
+    "a*b x/c",
+    "a*b x*c",
+    "a+b x+c y/d",
+    "a*b x+c y/d",
+    "a+b x*c y-d",
+    "a-b x*c y+d",
+    "a+b c+d x*y",
+    "a*b x+c y*d",
+    "a-b x/c y+d",
+    "a+b x*c y+d",
+    "a/b x*c y+d",
+    "a*b c*d x+y z-e",
+    "a*b c*d x+y z/e",
+    "a+b x*c y/d",
+    "a*b x-c y*d",
+    "a*b c+d x-y",
+    "a*b c+d x+y",
+    "a+b x-c y*d",
+    "a-b x+c y/d",
 )
-TOPICS = ("a neighborhood picnic|a bakery|a community garden|a railway trip|school supplies|"
-          "a bus route|a toy store|a weekend hike|a swimming lesson|a local library|"
-          "a gift shop|a fruit orchard|a bicycle shop|a music class|a book fair|a sports club|"
-          "a lemonade stand|a farmers market|a craft class|a family vacation|a museum|"
-          "a classroom project|pocket money|a pet shelter|a flower shop|an art exhibit|"
-          "a theater|a school festival|a playground|a board game|a trip to the beach|"
-          "collecting postcards|making sandwiches|a charity event|a family farm|a ceramics studio|"
-          "a pottery sale|a school bus|a small factory|a running race|a toy train set|a science fair|"
-          "a campsite|a print shop|a delivery route|an ice cream shop|a holiday party|a chess club|"
-          "a book club|a neighborhood cleanup|a dance class|a school fundraiser|a farm stand|"
-          "a recycling project|a grocery order|a cafeteria|a small zoo|a sewing class|"
-          "a skating rink|a summer camp|a basketball game|a class trip|a fishing trip|a bike ride").split("|")
-
+TOPICS = (
+    "a neighborhood picnic|a bakery|a community garden|a railway trip|school supplies|"
+    "a bus route|a toy store|a weekend hike|a swimming lesson|a local library|"
+    "a gift shop|a fruit orchard|a bicycle shop|a music class|a book fair|a sports club|"
+    "a lemonade stand|a farmers market|a craft class|a family vacation|a museum|"
+    "a classroom project|pocket money|a pet shelter|a flower shop|an art exhibit|"
+    "a theater|a school festival|a playground|a board game|a trip to the beach|"
+    "collecting postcards|making sandwiches|a charity event|a family farm|a ceramics studio|"
+    "a pottery sale|a school bus|a small factory|a running race|a toy train set|a science fair|"
+    "a campsite|a print shop|a delivery route|an ice cream shop|a holiday party|a chess club|"
+    "a book club|a neighborhood cleanup|a dance class|a school fundraiser|a farm stand|"
+    "a recycling project|a grocery order|a cafeteria|a small zoo|a sewing class|"
+    "a skating rink|a summer camp|a basketball game|a class trip|a fishing trip|a bike ride"
+).split("|")
 
 
 PLANS = (
@@ -75,13 +100,13 @@ PLANS = (
 
 def calculate(op, a, b):
     if op == "+":
-        return a+b
+        return a + b
     if op == "-":
-        return a-b
+        return a - b
     if op == "*":
-        return a*b
+        return a * b
     if op == "/" and b and a % b == 0:
-        return a//b
+        return a // b
     return -1
 
 
@@ -95,9 +120,9 @@ def values(program, seed):
     letters = inputs(program)
     for _ in range(5000):
         ns = dict(zip(letters, rng.sample(range(2, 39), len(letters))))
-        for i, (a,op,b) in enumerate(program.split()):
+        for i, (a, op, b) in enumerate(program.split()):
             if op == "/" and b in letters:
-                factors = [j for j in range(2, min(ns[a], 23)) if ns[a]%j == 0 and j not in ns.values()]
+                factors = [j for j in range(2, min(ns[a], 23)) if ns[a] % j == 0 and j not in ns.values()]
                 if not factors:
                     break
                 ns[b] = rng.choice(factors)
@@ -126,12 +151,23 @@ def render(record, seed):
 
 def request(prompt, seed, temperature, limit):
     base = os.environ["OPENAI_BASE_URL"].rstrip("/")
-    payload = dict(model="ycrc-local", messages=[dict(role="user", content=prompt)],
-                   temperature=temperature, seed=seed, max_tokens=limit, reasoning_effort="none",
-                   response_format={"type":"json_object"})
-    req = urllib.request.Request(base+"/chat/completions", data=json.dumps(payload).encode(),
-                                 headers={"Authorization": "Bearer " + os.environ["OPENAI_API_KEY"],
-                                          "Content-Type":"application/json"})
+    payload = dict(
+        model="ycrc-local",
+        messages=[dict(role="user", content=prompt)],
+        temperature=temperature,
+        seed=seed,
+        max_tokens=limit,
+        reasoning_effort="none",
+        response_format={"type": "json_object"},
+    )
+    req = urllib.request.Request(
+        base + "/chat/completions",
+        data=json.dumps(payload).encode(),
+        headers={
+            "Authorization": "Bearer " + os.environ["OPENAI_API_KEY"],
+            "Content-Type": "application/json",
+        },
+    )
     for i in range(4):
         try:
             with urllib.request.urlopen(req, timeout=100) as f:
@@ -139,37 +175,44 @@ def request(prompt, seed, temperature, limit):
             text = result["choices"][0]["message"]["content"].strip()
             return json.loads(text), result.get("model"), result.get("usage", {}).get("total_tokens", 0)
         except urllib.error.HTTPError as exc:
-            if exc.code not in (429, 500, 502, 503, 504) or i==3:
+            if exc.code not in (429, 500, 502, 503, 504) or i == 3:
                 raise RuntimeError(f"API returned HTTP {exc.code}") from None
         except (urllib.error.URLError, TimeoutError):
             if i == 3:
                 raise RuntimeError("API not reachable") from None
-        time.sleep(2**(i+1))
+        time.sleep(2 ** (i + 1))
 
 
 def valid_structure(record):
     text = record.get("question", "")
     steps = record.get("steps", [])
     letters = inputs(record["program"])
-    if not isinstance(text, str) or not isinstance(steps, list) or not all(isinstance(x, str) for x in steps):
+    if (
+        not isinstance(text, str)
+        or not isinstance(steps, list)
+        or not all(isinstance(x, str) for x in steps)
+    ):
         return False
     if not 55 <= len(text) <= 550 or not text.endswith("?") or len(steps) != len(record["program"].split()):
         return False
     if sorted(re.findall(r"\{([a-e])\}", text)) != letters:
         return False
-    if not all(2<=len(x)<=100 for x in steps):
+    if not all(2 <= len(x) <= 100 for x in steps):
         return False
     remainder = re.sub(r"\{[a-e]\}", "", text) + " ".join(steps)
     return not re.search(r"[{}\d<>\\=+*/]|\b[abcde]\s*[-+=]", remainder)
 
+
 def sample(index):
     program = PROGRAMS[index % len(PROGRAMS)]
     rng = random.Random(578 + index)
-    topic = TOPICS[(index*23+index//len(PROGRAMS))%len(TOPICS)]
-    story = rng.choice(("Use a named character.", "Use a concrete setup.", "Describe a practical situation."))
+    topic = TOPICS[(index * 23 + index // len(PROGRAMS)) % len(TOPICS)]
+    story = rng.choice(
+        ("Use a named character.", "Use a concrete setup.", "Describe a practical situation.")
+    )
     plan = PLANS[index % len(PROGRAMS)]
-    steps = [f"{'xyzw'[i]} = {expr}" for i,expr in enumerate(program.split())]
-    fields = ", ".join("{"+k+"}" for k in inputs(program))
+    steps = [f"{'xyzw'[i]} = {expr}" for i, expr in enumerate(program.split())]
+    fields = ", ".join("{" + k + "}" for k in inputs(program))
     prompt = (
         "Write one original elementary arithmetic word problem template in natural English about "
         f"{topic}. {story} Use this story structure but choose appropriate objects: {plan} "
@@ -183,29 +226,41 @@ def sample(index):
         f"steps (array of {len(steps)} brief quantity descriptions in order, e.g. 'Apples remaining'). "
         "Step descriptions may contain words only. Do not include equations, digits or placeholders in them."
     )
-    gen, model, usage = request(prompt, 11000+index, 0.8, 256)
-    rec = dict(id=index, program=program, model=model, usage=usage,
-               question=gen.get("question"), steps=gen.get("steps"))
+    gen, model, usage = request(prompt, 11000 + index, 0.8, 256)
+    rec = dict(
+        id=index,
+        program=program,
+        model=model,
+        usage=usage,
+        question=gen.get("question"),
+        steps=gen.get("steps"),
+    )
     if not valid_structure(rec):
         return dict(id=index, status="structure", usage=usage)
     # Separate requests receive only the instantiated problem. Neither the program nor the
     # intended result is included. Different numeric draws reduce accidental matches.
     for trial in range(2):
-        q, _, correct = render(rec, 400000 + 2*index + trial)
-        prompt = ("Solve the elementary word problem below. Use only stated facts. Return JSON with "
-                  "calculation (a brief arithmetic equation), valid (true only for a coherent problem "
-                  "with a unique, unambiguous answer), and answer (an integer, or null if invalid).\n\n"+q)
-        verify, _, tokens = request(prompt, 81221+2*index+trial, 0, 180)
+        q, _, correct = render(rec, 400000 + 2 * index + trial)
+        prompt = (
+            "Solve the elementary word problem below. Use only stated facts. Return JSON with "
+            "calculation (a brief arithmetic equation), valid (true only for a coherent problem "
+            "with a unique, unambiguous answer), and answer (an integer, or null if invalid).\n\n" + q
+        )
+        verify, _, tokens = request(prompt, 81221 + 2 * index + trial, 0, 180)
         rec["usage"] += tokens
         if verify.get("valid") is not True or str(verify.get("answer")) != str(correct):
             return dict(id=index, status=f"solver_{trial+1}", usage=rec["usage"])
-    problem, solution, _ = render(rec, 910000+index)
-    prompt = ("Check this proposed school problem and proposed solution. Reject an ambiguous reference, "
-              "unclear or missing information, inconsistent units, counting groups as items, a wrong answer, "
-              "a calculation with a misleading description, or a nonsensical scenario. Do not penalize "
-              "the use of large quantities alone. Return JSON with a short reason and a boolean valid.\n"
-              +problem+"\n"+solution)
-    audit, _, tokens = request(prompt, 320001+index, 0, 180)
+    problem, solution, _ = render(rec, 910000 + index)
+    prompt = (
+        "Check this proposed school problem and proposed solution. Reject an ambiguous reference, "
+        "unclear or missing information, inconsistent units, counting groups as items, a wrong answer, "
+        "a calculation with a misleading description, or a nonsensical scenario. Do not penalize "
+        "the use of large quantities alone. Return JSON with a short reason and a boolean valid.\n"
+        + problem
+        + "\n"
+        + solution
+    )
+    audit, _, tokens = request(prompt, 320001 + index, 0, 180)
     rec["usage"] += tokens
     if audit.get("valid") is not True:
         return dict(id=index, status="audit", usage=rec["usage"])
@@ -226,7 +281,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("file", type=Path)
     ap.add_argument("--count", type=int, default=32)
-    ap.add_argument("--workers", type=int, default=4, choices=range(1,9))
+    ap.add_argument("--workers", type=int, default=4, choices=range(1, 9))
     args = ap.parse_args()
     done = set()
     if args.file.exists():
@@ -235,21 +290,29 @@ def main():
     total = 0
     start = time.monotonic()
     with args.file.open("a") as f, concurrent.futures.ThreadPoolExecutor(args.workers) as pool:
-        futures = [pool.submit(safe_sample,i) for i in range(args.count) if i not in done]
+        futures = [pool.submit(safe_sample, i) for i in range(args.count) if i not in done]
         try:
             for future in concurrent.futures.as_completed(futures):
                 row = future.result()
-                f.write(json.dumps(row)+"\n")
+                f.write(json.dumps(row) + "\n")
                 f.flush()
-                total += row.get("usage",0)
+                total += row.get("usage", 0)
                 tally[row["status"]] += 1
-                if sum(tally.values())%32 == 0:
-                    print("templates", dict(tally), "tokens",total, "seconds",round(time.monotonic()-start),flush=True)
+                if sum(tally.values()) % 32 == 0:
+                    print(
+                        "templates",
+                        dict(tally),
+                        "tokens",
+                        total,
+                        "seconds",
+                        round(time.monotonic() - start),
+                        flush=True,
+                    )
         except BaseException:
             for future in futures:
                 future.cancel()
             raise
-    print("done", dict(tally), "tokens",total, "seconds",round(time.monotonic()-start),flush=True)
+    print("done", dict(tally), "tokens", total, "seconds", round(time.monotonic() - start), flush=True)
 
 
 if __name__ == "__main__":

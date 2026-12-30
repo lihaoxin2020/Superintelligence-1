@@ -1,11 +1,12 @@
 """Build a deterministic raw uint16 stream and record realized per-source counts."""
 import argparse
-from collections import Counter
 import json
-from pathlib import Path
 import random
+from collections import Counter
+
 import numpy as np
-from climb.fetch import digest, ROOT
+
+from climb.fetch import ROOT, digest
 from data import PHASE_1, PHASE_2
 
 DATA = ROOT / "corpus"
@@ -23,7 +24,7 @@ def quotas(weights, budget):
     exact = {k: v * budget / sum(weights.values()) for k, v in weights.items()}
     targets = {k: int(v) for k, v in exact.items()}
     order = sorted(targets, key=lambda k: targets[k] - exact[k])
-    for k in order[:budget - sum(targets.values())]:
+    for k in order[: budget - sum(targets.values())]:
         targets[k] += 1
     assert sum(targets.values()) == budget
     return targets
@@ -48,9 +49,12 @@ class Pool:
     def extend(self, extra):
         # Keep the order of the original pool unchanged until its documents run out.
         self.extra = extra
-        self.meta = {"primary": self.meta, "extra": extra.meta,
-                     "tokens": self.meta["tokens"] + extra.meta["tokens"],
-                     "documents": self.meta["documents"] + extra.meta["documents"]}
+        self.meta = {
+            "primary": self.meta,
+            "extra": extra.meta,
+            "tokens": self.meta["tokens"] + extra.meta["tokens"],
+            "documents": self.meta["documents"] + extra.meta["documents"],
+        }
 
     def next(self, seen):
         while self.order:
@@ -60,7 +64,7 @@ class Pool:
                 self.collisions += 1
                 continue
             seen.add(identity)
-            arr = self.tokens[int(self.ends[row]):int(self.ends[row+1])]
+            arr = self.tokens[int(self.ends[row]) : int(self.ends[row + 1])]
             if len(arr) < 2 or arr[-1] != EOS:
                 raise ValueError(f"{self.name} has invalid document {row}")
             return arr
@@ -96,12 +100,16 @@ def pack(recipe, total=500_000_000, seed=1337, directory=DATA):
                     probs = [weights[n] for n in names]
                 else:
                     # Sample by remaining token quota adjusted for average document length.
-                    probs = [max(0, targets[n] - used[n]) * sources[n].meta["documents"]
-                             / sources[n].meta["tokens"] for n in names]
+                    probs = [
+                        max(0, targets[n] - used[n])
+                        * sources[n].meta["documents"]
+                        / sources[n].meta["tokens"]
+                        for n in names
+                    ]
                 name = rng.choices(names, weights=probs, k=1)[0]
                 doc = sources[name].next(seen)
                 count = min(len(doc), remaining if document_mode else targets[name] - used[name])
-                out.write(doc[:count-1].tobytes())
+                out.write(doc[: count - 1].tobytes())
                 out.write(EOS.to_bytes(2, "little"))
                 remaining -= count
                 used[name] += count
@@ -109,15 +117,25 @@ def pack(recipe, total=500_000_000, seed=1337, directory=DATA):
             if not document_mode:
                 assert used == targets
             print(f"phase {phase} complete", dict(used), flush=True)
-            summary.append(dict(tokens=budget, weights=weights, realized=dict(used), documents=dict(counts)))
+            summary.append(
+                dict(tokens=budget, weights=weights, realized=dict(used), documents=dict(counts))
+            )
         # A final shifted label is required. The last input is EOS and its target is ignored.
         out.write(EOS.to_bytes(2, "little"))
     assert temp.stat().st_size == (total + 1) * 2
-    record = dict(recipe=recipe, seed=seed, total_tokens=total, eos=EOS,
-                  mode="document" if document_mode else "token", phases=summary,
-                  cross_source_duplicates={n: p.collisions + (p.extra.collisions if p.extra else 0)
-                                           for n, p in sources.items()},
-                  pools={n:p.meta for n,p in sources.items()}, sha256=digest(temp))
+    record = dict(
+        recipe=recipe,
+        seed=seed,
+        total_tokens=total,
+        eos=EOS,
+        mode="document" if document_mode else "token",
+        phases=summary,
+        cross_source_duplicates={
+            n: p.collisions + (p.extra.collisions if p.extra else 0) for n, p in sources.items()
+        },
+        pools={n: p.meta for n, p in sources.items()},
+        sha256=digest(temp),
+    )
     temp.replace(dst / "train.u16")
     (dst / "manifest.json").write_text(json.dumps(record, indent=2) + "\n")
     print(recipe, total, record["sha256"], flush=True)
