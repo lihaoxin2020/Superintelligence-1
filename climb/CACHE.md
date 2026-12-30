@@ -47,3 +47,18 @@ Report total decoded positions divided by total measured time. For a fixed workl
 ### Why the conversion is explicit
 
 On the test card the default cast lowered to a truncating FP32-to-FP16 conversion followed by round-to-nearest E4M3. For example, a scaled value near 50.011 should round to 52. Passing through 50 first creates a tie and produces 48. The append kernel uses round-to-nearest division and a direct, saturating conversion from FP32 to E4M3. The CUDA regression test checks the bits of the payload against PyTorch, plus every stored scale, and checks attention against a reference using those decompressed values.
+
+## Repeat with a different set of histories
+
+The first measurements varied with sequence count and context length. As a replication, use a second set of random input documents and a different balanced order for the same three methods. Reverse the order of the six shapes as well. The seed changes the sample and execution order. It does not change the published model weights.
+
+```bash
+python -m climb.cache_bench --name kv-16x512-second --batch 16 --capacity 512 --seed 38345
+python -m climb.cache_bench --name kv-1024x512-second --batch 1024 --capacity 512 --seed 38345
+python -m climb.cache_bench --name kv-256x2048-second --batch 256 --capacity 2048 --seed 38345
+python -m climb.cache_bench --name kv-128x2048-second --batch 128 --capacity 2048 --seed 38345
+python -m climb.cache_bench --name kv-512x512-second --batch 512 --capacity 512 --seed 38345
+python -m climb.cache_bench --name kv-128x512-second --batch 128 --capacity 512 --seed 38345
+```
+
+Use the same verification loop with `--name "kv-$shape-second"`. Inspect each series separately. For a pooled estimate at one shape, divide the sum of the positions by the sum of the measured seconds for each backend. Compare those two throughputs. Report both sets of results for smaller changes where the direction can vary. Greedy agreement is the fraction of matches across all compared positions. Decoding follows the same prescribed history for each method within a trial.

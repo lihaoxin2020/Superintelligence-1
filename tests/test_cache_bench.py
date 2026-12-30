@@ -115,6 +115,7 @@ def test_report_counts_positions_separately_from_distributions(tmp_path, monkeyp
         capacity=512,
         prefix=352,
         warmup=16,
+        seed=13841,
         steps=16,
         rounds=9,
         parent={"sha256": "model"},
@@ -130,3 +131,13 @@ def test_report_counts_positions_separately_from_distributions(tmp_path, monkeyp
     assert record["positions"] == 18432 and record["compared"] == 1152
     assert record["bf16/cache_mib"] == 640
     assert record["model_sha256"] == "model" and record["subset_sha256"] == "subset"
+
+
+def test_replicate_seed_changes_both_histories_and_order():
+    stream = np.tile(np.array([1, 2, 3, EOS]), 1000)
+    original, second = 13841, 38345
+    assert np.array_equal(offsets(stream, 32, 2), offsets(stream, 32, 2, original))
+    assert not np.array_equal(offsets(stream, 32, 2), offsets(stream, 32, 2, second))
+    assert schedule(9) == schedule(9, original) != schedule(9, second)
+    for key in MODES:
+        assert sorted(block.index(key) for block in schedule(9, second)) == [0] * 3 + [1] * 3 + [2] * 3

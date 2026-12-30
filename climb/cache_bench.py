@@ -26,34 +26,34 @@ SEED = 13841
 GIB = 2**30
 
 
-def offsets(stream, batch, capacity):
+def offsets(stream, batch, capacity, seed=SEED):
     """Choose one span per distinct training document, without padding or crossing EOS."""
     ends = np.flatnonzero(stream[:-1] == EOS)
     lengths = np.diff(np.r_[-1, ends]) - 1
     eligible = np.flatnonzero(lengths >= capacity)
     ensure(batch > 0 and capacity > 0 and len(eligible) >= batch, "not enough eligible documents")
-    rng = np.random.default_rng(SEED)
+    rng = np.random.default_rng(seed)
     docs = rng.permutation(eligible)[:batch]
     return ends[docs] - lengths[docs] + rng.integers(0, lengths[docs] - capacity + 1)
 
 
-def load_rows(batch, capacity):
+def load_rows(batch, capacity, seed=SEED):
     source = ROOT / "corpus" / SOURCE
     path = source / "train.u16"
     sha = digest(path)
     ensure(sha == read(source / "manifest.json")["sha256"], "stream digest")
     stream = np.memmap(path, mode="r", dtype="<u2")
-    starts = offsets(stream, batch, capacity)
+    starts = offsets(stream, batch, capacity, seed)
     ids = np.stack([stream[i : i + capacity] for i in starts])
     ensure(ids.shape == (batch, capacity) and ids.max() < EOS, "document bounds")
     return ids, dict(stream=sha, subset=hashlib.sha256(memoryview(ids)).hexdigest())
 
 
-def schedule(rounds):
+def schedule(rounds, seed=SEED):
     """Each backend is first, second and last equally often."""
     if rounds <= 0 or rounds % 3:
         raise ValueError("use a positive multiple of three rounds")
-    rng = random.Random(SEED)
+    rng = random.Random(seed)
     result = []
     for _ in range(rounds // 3):
         methods = list(MODES)
@@ -133,7 +133,10 @@ def summarize(rows, cfg):
     block = cfg["steps"]
     rounds = cfg["rounds"]
     capacity = cfg["capacity"]
-    ensure(len(rows) == rounds and cfg["order"] == schedule(rounds), "round count or order")
+    ensure(
+        len(rows) == rounds and cfg["order"] == schedule(rounds, cfg.get("seed", SEED)),
+        "round count or order",
+    )
     stats = {}
     seconds = {}
     expected_bytes = n * capacity * 20 * 2 * 2 * 64 * 2
@@ -169,7 +172,7 @@ def summarize(rows, cfg):
 
 @torch.inference_mode()
 def benchmark(args):
-    order = schedule(args.rounds)
+    order = schedule(args.rounds, args.seed)
     n, c = args.batch, args.capacity
     prefix = c - args.steps * args.rounds - args.warmup
     ensure(n > 0 and 0 < prefix and args.steps > 0 and args.warmup >= 4 and c <= 2048, "invalid extent")
@@ -178,7 +181,7 @@ def benchmark(args):
     folder = run_dir(args.name)
     if (folder / "run.json").exists():
         raise FileExistsError(folder)
-    ids, manifests = load_rows(n, c)
+    ids, manifests = load_rows(n, c, args.seed)
     ids = torch.tensor(ids.astype(np.int64), device="cuda")
     model, parent = load_model("released")
     model.bfloat16()
@@ -197,7 +200,7 @@ def benchmark(args):
         rounds=args.rounds,
         order=order,
         selector="argmax with next input forced",
-        seed=SEED,
+        seed=args.seed,
         commit=revision(),
         source=SOURCE,
         input_hashes=manifests,
@@ -253,7 +256,9 @@ def verify(name, online):
     cfg = run["config"]
     ensure(cfg == end["config"], "run metadata")
     ensure(cfg["parent"]["sha256"] == digest(raw_path("released") / "model.safetensors"), "model digest")
-    ensure(cfg["input_hashes"] == load_rows(cfg["batch"], cfg["capacity"])[1], "forced histories")
+    ensure(
+        cfg["input_hashes"] == load_rows(cfg["batch"], cfg["capacity"], cfg["seed"])[1], "forced histories"
+    )
     rows = list(map(json.loads, (root / "metrics.jsonl").read_text().splitlines()))
     result = summarize(rows[:-1], cfg)
     inspect_metrics(end["summary"], result)
@@ -284,6 +289,7 @@ def verify(name, online):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--name", required=True)
+    ap.add_argument("--seed", type=int, default=SEED)
     ap.add_argument("--capacity", type=int, default=512)
     ap.add_argument("--batch", type=int, default=128)
     ap.add_argument("--steps", type=int, default=16)

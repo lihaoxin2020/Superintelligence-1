@@ -73,7 +73,7 @@ footer{margin-top:44px;border-top:1px solid var(--border);padding-top:13px}
 <p class="fine"><a href="data/rollouts.csv">Download the counts</a></p></section>
 <section id="decode" hidden><h2>Does a smaller KV cache speed up decoding?</h2>
 <p>Each row uses the released weights and the same token histories for all three methods. Throughput includes computing the next token and writing to the cache. The two rightmost speed columns share an attention implementation. Only the cache format and conversions change.</p>
-<div class="scroll"><table><thead><tr><th>Batch × capacity · W&amp;B</th><th>PyTorch BF16 /s</th><th>BF16 /s</th><th>FP8 /s</th><th>FP8 gain</th><th>Faster blocks</th><th>Cache MiB</th><th>Top choice agrees</th><th>KL in nats</th></tr></thead><tbody id="decoderows"></tbody></table></div>
+<div class="scroll"><table><thead><tr><th>Batch × capacity · W&amp;B</th><th>Seed</th><th>PyTorch BF16 /s</th><th>BF16 /s</th><th>FP8 /s</th><th>FP8 gain</th><th>Faster blocks</th><th>Cache MiB</th><th>Top choice agrees</th><th>KL in nats</th></tr></thead><tbody id="decoderows"></tbody></table></div>
 <p class="fine">Cache sizes include scales. Agreement and forward KL compare the custom BF16 and FP8 runs at the end of each timed block, before forcing the next input. Measurements exclude prefill and setup. Task accuracy uses the original BF16 decoder. <a href="data/decode.csv" download>Download all comparisons</a></p></section>
 <section id="fits" hidden><h2>Post-training</h2>
 <p>Runs that start from the public checkpoint include the work already invested in that model. Task positions count additional inputs, excluding padding. Each replay position is read once by the learner and once by the frozen parent. A dash indicates no replay.</p>
@@ -294,7 +294,7 @@ for(const d of report.decode||[]){
  el('decode').hidden=false;
  const pair=k=>d['fp8_vs_bf16/'+k],tps=['torch','bf16','fp8'].map(k=>fmt(d[k+'/aggregate_tps']));
  const cache=fmt(d['bf16/cache_mib'],1)+' → '+fmt(d['fp8/cache_mib'],1);
- el('decoderows').insertAdjacentHTML('beforeend',tr([link(d.url,fmt(d.batch)+' × '+fmt(d.capacity)),...tps,pct(pair('speedup')),pair('faster_blocks')+' / '+d.rounds,cache,pct(pair('agreement')),fmt(pair('mean_kl'),5)]));
+ el('decoderows').insertAdjacentHTML('beforeend',tr([link(d.url,fmt(d.batch)+' × '+fmt(d.capacity)),d.seed,...tps,pct(pair('speedup')),pair('faster_blocks')+' / '+d.rounds,cache,pct(pair('agreement')),fmt(pair('mean_kl'),5)]));
 }
 for(const p of (report.visibility||[]).filter(p=>p.source==='all')){
  el('prefix').hidden=false;

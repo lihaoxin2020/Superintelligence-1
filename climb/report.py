@@ -508,6 +508,7 @@ def decode_records():
                 url=item["url"],
                 model_sha256=cfg["parent"]["sha256"],
                 subset_sha256=cfg["input_hashes"]["subset"],
+                seed=cfg["seed"],
                 batch=cfg["batch"],
                 capacity=cfg["capacity"],
                 prefix=cfg["prefix"],
