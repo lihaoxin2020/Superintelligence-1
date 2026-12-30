@@ -56,3 +56,9 @@ For a controlled follow-up, keep the model seed and data seed fixed at 1337. Com
 ### C contamination amendment
 
 Before training C, a secondary full-token scan found four questions from our GSM8K training-split holdout in a single FineMath 4+ document. The original anchor guard covers official tests and text-development documents. The GSM8K development split was selected later. To preserve the validity of that comparison, remove the entire 32,616-position document. Replace it in place with a sufficiently long unused FineMath 4+ document, truncated to the exact same count. Preserve all other examples and every EOS position. The parent and corrected digests are frozen separately. No question labels or test performance informed the replacement. Also report a secondary development comparison excluding those four items from all models.
+
+## Optimizer screen
+
+After the matched comparisons, screen the peak rates on a 125M-position development pilot with 954 updates, 100 warmup steps and a 20% cooldown. Keep batch, seed, input stream and architecture fixed within the screen. Start with a two-by-two comparison using AdamW rates of 0.0006 and 0.0012 and Muon rates of 0.0006 and 0.0024. The low-low cell is a matched short-budget control. If a best result is still improving at a boundary, a further pilot may test that direction. Check gradients and all four development losses.
+
+Use final mean validation loss for this screen, then retest a selected setting at the full 500M budget. A shorter run changes the number of updates, the timing of the second phase and the relative length of warmup. A short pilot alone cannot establish that the full run will improve. Treat screening as exploratory and distinguish architecture, training-rate and data changes from one another.
