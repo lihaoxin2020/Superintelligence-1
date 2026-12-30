@@ -280,7 +280,18 @@ The short screen uses a fresh 125M-position draw with the same phase proportions
 ```bash
 python -m climb.mix quota --tokens 125000000
 python -m climb.long_mix --check-only quota --tokens 125000000
-python -m climb.pretrain --name g01-low-low --recipe quota --tokens 125000000 --group lr125 --micro 16 --dynamic-muon --lr 0.0006 --muon-lr 0.0006 --cooldown 0.2 --eval-every 250
+python -m climb.pretrain --name g01-low-low-73m-125m --tokens 125000000 --recipe quota --group lr125 --micro 16 --dynamic-muon --pack-projections --lr 0.0006 --muon-lr 0.0006 --cooldown .2 --eval-every 250
+python -m climb.pretrain --name g02-high-low-73m-125m --tokens 125000000 --recipe quota --group lr125 --micro 16 --dynamic-muon --pack-projections --lr 0.0012 --muon-lr 0.0006 --cooldown .2 --eval-every 250
+python -m climb.pretrain --name g03-low-high-73m-125m --tokens 125000000 --recipe quota --group lr125 --micro 16 --dynamic-muon --pack-projections --lr 0.0006 --muon-lr 0.0024 --cooldown .2 --eval-every 250
+python -m climb.pretrain --name g04-high-high-73m-125m --tokens 125000000 --recipe quota --group lr125 --micro 16 --dynamic-muon --pack-projections --lr 0.0012 --muon-lr 0.0024 --cooldown .2 --eval-every 250
+```
+
+Verify the four training histories and rescore their text blocks to estimate joint effects. The first scoring pass uses the GPU. Later invocations use cached block losses. Append any additional matched 125M runs to the analysis command for ranking. The four factorial effects always come from the original grid.
+
+```bash
+ids=(g01-low-low-73m-125m g02-high-low-73m-125m g03-low-high-73m-125m g04-high-high-73m-125m)
+CUDA_VISIBLE_DEVICES="" python -m climb.verify --online "${ids[@]}"
+python -m climb.rates "${ids[@]}"
 ```
 
 The longer run uses the separate extended pools. The two percentage tables in [long_mix.py](long_mix.py) allocate exactly 70% and 30% of training positions. This is a new mixture, so the difference from a 500M run will include both more data and changes in the data sources. The script verifies the packed file, scans all benchmark prompts, then independently scans the full math prompts and versions without their first token. Inspect the local summary and the short matches before training. Shared text can occur even after these checks.

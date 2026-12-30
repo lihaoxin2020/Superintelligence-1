@@ -287,6 +287,25 @@ def data_seed_pairs():
     return counts
 
 
+def rate_study():
+    path = ROOT / "audit" / "rates.json"
+    if not path.exists():
+        return [], []
+    data = read(path)
+    for row in data["pilots"]:
+        final = read(ROOT / "runs" / row["name"] / "complete.json")
+        if (row["checkpoint"], data["data_hash"], row["mean_954"]) != (
+            final["checkpoint_sha256"], final["sha256_data"], final["val/mean_loss"]
+        ):
+            raise ValueError("optimizer study used a different model, stream or score")
+    effects = [
+        dict(effect=key, domain=domain, **value)
+        for key, entries in data["effects"].items()
+        for domain, value in entries.items()
+    ]
+    return data["pilots"], effects
+
+
 def ten_billion_plan(recipes):
     """A proposed allocation. No source files or training inputs are created."""
     stream = "extended-2500000000-1337"
@@ -598,6 +617,7 @@ def pooled_decode(records):
 
 
 def assemble():
+    rate_pilots, rate_effects = rate_study()
     support, support_effects = science_support()
     recipes = recipe_data()
     decode = decode_records()
@@ -742,6 +762,8 @@ def assemble():
         generated=datetime.now(timezone.utc).isoformat(),
         devices=devices,
         seed_pairs=data_seed_pairs(),
+        rate_pilots=rate_pilots,
+        rate_effects=rate_effects,
         replays=microbatch_replays(),
         profiles=verified_profiles(),
         fit_profiles=verified_profiles("fit_profiles"),
@@ -804,6 +826,8 @@ def export(out):
         "cooldown",
         "devices",
         "seed_pairs",
+        "rate_pilots",
+        "rate_effects",
         "recipes",
         "plan_10b",
         "repetition",

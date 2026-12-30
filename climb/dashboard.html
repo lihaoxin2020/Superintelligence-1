@@ -62,6 +62,12 @@ footer{margin-top:44px;border-top:1px solid var(--border);padding-top:13px}
 <p>These comparisons average the results from two initializations of each recipe with the original data order. A uses document sampling, B uses token quotas and C is the curated recipe. A negative text change or a positive science change favors the second model.</p>
 <div class="scroll"><table><thead><tr><th>Recipes</th><th>Text change</th><th>95% interval</th><th>Science change</th><th>95% interval</th><th>Both gained</th><th>Both lost</th><th>Opposite</th><th>One changed</th><th>Neither changed</th></tr></thead><tbody id="seedrows"></tbody></table></div>
 <p class="fine">Science changes are in percentage points. The last five columns count questions across the three development tasks. The score gives equal weight to each task. We resample the same items in both seeds and keep the trained models fixed. <a href="data/seed_pairs.csv" download>Domain results and paired counts</a></p></section>
+<section id="rates" hidden><h2>Which optimizer moved the loss?</h2>
+<p>Each pilot starts from the same initialization and reads the same 125M positions. Columns show peak rates and mean validation loss by update. A smaller loss is better.</p>
+<div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>AdamW</th><th>Muon</th><th>250</th><th>500</th><th>750</th><th>954</th><th>Above clip threshold</th><th>After step 500</th></tr></thead><tbody id="pilotrows"></tbody></table></div>
+<p>We doubled the AdamW rate and quadrupled the Muon rate. Each effect below averages the two comparisons at a fixed setting of the other optimizer. The interaction measures how much the effect of changing one rate differed at the two levels of the other. Extra pilots stay outside this calculation.</p>
+<div class="scroll"><table><thead><tr><th>Change</th><th>Mean loss change</th><th>95% interval</th><th>WikiText</th><th>FineWeb-Edu</th><th>FineMath</th><th>Stack V2 Edu</th></tr></thead><tbody id="raterows"></tbody></table></div>
+<p class="fine">We resample the same validation blocks for all four models. The gradient columns count update norms above 1.0 before clipping, over all updates and over the last 454. <a href="data/rate_pilots.csv" download>Optimizer settings and gradients</a> · <a href="data/rate_effects.csv" download>Paired estimates</a></p></section>
 <section id="science" hidden><div class="info"><h2>Science questions</h2><select aria-label="Data split" id="split"><option value="dev">Development</option><option value="test">Final test</option></select></div>
 <p>Each model scores one answer at a time. The science score averages raw ARC-Easy accuracy, length-normalized ARC-Challenge accuracy and raw SciQ accuracy.</p>
 <div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>ARC-Easy</th><th>ARC-Challenge</th><th>SciQ</th><th>Mean</th></tr></thead><tbody id="scorerows"></tbody></table></div></section>
@@ -259,6 +265,20 @@ if(report.recipes?.length){
  }
  el('recipe').onchange=sourceTable;
  sourceTable();
+}
+if(report.rate_pilots?.length){
+ el('rates').hidden=false;
+ const best=Math.min(...report.rate_pilots.map(r=>r.mean_954));
+ for(const r of report.rate_pilots){
+  const scores=[250,500,750,954].map(step=>fmt(r['mean_'+step],4));
+  if(r.mean_954===best)scores[3]='<strong>'+scores[3]+'</strong>';
+  el('pilotrows').insertAdjacentHTML('beforeend',tr([link(r.url,idFor(r).toUpperCase()),fmt(r.adamw,5),fmt(r.muon,5),...scores,fmt(r.above_threshold),fmt(r.above_after_500)]));
+ }
+ for(const [key,label] of Object.entries({adamw:'Raise AdamW',muon:'Raise Muon',interaction:'Interaction',both_vs_low:'Raise both'})){
+  const value=d=>report.rate_effects.find(row=>row.effect===key&&row.domain===d),v=value('mean');
+  const byDomain=['wikitext','fineweb_edu','finemath','stackv2_edu'].map(d=>fmt(value(d).delta,4));
+  el('raterows').insertAdjacentHTML('beforeend',tr([label,fmt(v.delta,4),fmt(v.low,4)+' to '+fmt(v.high,4),...byDomain]));
+ }
 }
 if(report.repetition?.length){
  el('repeats').hidden=false;
