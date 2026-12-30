@@ -250,3 +250,7 @@ python -m climb.fit --method preference --source released --pools release-pairs 
 ```
 
 The continuation loss is a logistic preference loss on sequence log-probability differences relative to the frozen parent, plus a weighted next-token loss on the selected responses. Fitting checks both the source weight and pair file digests. W&B receives acceptance, format and answer outcome counts and numerical training metrics. Generated tokens stay local. The optimization uses a single frozen draw of training examples. Test-time generation uses one greedy completion per prompt.
+
+### Larger offline pools
+
+To prepare a longer run in isolation, run `CUDA_VISIBLE_DEVICES="" TOKENIZERS_PARALLELISM=false python -m climb.expand --fetch --workers 4` after creating the development proxy. The additional file names and SHA-256 hashes are pinned in `climb/extra_shards.json`. The larger document pools live under `$SI_ROOT/corpus/extended/pools`. They use stricter filters covering all original GSM8K questions, the reserved OpenMath proxy and the transfer tasks. These pools have no effect on A, B or C. A source's cap is an upper bound. Its final size is also limited by the pinned raw data.

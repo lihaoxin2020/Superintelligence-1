@@ -1,0 +1,25 @@
+{
+  "stackv2_edu": {
+    "rev": "c354dbe88469a1153e97c6a63ac50591849654de",
+    "max_mib": 240,
+    "files": {
+      "stack-edu-0007.json.gz": "035f1c682866113fa516c1e8acac66fa5fd0df338cb44e88322f5fdc2d99ed61",
+      "stack-edu-0068.json.gz": "d9ff96385835550e85438a53681ad344f19177512e236eb17fb7ffad36fb272b"
+    }
+  },
+  "wiki": {
+    "rev": "0712510b8ad35d5ee5995ed0109f32da75dbcf72",
+    "max_mib": 140,
+    "files": {
+      "data/wiki/wiki-0001.json.gz": "7d75120a1debafffb9e14561beb9f519375e895d422fab31af7f1dda31fa1cdf"
+    }
+  },
+  "finemath4": {
+    "rev": "e92b25a616738fe95dc186b64dfb19f9c8525594",
+    "max_mib": null,
+    "files": {
+      "finemath-4plus/train-00022-of-00064.parquet": "d8f0548f5e73166ff60535ba2f219d85ab96eba23dff659411ea2876a66bd058",
+      "finemath-4plus/train-00055-of-00064.parquet": "a097663e3e928e36c2713aedfa1b48c6784e6874ebd57570c1b591c9cf2a4247"
+    }
+  }
+}
