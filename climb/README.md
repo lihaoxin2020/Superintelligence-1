@@ -824,3 +824,11 @@ python -m climb.pretrain --name j02-fresh-73m-500m --recipe fresh --group contin
 ```
 
 For an ordinary H01 remove both `--attn-res-blocks 5` and `--route-kernel`. The script checks the parent receipt, schedule, data digests, exact paired layout and execution flags. Run the same text and development comparisons as above. When filtering exact overlaps, include `extended-2500000000-1337`, `repeat-500000000-1337` and `fresh-500000000-1337` on **both sides** of each comparison, plus the original three pilots. Use one `--extra-stream` per additional stream on the paired choice evaluator or give the full list to `--streams` on the text sensitivity check. These controls and the selection rule are in [the study plan](PROTOCOL.md#learning-from-500m-familiar-or-fresh-positions).
+
+### Selecting the two specialist branches
+
+Run `CUDA_VISIBLE_DEVICES="" python -m climb.shortlist released` or replace `released` by a pretraining run name. Run this after verifying the post-training histories, their science or math development measurements and the text comparisons. The script walks the entire chain back to the requested parent and stops at any other pretraining checkpoint. It reads development results only. It lists every candidate with a reason for any timing-only exclusion.
+
+For joint use, retain the science model with the least text loss increase among those within one percentage point of the top science mean. The highest-scoring science model is also identified separately. On math, sort by OpenMath development correct answers and then by GSM8K development correct answers. Lower text loss and a stable name order break exact ties. Add `--save` to write the verified choices to `$SI_ROOT/audit/shortlist` for use with `climb.blend` and `climb.joint`. It records extra positions, labels, generation and replay through all fitted stages, excluding the common parent.
+
+The shortlist is separate from the official evaluation. Use a single `climb.selection freeze` receipt covering the final roles after all development comparisons.
