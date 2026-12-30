@@ -49,6 +49,11 @@ def test_stop_and_limits():
     m = small()
     decoder = Decoder(m, 1, 16, stops=range(128))
     assert decoder.generate([[3, 4]], 6) == [[]]
+    kept = decoder.generate([[3, 4]], 6, include_stop=True)
+    assert kept == [[int(m(torch.tensor([[3,4]]))[0,-1].argmax())]]
+    # A length limit without a stop must not add a token.
+    long = Decoder(m, 1, 16, stops=())
+    assert long.generate([[3,4]], 3, include_stop=True) == long.generate([[3,4]], 3)
     with pytest.raises(ValueError):
         decoder.generate([[3, 4]], 15)
     with pytest.raises(ValueError):

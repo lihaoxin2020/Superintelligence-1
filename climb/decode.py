@@ -154,7 +154,8 @@ class Decoder:
         return logits
 
     @torch.inference_mode()
-    def generate(self, prompts, max_new):
+    def generate(self, prompts, max_new, *, include_stop=False):
+        """Optionally retain the sampled stop token for policy gradient updates."""
         if not prompts or max_new < 1 or max(map(len, prompts)) + max_new > self.capacity:
             raise ValueError("requested generation does not fit")
         self.prefill(prompts)
@@ -179,5 +180,5 @@ class Decoder:
         results = []
         for row in out[: len(prompts), :used].tolist():
             cut = next((i for i, v in enumerate(row) if v in self.stops), len(row))
-            results.append(row[:cut])
+            results.append(row[: cut + int(include_stop)])
         return results

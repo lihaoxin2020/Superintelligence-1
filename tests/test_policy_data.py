@@ -1,0 +1,51 @@
+import numpy as np
+import pytest
+
+from climb.policy_data import PAD, archive, batches, grade, leave_one_out, reward, unpack
+
+
+def test_leave_one_out_matches_manual_baseline():
+    y = [[0, 1, 1, 0], [1, 1, 1, 1], [0, 0, 1, 0], [0, 0, 0, 0]]
+    a = leave_one_out(y)
+    np.testing.assert_allclose(a.sum(1), 0, atol=1e-12)
+    for i, row in enumerate(y):
+        for j, v in enumerate(row):
+            assert a[i, j] == pytest.approx(v - np.mean(row[:j] + row[j + 1 :]))
+    for bad in ([[1]], [2, 3], [[1, 2]], [[]], []):
+        with pytest.raises(ValueError):
+            leave_one_out(bad)
+
+
+def test_graded_responses_keep_actual_stop_and_omit_constant_groups():
+    class Tok:
+        def decode(self, values, skip_special_tokens):
+            return r"<think>x</think> \boxed{" + ("7" if 1 in values else "3") + "}"
+
+    prompts = [([4, 5, 6], "7", "math", 0), ([8, 9], "3", "math", 1)]
+    draws = [[1, 32007], [2, 32000], [1, 1, 1], [1, 32000], [2, 32007], [2, 32007], [2, 32007], [2, 32007]]
+    a = archive(draws, 3)
+    assert unpack(a) == draws
+    items, stats = grade(prompts, draws, Tok(), 4, 3)
+    assert stats["rollout/generated"] == 17 and stats["rollout/stopped"] == 7
+    assert stats["rollout/mixed"] == 1 and stats["rollout/rewarded"] == 6
+    assert stats["rollout/raw_correct"] == 7 and stats["rollout/valid"] == 7
+    assert stats["train/response_tokens"] == 9 and stats["train/positions"] == 17
+    assert [item[0][0][-1] for item in items] == [32007, 32000, 32000, 1]
+    assert [item[1] for item in items] == pytest.approx([2 / 3, -2 / 3, 2 / 3, -2 / 3])
+    assert [len(s) for s in batches(items, 8)] == [2, 1, 1]
+    for wrong in [[32007, 1], [1], [1, 2, 4, 5], [99999]]:
+        with pytest.raises(ValueError):
+            grade(prompts, [wrong, *draws[1:]], Tok(), 4, 3)
+    a[0, 0] = PAD
+    with pytest.raises(ValueError, match="noncontiguous"):
+        unpack(a)
+
+
+def test_exact_number_and_format_are_separate():
+    s = r"<think>x</think> \boxed{1,200}"
+    assert reward(s, "1200", True) == (1, 1, 1)
+    assert reward(s, "1200", False) == (0, 0, 1)
+    assert reward(s, "24", True) == (0, 1, 0)
+    assert reward(s + s, "1200", True) == (0, 0, 1)
+    assert reward(r"\boxed{8}", "8", True) == (0, 0, 1)
+    assert reward(r"<think>x</think>", "8", True) == (0, 0, 0)
