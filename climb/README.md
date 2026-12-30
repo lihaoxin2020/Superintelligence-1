@@ -434,3 +434,14 @@ CUDA_VISIBLE_DEVICES="" python -m climb.paired_replays bench16dynamic bench16pac
 ```
 
 The experimental flag groups Q, K and V into one input projection in each attention layer. It also groups the two input projections in each feed-forward layer. We concatenate the weights for the matrix multiply and split its output, leaving the underlying parameters and their optimizer states separate. The change affects training only. The reference run uses the same 24 cooldown updates, the same starting weights and the same optimizer. The matching dashboard shows profile comparisons once both W&B histories have been verified.
+
+### Checking the frozen diagnostic runs
+
+```bash
+CUDA_VISIBLE_DEVICES="" python -m climb.verify_probes --online d01-attnres-73m-500m-pathways
+CUDA_VISIBLE_DEVICES="" python -m climb.verify_probes --online --paired snapshot-b01-token-73m-500m-2500-shift snapshot-d01-attnres-73m-500m-2500-shift
+```
+
+To reproduce the second line, keep a snapshot at step 2,500 for each run, then use `climb.shift` on each snapshot. The checker regenerates the sampling offsets, checks the data and checkpoint hashes, counts eligible labels in each block and recomputes the unpaired change of mixture at fixed weights. For models with the same stream, position and sample, the optional paired comparison resamples 16,384-position blocks within each phase. It reports the difference between the models on the old mix and on the new mix, and the change in their gap. The two phases contain different windows and have independent bootstrap draws.
+
+For an intervention, the checker validates the original loss, holdouts, calibration positions if applicable, branch summaries and loss arithmetic. These are consistency checks on saved results. They do not rerun the model. The online option checks all scalar results against the W&B summary. See `$SI_ROOT/audit/probes` for the receipts.

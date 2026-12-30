@@ -307,6 +307,7 @@ def assemble():
     evaluations = []
     fits = []
     shifts = []
+    pathways = []
     for folder in sorted(directory.iterdir()):
         if not (folder / "run.json").exists():
             continue
@@ -322,10 +323,25 @@ def assemble():
                     dict(
                         name=folder.name,
                         recipe=settings["config"]["recipe"],
+                        snapshot=settings["config"]["model"]["source"],
+                        cursor=settings["config"]["cursor"],
                         url=settings["url"],
                         **data["metrics"],
                     )
                 )
+            if folder.name.endswith("-pathways") and "modes" in data:
+                for mode, entries in data["results"].items():
+                    for domain, metrics in entries.items():
+                        pathways.append(
+                            dict(
+                                name=folder.name,
+                                source=data["source"]["source"],
+                                url=read(folder / "run.json")["url"],
+                                mode=mode,
+                                domain=domain,
+                                **metrics,
+                            )
+                        )
             if "checkpoint_sha256" in data and "source" in data and "train/loss" in data:
                 settings = read(folder / "run.json")
                 config = settings["config"]
@@ -419,6 +435,7 @@ def assemble():
         effects=pair_records(),
         fits=fits,
         shifts=shifts,
+        pathways=pathways,
         cooldown=cooldown,
         reference=reference,
         benches=benches,
@@ -442,7 +459,17 @@ def export(out):
         folder / "pretraining.csv",
         [{k: v for k, v in run.items() if k not in ("train", "val")} for run in data["experiments"]],
     )
-    for key in ("effects", "fits", "shifts", "cooldown", "devices", "recipes", "replays", "profiles"):
+    for key in (
+        "effects",
+        "fits",
+        "shifts",
+        "pathways",
+        "cooldown",
+        "devices",
+        "recipes",
+        "replays",
+        "profiles",
+    ):
         csv_file(folder / (key + ".csv"), data[key])
     csv_file(folder / "gpu.csv", data["benches"])
     csv_file(folder / "sampling.csv", data["shares"])

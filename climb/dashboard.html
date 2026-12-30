@@ -65,9 +65,13 @@ footer{margin-top:44px;border-top:1px solid var(--border);padding-top:13px}
 <section id="fits" hidden><h2>Post-training</h2>
 <p>Runs that start from the public checkpoint include the work already invested in that model. Task positions count additional inputs, excluding padding. Each replay position is read once by the learner and once by the frozen parent. A dash indicates no replay.</p>
 <div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>Parent</th><th>Objective</th><th>Task positions</th><th>Replay</th><th>KL weight</th><th>Steps</th><th>Peak LR</th></tr></thead><tbody id="fitrows"></tbody></table></div></section>
+<section id="pathways" hidden><h2>Which inputs did the trained model use?</h2>
+<p>We change one part of a frozen model at inference. A positive change in mean text loss means the altered model got worse. A large increase shows reliance on a feature. Only separately trained controls tell us whether adding it helped.</p>
+<div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>Intervention</th><th>Original</th><th>Altered</th><th>Change</th><th>95% interval</th></tr></thead><tbody id="pathrows"></tbody></table></div>
+<p class="fine">Fixed weights use the mean on 16,384 training positions. Uniform weights give the same share to each available block. <a href="data/pathways.csv" download>Results by domain</a></p></section>
 <section id="shifts" hidden><h2>Changing the data at fixed weights</h2>
 <p>Each row uses a frozen model to score unseen text from both phases. Negative values indicate an easier second mix for those weights.</p>
-<div class="scroll"><table><thead><tr><th>Data · W&amp;B</th><th>Phase 1</th><th>Phase 2</th><th>Change</th><th>95% interval</th></tr></thead><tbody id="shiftrows"></tbody></table></div></section>
+<div class="scroll"><table><thead><tr><th>Snapshot · W&amp;B</th><th>Data</th><th>Phase 1</th><th>Phase 2</th><th>Change</th><th>95% interval</th></tr></thead><tbody id="shiftrows"></tbody></table></div></section>
 <section id="data"><div class="info"><h2>Where 500M tokens went</h2><button id="toggle">Show all 15 sources</button></div>
 <p>The source sampler chooses whole documents. A long paper therefore consumes more of the budget than a short lesson. The bars show realized token shares in the first run. The marks show the nominal document shares, weighted by each phase’s token budget.</p>
 <div id="bars"></div><p class="fine">Hover over a source to see its mean length and the middle 95% of simulated token shares across 256 shuffled draws from these pools.</p></section>
@@ -230,8 +234,14 @@ el('effects').hidden=!effects.size;
 if(effects.size){const head=[...effects.keys()].find(x=>x.startsWith('b01-')&&x.includes(' vs a01-')&&x.endsWith(' · text'));if(head)el('compare').value=head;el('compare').onchange=comparison;comparison()}
 el('fits').hidden=!report.fits.length;
 for(const r of report.fits)el('fitrows').insertAdjacentHTML('beforeend',tr([link(r.url,r.name),esc(r.source),esc(r.method),fmt(r.positions),r.replay_positions?fmt(r.replay_positions):"—",r.retain_kl?fmt(r.retain_kl,2):"—",fmt(r.steps),r.lr.toExponential(1)]));
+const modes={fixed:'Fixed mean weights',uniform:'Uniform weights',no_lookup:'Disable pair lookup'};
+for(const r of report.pathways||[]){
+ if(r.domain!=='mean')continue;
+ el('pathways').hidden=false;
+ el('pathrows').insertAdjacentHTML('beforeend',tr([link(r.url,r.source),esc(modes[r.mode]||r.mode),fmt(r.reference,4),fmt(r.candidate,4),fmt(r.delta,4),interval(r)]));
+}
 el('shifts').hidden=!report.shifts.length;
-for(const r of report.shifts)el('shiftrows').insertAdjacentHTML('beforeend',tr([link(r.url,r.recipe),fmt(r['shift/phase1_loss'],4),fmt(r['shift/phase2_loss'],4),fmt(r['shift/delta'],4),interval({low:r['shift/lower'],high:r['shift/upper']})]));
+for(const r of report.shifts)el('shiftrows').insertAdjacentHTML('beforeend',tr([link(r.url,r.snapshot),esc(r.recipe),fmt(r['shift/phase1_loss'],4),fmt(r['shift/phase2_loss'],4),fmt(r['shift/delta'],4),interval({low:r['shift/lower'],high:r['shift/upper']})]));
 if(report.cooldown.length===2){
  const [before,after]=report.cooldown;
  el('coolnote').innerHTML='At checkpoint '+fmt(before.step)+', a second replay measured '+link(before.url,fmt(before.tps))+' tokens/s during cooldown. Keeping just the rate-dependent part of Muon outside the graph reached '+link(after.url,fmt(after.tps))+' tokens/s over '+after.steps+' timed steps. That is a '+pct(after.tps/before.tps-1)+' change during cooldown.';
