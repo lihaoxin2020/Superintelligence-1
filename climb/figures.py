@@ -480,6 +480,72 @@ def cache_speed(data, out):
     f.save(out / "cache.svg")
 
 
+def rates(data, out):
+    if not data.get("rate_pilots"):
+        return
+    settings = [(0.0006, 0.0006), (0.0012, 0.0006), (0.0006, 0.0024), (0.0012, 0.0024)]
+    labels = ("Original rates", "AdamW × 2", "Muon × 4", "Both increases")
+    lookup = {(r["adamw"], r["muon"]): r for r in data["rate_pilots"]}
+    cells = [lookup[s] for s in settings]
+    scores = []
+    norms = []
+    for row in cells:
+        scores.append([(i, row[f"mean_{i}"] - cells[0][f"mean_{i}"]) for i in (250, 500, 750, 954)])
+        series = [b for b in data["rate_gradients"] if b["name"] == row["name"]]
+        if [b["last"] for b in series] != [*range(25, 951, 25), 954]:
+            raise ValueError("missing gradient blocks")
+        norms.append([((b["first"] + b["last"]) / 2, math.log2(b["norm_median"])) for b in series])
+    f = Figure(
+        621,
+        "What changed when we raised each learning rate?",
+        "Four runs on the same 125M tokens. Each optimizer starts from a peak rate of 0.0006.",
+    )
+    for i, label in enumerate(labels):
+        x = 48 + i * 245
+        f.line(x, 135, x + 34, 135, COLORS[i], 4)
+        f.text(x + 46, 142, label, 19, INK, 600)
+    for left, groups, title, unit in (
+        (94, scores, "Validation loss change vs. original", "nats"),
+        (618, norms, "Gradient norm before clipping", "log"),
+    ):
+        f.text(left, 200, title, 20, INK, 650)
+        top, height, width = 240, 258, 405
+        values = [v for group in groups for _, v in group]
+        stride = 1 if unit == "log" else max(0.05, math.ceil((max(values) - min(values)) / 0.3) * 0.05)
+        lo = min(math.floor(min(values) / stride), -1)
+        hi = max(math.ceil(max(values) / stride), 0)
+        start = 0 if unit == "log" else 250
+
+        def xx(step):
+            return left + width * (step - start) / (954 - start)
+
+        def yy(value):
+            return top + height * (hi - value / stride) / (hi - lo)
+
+        for k in range(lo, hi + 1):
+            y = yy(k * stride)
+            f.line(
+                left, y, left + width, y, LINE if k else GRAY, 1.6 if not k else 1, "5 4" if not k else ""
+            )
+            tick = f"{2**k:g}" if unit == "log" else f"{k*stride:.2f}".replace("-", "−")
+            f.text(left - 13, y + 6, tick, 16, INK, 500, "end")
+        for step in ([0] if not start else []) + [250, 500, 750, 954]:
+            f.text(xx(step), 530, step, 16, GRAY, 500, "middle")
+        for i, group in enumerate(groups):
+            for (a, va), (b, vb) in zip(group, group[1:]):
+                f.line(xx(a), yy(va), xx(b), yy(vb), COLORS[i], 3)
+            if unit == "nats":
+                for step, value in group:
+                    f.dot(xx(step), yy(value), COLORS[i], 5.5)
+        f.text(left + width / 2, 559, "Optimizer update", 17, INK, 600, "middle")
+    f.text(
+        42,
+        596,
+        "Loss changes are in nats. Gradient norms show medians in 25-step groups on a log scale. Clipping starts at 1.",
+    )
+    f.save(out / "rates.svg")
+
+
 def export(out):
     out.mkdir(parents=True, exist_ok=True)
     data = assemble()
@@ -492,6 +558,7 @@ def export(out):
         pair_penalty,
         order_curves,
         cache_speed,
+        rates,
     ):
         chart(data, out)
 

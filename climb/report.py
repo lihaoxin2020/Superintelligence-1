@@ -287,23 +287,49 @@ def data_seed_pairs():
     return counts
 
 
+def gradient_blocks(rows, name):
+    """Summarize disjoint groups of updates, retaining the last four steps."""
+    if len(rows) != 954 or any(row["progress/step"] != i for i, row in enumerate(rows, 1)):
+        raise ValueError("incomplete pilot history")
+    output = []
+    for i in range(0, len(rows), 25):
+        values = [row["optim/grad_norm"] for row in rows[i : i + 25]]
+        output.append(
+            dict(
+                name=name,
+                first=i + 1,
+                last=i + len(values),
+                norm_median=statistics.median(values),
+                above_threshold=sum(v > 1.0 for v in values),
+            )
+        )
+    return output
+
+
 def rate_study():
     path = ROOT / "audit" / "rates.json"
     if not path.exists():
-        return [], []
+        return [], [], []
     data = read(path)
+    gradients = []
     for row in data["pilots"]:
         final = read(ROOT / "runs" / row["name"] / "complete.json")
         if (row["checkpoint"], data["data_hash"], row["mean_954"]) != (
-            final["checkpoint_sha256"], final["sha256_data"], final["val/mean_loss"]
+            final["checkpoint_sha256"],
+            final["sha256_data"],
+            final["val/mean_loss"],
         ):
             raise ValueError("optimizer study used a different model, stream or score")
+        blocks = gradient_blocks(journal(ROOT / "runs" / row["name"]), row["name"])
+        if sum(x["above_threshold"] for x in blocks) != row["above_threshold"]:
+            raise ValueError("pilot clipping counts changed")
+        gradients.extend(blocks)
     effects = [
         dict(effect=key, domain=domain, **value)
         for key, entries in data["effects"].items()
         for domain, value in entries.items()
     ]
-    return data["pilots"], effects
+    return data["pilots"], effects, gradients
 
 
 def ten_billion_plan(recipes):
@@ -639,7 +665,7 @@ def pooled_decode(records):
 
 
 def assemble():
-    rate_pilots, rate_effects = rate_study()
+    rate_pilots, rate_effects, rate_gradients = rate_study()
     arithmetic, arithmetic_effects = last_equations()
     support, support_effects = science_support()
     recipes = recipe_data()
@@ -787,6 +813,7 @@ def assemble():
         seed_pairs=data_seed_pairs(),
         rate_pilots=rate_pilots,
         rate_effects=rate_effects,
+        rate_gradients=rate_gradients,
         last_equations=arithmetic,
         last_equation_effects=arithmetic_effects,
         replays=microbatch_replays(),
@@ -853,6 +880,7 @@ def export(out):
         "seed_pairs",
         "rate_pilots",
         "rate_effects",
+        "rate_gradients",
         "last_equations",
         "last_equation_effects",
         "recipes",

@@ -73,3 +73,33 @@ def test_selection_includes_boundary_and_limits_effects_to_first_grid(monkeypatc
     records["2"] = rates.GRID[2], dict(settings, data_hash="changed"), records["2"][2]
     with pytest.raises(ValueError, match="unmatched"):
         rates.analyze(records)
+
+
+def test_rate_chart_and_last_partial_window(tmp_path):
+    from xml.etree import ElementTree as ET
+
+    from climb.figures import rates as figure
+    from climb.report import gradient_blocks
+
+    data = dict(rate_pilots=[], rate_gradients=[])
+    for i, (a, m) in enumerate(rates.GRID):
+        row = dict(name=f"run {i}", adamw=a, muon=m)
+        row.update({f"mean_{j}": 4.8 - j / 500 - 0.05 * i for j in rates.STEPS})
+        data["rate_pilots"].append(row)
+        rows = [{"progress/step": j, "optim/grad_norm": (5 + i) / j**0.5} for j in range(1, 955)]
+        blocks = gradient_blocks(rows, row["name"])
+        assert len(blocks) == 39 and blocks[-1]["first"] == 951 and blocks[-1]["last"] == 954
+        assert sum(x["above_threshold"] for x in blocks) == (5 + i) ** 2 - 1
+        data["rate_gradients"].extend(blocks)
+    figure(data, tmp_path)
+    doc = ET.parse(tmp_path / "rates.svg")
+    assert len(doc.findall(".//{*}circle")) == 16
+    assert all(
+        0 <= float(c.get("cx")) <= 1080 and 230 <= float(c.get("cy")) <= 510
+        for c in doc.findall(".//{*}circle")
+    )
+    with pytest.raises(ValueError, match="history"):
+        gradient_blocks(rows[:-1], "run")
+    data["rate_gradients"].pop()
+    with pytest.raises(ValueError, match="blocks"):
+        figure(data, tmp_path)
