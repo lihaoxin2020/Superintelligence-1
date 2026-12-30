@@ -89,6 +89,12 @@ footer{margin-top:44px;border-top:1px solid var(--border);padding-top:13px}
 <p id="rowintro"></p>
 <div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>Updates</th><th>Median</th><th>99th percentile</th><th>Peak</th><th>Clipped</th><th>Final loss</th><th>Science dev</th><th>Minutes</th></tr></thead><tbody id="roweffects"></tbody></table></div>
 <p class="fine">Gradient norms are measured before clipping at 1. Loss, development accuracy and elapsed minutes refer to each complete 500M run. <a href="data/row_groups.csv" download>Group statistics</a> · <a href="data/row_traces.csv" download>Every update in the two groups</a></p></section>
+<section id="timeline" hidden><h2>Which science answers stayed right?</h2>
+<p>Five observations follow one training run from scratch. The two optional continuations each restart from the same 2.5B checkpoint. Click a position count to see its W&amp;B science evaluation.</p>
+<div class="scroll"><table><thead><tr><th>Lifetime input · W&amp;B</th><th>Hours</th><th>Text loss</th><th>ARC-Easy</th><th>ARC-Challenge</th><th>SciQ</th><th>Science mean</th><th>Next stage</th></tr></thead><tbody id="milestones"></tbody></table></div>
+<div class="scroll"><table><thead><tr><th>H01 only</th><th>Items</th><th>Always right</th><th>Always wrong</th><th>Gained once</th><th>Lost once</th><th>Two or more switches</th></tr></thead><tbody id="stability"></tbody></table></div>
+<div class="scroll"><table><thead><tr><th>From</th><th>To</th><th>Wrong → right</th><th>Right → wrong</th><th>Change (pp)</th><th>Paired 95% interval</th></tr></thead><tbody id="transitions"></tbody></table></div>
+<p class="fine">We compare correctness at the saved points only. Every question counts once in the transition counts. The mean gives equal weight to the three tasks. Elapsed time includes training, evaluation and checkpoint writes. <a href="data/milestones.csv" download>Scores</a> · <a href="data/stability.csv" download>Patterns</a> · <a href="data/transitions.csv" download>Changes</a></p></section>
 <section id="specialists" hidden><div class="info"><h2>Choosing two specialists from one parent</h2><select aria-label="Parent model" id="branchbase"></select></div>
 <p>Each row starts from the same parent. Science selection favors less text loss within one point of the best accuracy. Math selection uses OpenMath, with GSM8K development as a tiebreaker. Timing and replication runs remain visible.</p>
 <div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>Science</th><th>GSM8K dev</th><th>OpenMath</th><th>Text change</th><th>Extra input</th><th>Labels</th><th>Minutes</th><th>Use</th></tr></thead><tbody id="specialistrows"></tbody></table></div>
@@ -418,6 +424,15 @@ if(report.spikes?.length){
  };
  pick.onchange=drawBatch;
  drawBatch();
+}
+if(report.milestones?.length){
+ el('timeline').hidden=false;
+ const point=r=>fmt(r.tokens/1e9,3)+'B'+(r.name.startsWith('j01-')?' · repeated':r.name.startsWith('j02-')?' · fresh':'');
+ const display=Object.fromEntries(report.milestones.map(r=>[r.name,point(r)]));
+ const next=r=>r.selected?'Selected continuation':r.eligible?'Qualified':r.eligible===false?'Below threshold':r.model===r.name?'Base for both':'Observation';
+ el('milestones').innerHTML=report.milestones.map(r=>tr([link(r.url,point(r)),fmt(r.loop_s/3600,2),fmt(r.mean,4),pct(r.arc_easy),pct(r.arc_challenge),pct(r.sciq),pct(r.science),next(r)])).join('');
+ el('stability').innerHTML=report.stability.map(r=>tr([({arc_easy:'ARC-Easy',arc_challenge:'ARC-Challenge',sciq:'SciQ'})[r.task],fmt(r.n),fmt(r.always),fmt(r.never),fmt(r.gained),fmt(r.lost),fmt(r.changed_twice_or_more)])).join('');
+ el('transitions').innerHTML=report.transitions.map(r=>tr([display[r.reference],display[r.candidate],fmt(r.gain),fmt(r.loss),fmt(r.delta*100,2),fmt(r.low*100,2)+' to '+fmt(r.high*100,2)])).join('');
 }
 if(report.row_groups?.length){
  el('rowstudy').hidden=false;

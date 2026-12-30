@@ -194,3 +194,38 @@ def test_row_report_requires_exact_fragment_counts_and_logs(tmp_path, monkeypatc
     put(target, data)
     with pytest.raises(ValueError, match="fragment"):
         report.interleaved_rows()
+
+
+def test_trajectory_needs_untouched_questions(tmp_path, monkeypatch):
+    monkeypatch.setattr(report, "ROOT", tmp_path)
+    assert report.science_timeline() == ([], [], [])
+    points = []
+    transitions = []
+    for i in range(5):
+        n = f"model{i}"
+        points.append(dict(name=n, science=0.49, checkpoint=n, step=i + 1, tokens=(i + 1) * 500000000))
+        d = tmp_path / "runs" / (n + "-dev")
+        put(d / "complete.json", dict(model=dict(sha256=n, step=i + 1), metrics={"science/score": 0.49}))
+        put(d / "metrics.jsonl", dict(score=0.49))
+        put(d / "arc_easy.json", [i])
+        put(
+            tmp_path / "audit" / "evaluations" / (n + "-dev-online.json"),
+            dict(
+                sha256=n,
+                metrics=digest(d / "metrics.jsonl"),
+                predictions={"arc_easy": digest(d / "arc_easy.json")},
+            ),
+        )
+        if i:
+            transitions.append(dict(reference=f"model{i-1}", candidate=n, n=9, gain=1, loss=1, delta=0))
+    patterns = [dict(n=3, always=0, never=0, gained=1, lost=1, changed_twice_or_more=1) for _ in range(3)]
+    put(
+        tmp_path / "audit" / "trajectory.json",
+        dict(continuations=False, points=points, patterns=patterns, changes=transitions, selection=None),
+    )
+    assert report.science_timeline() == (points, patterns, transitions)
+    figures.trajectory(dict(milestones=points, transitions=transitions), tmp_path)
+    assert ET.parse(tmp_path / "trajectory.svg").getroot().tag.endswith("svg")
+    put(tmp_path / "runs" / "model1-dev" / "arc_easy.json", [9])
+    with pytest.raises(ValueError, match="trajectory evaluation"):
+        report.science_timeline()

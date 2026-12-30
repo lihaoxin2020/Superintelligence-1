@@ -880,3 +880,9 @@ CUDA_VISIBLE_DEVICES='' python -m climb.number_eval compare
 Each paired draw samples entire problems, preserving the original and changed question together across both models. The unchanged answer rate is conditional on two parseable answers. The other accuracy rates count missing answers as wrong. None of these diagnostic scores enter selection.
 
 For a separate quality check, run `CUDA_VISIBLE_DEVICES='' python -m climb.number_review` locally. It draws 64 changed examples with distinct templates and shows the two possible quantities in random order, without revealing either answer key. Save an ordered JSON array of 64 pairs of independent answers. Use `null` for an unclear or impossible problem. Use `python -m climb.number_review --answers YOUR_FILE` to compare the saved answers to both sets of labels. The review is descriptive and independent of selection. Keep its inputs and answers private.
+
+### Follow the five development checkpoints through H01
+
+After the H01 run, its four snapshot evaluations and final science evaluation have been verified online, run `CUDA_VISIBLE_DEVICES='' python -m climb.trajectory`. The report rechecks the training journal, frozen checkpoint hashes and question-level results. The five categories describe changes in correctness at the saved checkpoints. A switch between two different wrong answers counts as staying wrong.
+
+After verifying both continuations and their science scores, rerun with `--continuations`. The script compares both branches to H01 and to each other. Each continuation's lifetime input position count and loop hours include H01 once. The resulting `audit/trajectory.json` records which continuation, if any, qualifies for additional fitting under [the fixed rule](PROTOCOL.md#learning-from-500m-familiar-or-fresh-positions). Rebuild the report and figures to include these comparisons.

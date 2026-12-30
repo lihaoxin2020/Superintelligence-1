@@ -658,6 +658,64 @@ def rate_confirmation(data, out):
     f.save(out / "confirmation.svg")
 
 
+def trajectory(data, out):
+    rows = data.get("milestones", [])[:5]
+    if not rows:
+        return
+    effects = data["transitions"][:4]
+    if len(rows) != 5 or len(effects) != 4:
+        raise ValueError("missing checkpoint")
+    f = Figure(
+        642,
+        "When did the science answers change?",
+        "One run from scratch. Scores give each task equal weight. Counts below give each question equal weight.",
+    )
+    f.text(41, 140, "Science development accuracy", 20, INK, 650)
+    score = [100 * v["science"] for v in rows]
+    low = math.floor(min(score)) - 1
+    high = math.ceil(max(score)) + 1
+
+    def x(i):
+        return 115 + i * 215
+
+    def y(v):
+        return 326 - 147 * (v - low) / (high - low)
+
+    for v in [low, (low + high) / 2, high]:
+        f.text(82, y(v) + 5, f"{v:g}%", 16, anchor="end")
+        f.line(95, y(v), 1006, y(v))
+    for i, v in enumerate(score):
+        if i:
+            f.line(x(i - 1), y(score[i - 1]), x(i), y(v), COLORS[0], 3)
+        f.dot(x(i), y(v), COLORS[0], 6)
+        f.text(x(i), y(v) - 16, f"{v:.2f}%", 18, COLORS[0], 650, "middle")
+        f.text(x(i), 356, f"{rows[i]['tokens']/1e9:.3f}B", 17, INK, 550, "middle")
+    f.line(41, 381, 1036, 381)
+    f.text(41, 420, "Between adjacent checkpoints", 20, INK, 650)
+    for x0, k, c in ((555, "Wrong to right", COLORS[2]), (793, "Right to wrong", COLORS[1])):
+        f.line(x0, 414, x0 + 27, 414, c, 9)
+        f.text(x0 + 38, 420, k, 17, c, 600)
+    bound = max(1, max(max(r["gain"], r["loss"]) for r in effects))
+    for i, r in enumerate(effects):
+        left = x(i) + 24
+        for j, (k, c) in enumerate((("gain", COLORS[2]), ("loss", COLORS[1]))):
+            yy = 466 + 43 * j
+            end = left + 114 * r[k] / bound
+            f.line(left, yy, end, yy, c, 14)
+            f.text(end + 8, yy + 6, f"{r[k]:,}", 17, c, 650)
+        f.text(left + 78, 555, f"{r['delta']*100:+.2f} points", 17, INK, 600, "middle")
+        if i:
+            f.line(left - 24, 447, left - 24, 564)
+    f.line(41, 585, 1036, 585)
+    f.text(
+        41,
+        616,
+        "Only the five saved checkpoints are shown. The spacing marks successive observations and the labels give input positions.",
+        16,
+    )
+    f.save(out / "trajectory.svg")
+
+
 def row_figure(data, out):
     rows = data.get("row_traces", [])
     if not rows:
@@ -880,6 +938,7 @@ def export(out):
         rate_confirmation,
         spike_figure,
         row_figure,
+        trajectory,
         final_intervals,
     ):
         chart(data, out)

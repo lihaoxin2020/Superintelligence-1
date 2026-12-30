@@ -379,6 +379,58 @@ def rate_confirmation():
     return table["arms"], effects
 
 
+def science_timeline():
+    from climb.fetch import digest
+
+    path = ROOT / "audit" / "trajectory.json"
+    if not path.is_file():
+        return [], [], []
+    doc = read(path)
+    points = doc["points"]
+    patterns = doc["patterns"]
+    changes = doc["changes"]
+    if (
+        len(points) != (7 if doc["continuations"] else 5)
+        or len(patterns) != 3
+        or len(changes) != (7 if doc["continuations"] else 4)
+    ):
+        raise ValueError("incomplete trajectory")
+    lookup = {v["name"]: v for v in points}
+    if len(lookup) != len(points):
+        raise ValueError("repeated trajectory weights")
+    for item in points:
+        query = item["name"] + "-dev"
+        root = ROOT / "runs" / query
+        proof = read(ROOT / "audit" / "evaluations" / (query + "-online.json"))
+        dev = read(root / "complete.json")
+        if (
+            item["checkpoint"] != dev["model"]["sha256"]
+            or item["step"] != dev["model"]["step"]
+            or item["checkpoint"] != proof["sha256"]
+            or proof["metrics"] != digest(root / "metrics.jsonl")
+            or abs(item["science"] - dev["metrics"]["science/score"]) > 1e-10
+            or any(
+                digest(root / (task + ".json")) != checksum
+                for task, checksum in proof["predictions"].items()
+            )
+        ):
+            raise ValueError("trajectory evaluation changed")
+    for r in patterns:
+        if r["n"] != sum(r[k] for k in ("always", "never", "gained", "lost", "changed_twice_or_more")):
+            raise ValueError("incomplete trajectory counts")
+    for x in changes:
+        a, b = (lookup[x[key]] for key in ("reference", "candidate"))
+        if x["n"] != sum(r["n"] for r in patterns) or abs(b["science"] - a["science"] - x["delta"]) > 1e-10:
+            raise ValueError("inconsistent trajectory scores")
+    if doc["selection"]:
+        for arm in doc["selection"]["arms"]:
+            name = arm["name"]
+            lookup[name].update(
+                {k: v for k, v in arm.items() if k != "name"}, selected=name == doc["selection"]["winner"]
+            )
+    return points, patterns, changes
+
+
 def interleaved_rows():
     """Keep the matched 64-step windows, original journal values and input proof together."""
     from climb.fetch import digest
@@ -1012,6 +1064,7 @@ def assemble():
     confirmed, confirmation_effects = rate_confirmation()
     spikes, attributions = spike_rows()
     row_groups, row_traces = interleaved_rows()
+    milestones, stability, transitions = science_timeline()
     arithmetic, arithmetic_effects = last_equations()
     support, support_effects = science_support()
     recipes = recipe_data()
@@ -1167,6 +1220,9 @@ def assemble():
         attributions=attributions,
         row_groups=row_groups,
         row_traces=row_traces,
+        milestones=milestones,
+        stability=stability,
+        transitions=transitions,
         rate_pilots=rate_pilots,
         rate_effects=rate_effects,
         rate_gradients=rate_gradients,
@@ -1253,6 +1309,9 @@ def export(out):
         "attributions",
         "row_groups",
         "row_traces",
+        "milestones",
+        "stability",
+        "transitions",
         "rate_pilots",
         "rate_effects",
         "rate_gradients",
