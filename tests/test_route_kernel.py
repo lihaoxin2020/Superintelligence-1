@@ -103,5 +103,7 @@ def test_bf16_eager_and_compiled_gradients():
     torch.manual_seed(321)
     for count in range(2, 7):
         compare("cuda", count, True)
+    # Exercise the padded pointer list and the full list under Inductor.
+    compare("cuda", 2, True, compiled=True)
     compare("cuda", 6, True, compiled=True)
     compare("cuda", 3, True, zero=True)

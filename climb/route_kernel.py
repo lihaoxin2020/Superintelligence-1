@@ -20,9 +20,12 @@ def _cast(x, BF: tl.constexpr):
 
 
 @triton.jit
-def _distribution(xs, offset, q, w, eps, M: tl.constexpr, D: tl.constexpr, BF: tl.constexpr):
+def _distribution(xs, offset, q, w, eps: tl.constexpr, M: tl.constexpr, D: tl.constexpr, BF: tl.constexpr):
     # The upstream implementation promotes the residual stack to FP32, then
     # uses BF16 contractions under autocast. Keep each token's vectors in registers.
+    # Inductor passes ordinary Python float arguments as fp64. Keep the learned
+    # normalization and its derivatives in FP32, as in the unfused operation.
+    eps32 = tl.full((), eps, tl.float32)
     values = ()
     normalized = ()
     inverse = ()
@@ -30,7 +33,7 @@ def _distribution(xs, offset, q, w, eps, M: tl.constexpr, D: tl.constexpr, BF: t
     scores = ()
     for i in tl.static_range(0, M):
         x = tl.load(xs[i] + offset).to(tl.float32)
-        inv = tl.rsqrt(tl.sum(x * x, axis=0) * (1.0 / D) + eps)
+        inv = tl.rsqrt(tl.sum(x * x, axis=0) * (1.0 / D) + eps32)
         z = x * inv
         key = _cast(z * w, BF)
         score = _cast(tl.sum(key * q, axis=0), BF)
@@ -55,7 +58,9 @@ def _distribution(xs, offset, q, w, eps, M: tl.constexpr, D: tl.constexpr, BF: t
 
 
 @triton.jit
-def _forward(X0, X1, X2, X3, X4, X5, Q, W, Y, eps, M: tl.constexpr, D: tl.constexpr, BF: tl.constexpr):
+def _forward(
+    X0, X1, X2, X3, X4, X5, Q, W, Y, eps: tl.constexpr, M: tl.constexpr, D: tl.constexpr, BF: tl.constexpr
+):
     col = tl.arange(0, D)
     offset = tl.program_id(0) * D + col
     q = _cast(tl.load(Q + col).to(tl.float32), BF)
@@ -87,7 +92,7 @@ def _backward(
     G5,
     DQ,
     DW,
-    eps,
+    eps: tl.constexpr,
     M: tl.constexpr,
     D: tl.constexpr,
     BF: tl.constexpr,
