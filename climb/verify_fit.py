@@ -10,6 +10,7 @@ from climb.checkpoint import run_dir
 from climb.fetch import ROOT, digest, raw_path
 from climb.fit import learning_rate
 from climb.preferences import PairCorpus
+from climb.replay import Replay
 from climb.runtime import write_json
 from climb.verify import ensure, read, verify_server
 
@@ -39,6 +40,14 @@ def verify_batches(cfg, rows, sources, reps):
         ensure(row["progress/step"] == i and row["progress/epoch"] == epoch + 1, f"step {i} cursor")
         ensure(row["progress/tokens"] == positions and row["progress/labels"] == labels, f"step {i} labels")
         ensure(math.isclose(row["optim/lr"], learning_rate(i, len(rows), cfg["lr"])), f"step {i} LR")
+        if "replay" in cfg:
+            meta = cfg["replay"]
+            ensure(row["progress/replay_positions"] == i * meta["positions"], f"step {i} replay positions")
+            ensure(row["progress/replay_targets"] == i * meta["targets"], f"step {i} replay targets")
+            kl = row["train/replay_kl"]
+            total = row["train/task_loss"] + cfg["retain_kl"] * kl
+            ensure(math.isfinite(kl) and kl >= -1e-5, f"step {i} replay KL")
+            ensure(math.isclose(total, row["train/loss"], rel_tol=1e-6), f"step {i} joint loss")
         for k in ("train/loss", "optim/grad_norm", "speed/step_s"):
             ensure(math.isfinite(row[k]) and row[k] > 0, f"step {i} {k}")
         ensure(math.isclose(row["speed/step_s"] * row["speed/tokens_per_s"], n), f"step {i} timing")
@@ -93,6 +102,14 @@ def verify_fit(name, run, remote=False):
         parameters=cfg["parameters"],
         train_seconds=sum(r["speed/step_s"] for r in rows),
     )
+    if "replay" in cfg:
+        replay = Replay(cfg["seed"])
+        ensure(replay.meta == cfg["replay"] and source == cfg["reference"], "replay provenance")
+        result.update(
+            replay_positions=rows[-1]["progress/replay_positions"],
+            replay_targets=rows[-1]["progress/replay_targets"],
+            retain_kl=cfg["retain_kl"],
+        )
     if remote:
         result["wandb"] = verify_server(run, rows)
     out = ROOT / "audit" / "runs"

@@ -39,3 +39,50 @@ def test_replay_detects_supervised_label_mismatch():
     row["progress/labels"] = 4
     with pytest.raises(ValueError, match="labels"):
         verify_batches(cfg, [row], {"a": Mini()}, {"a": 1})
+
+
+def test_retention_targets_are_separate_from_supervised_labels():
+    class Mini:
+        lengths = [3]
+
+        def __len__(self):
+            return 1
+
+        def __getitem__(self, i):
+            return [1, 2, 3], 1
+
+    cfg = dict(
+        method="math",
+        steps=1,
+        epochs=1,
+        batch_tokens=10,
+        seed=1,
+        lr=0.00001,
+        retain_kl=2.0,
+        replay=dict(positions=2048, targets=256),
+    )
+    row = {
+        "train/batch_examples": 1,
+        "progress/step": 1,
+        "progress/epoch": 1,
+        "progress/tokens": 2,
+        "progress/labels": 2,
+        "progress/replay_positions": 2048,
+        "progress/replay_targets": 256,
+        "optim/lr": cfg["lr"],
+        "train/task_loss": 0.7,
+        "train/replay_kl": 0.15,
+        "train/loss": 1.0,
+        "optim/grad_norm": 0.8,
+        "speed/step_s": 0.1,
+        "speed/tokens_per_s": 20,
+    }
+    assert verify_batches(cfg, [row], {"a": Mini()}, {"a": 1}) == (2, 2, 1)
+    for field, value, error in [
+        ("progress/replay_positions", 0, "positions"),
+        ("progress/replay_targets", 128, "targets"),
+        ("train/replay_kl", -1, "KL"),
+        ("train/loss", 0.7, "joint"),
+    ]:
+        with pytest.raises(ValueError, match=error):
+            verify_batches(cfg, [{**row, field: value}], {"a": Mini()}, {"a": 1})

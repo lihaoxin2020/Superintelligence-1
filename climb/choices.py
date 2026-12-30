@@ -118,7 +118,7 @@ def collate(batch, device):
     return [torch.as_tensor(x, dtype=torch.long, device=device) for x in (ids, row, col, target)]
 
 
-def selected_logits(model, ids, row, col):
+def selected_logits(model, ids, row, col, **model_args):
     # Skip projections of prompt and padding positions, while retaining the original
     # tied head, final normalization and logit softcap.
     def select(head, args):
@@ -126,7 +126,7 @@ def selected_logits(model, ids, row, col):
 
     handle = model.lm_head.register_forward_pre_hook(select)
     try:
-        return model(ids)
+        return model(ids, **model_args)
     finally:
         handle.remove()
 

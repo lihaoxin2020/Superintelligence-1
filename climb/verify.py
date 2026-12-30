@@ -73,6 +73,10 @@ def verify_server(run, rows):
     keys = ["progress/step", "progress/tokens", label_key, "optim/lr", "train/loss"]
     if all("optim/muon_lr" in row for row in rows):
         keys.append("optim/muon_lr")
+    if "train/replay_kl" in rows[-1]:
+        keys.extend(
+            ["train/replay_kl", "train/task_loss", "progress/replay_positions", "progress/replay_targets"]
+        )
     history = list(online.scan_history(keys=keys, page_size=500))
     ensure(len(history) == len(rows), f"W&B has {len(history)} rows, expected {len(rows)}")
     for step, (local, remote) in enumerate(zip(rows, history), 1):

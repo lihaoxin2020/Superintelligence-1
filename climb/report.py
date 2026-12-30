@@ -3,6 +3,7 @@ import argparse
 import csv
 import json
 import statistics
+from datetime import datetime, timezone
 from pathlib import Path
 
 from climb.fetch import ROOT, SOURCES as CATALOG
@@ -252,6 +253,7 @@ def assemble():
             if "checkpoint_sha256" in data and "source" in data and "train/loss" in data:
                 settings = read(folder / "run.json")
                 config = settings["config"]
+                rows = journal(folder)
                 fits.append(
                     dict(
                         name=folder.name,
@@ -264,7 +266,13 @@ def assemble():
                         parameters=config["parameters"],
                         steps=data["progress/step"],
                         positions=data["progress/tokens"],
+                        examples=sum(r["train/batch_examples"] for r in rows),
+                        allocated_gib=max(r["speed/peak_allocated_gib"] for r in rows),
+                        train_seconds=sum(r["speed/step_s"] for r in rows),
                         labels=data["progress/labels"],
+                        retain_kl=config.get("retain_kl", 0),
+                        replay_positions=data.get("progress/replay_positions", 0),
+                        replay_targets=data.get("progress/replay_targets", 0),
                         checkpoint=data["checkpoint_sha256"],
                     )
                 )
@@ -326,6 +334,7 @@ def assemble():
             if stats and audited["wandb"]["url"] == exp["url"]:
                 devices.append(dict(name=exp["name"], **stats))
     return dict(
+        generated=datetime.now(timezone.utc).isoformat(),
         devices=devices,
         recipes=recipe_data(),
         experiments=experiments,

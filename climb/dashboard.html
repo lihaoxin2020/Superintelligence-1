@@ -62,8 +62,8 @@ footer{margin-top:44px;border-top:1px solid var(--border);padding-top:13px}
 <section id="arithmetic" hidden><h2>Greedy math accuracy</h2><p>One generated answer per question, up to 512 new tokens. Missing or invalid answers count as errors. The development holdout comes from the GSM8K training split and may be familiar to the release. The proxy consists of 1,024 separate numeric problems from OpenMathInstruct-2.</p>
 <div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>Split</th><th>Questions</th><th>Correct</th><th>Invalid</th><th>Accuracy</th></tr></thead><tbody id="mathrows"></tbody></table></div></section>
 <section id="fits" hidden><h2>Post-training</h2>
-<p>Runs that start from the public checkpoint include the work already invested in that model. Positions below are additional post-training inputs.</p>
-<div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>Parent</th><th>Objective</th><th>Positions</th><th>Steps</th><th>Peak LR</th></tr></thead><tbody id="fitrows"></tbody></table></div></section>
+<p>Runs that start from the public checkpoint include the work already invested in that model. Task positions count additional inputs, excluding padding. Each replay position is read once by the learner and once by the frozen parent. A dash indicates no replay.</p>
+<div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>Parent</th><th>Objective</th><th>Task positions</th><th>Replay</th><th>KL weight</th><th>Steps</th><th>Peak LR</th></tr></thead><tbody id="fitrows"></tbody></table></div></section>
 <section id="shifts" hidden><h2>Changing the data at fixed weights</h2>
 <p>Each row uses a frozen model to score unseen text from both phases. Negative values indicate an easier second mix for those weights.</p>
 <div class="scroll"><table><thead><tr><th>Data · W&amp;B</th><th>Phase 1</th><th>Phase 2</th><th>Change</th><th>95% interval</th></tr></thead><tbody id="shiftrows"></tbody></table></div></section>
@@ -96,7 +96,7 @@ const tr=cells=>'<tr>'+cells.map(v=>'<td>'+v+'</td>').join('')+'</tr>';
 const C=['#21599b','#bc4a21','#07755c','#7443ab','#126d84','#a03760','#80571d','#52586a'];
 const runs=report.experiments;
 const marked=new Set(runs.slice(0,4).map(r=>r.name));
-const stamp=runs.map(x=>x.updated).sort().at(-1);
+const stamp=report.generated||runs.map(x=>x.updated).sort().at(-1);
 el('stamp').textContent='Snapshot · '+(stamp||'').slice(0,16).replace('T',' ')+' UTC';
 const complete=runs.filter(x=>x.complete);
 const best=complete.filter(x=>x.budget===500000000 && x.val.length).map(x=>x.val.at(-1).mean);
@@ -177,7 +177,7 @@ if(report.devices?.length){
  el('device').hidden=false;
  const cell=(n,d=0,suffix='')=>Number.isFinite(n)?fmt(n,d)+suffix:'—';
  for(const v of report.devices){
-  const r=runs.find(x=>x.name===v.name);
+  const r=runs.find(x=>x.name===v.name)||report.fits.find(x=>x.name===v.name);
   if(!r)continue;
   el('devicerows').insertAdjacentHTML('beforeend',tr([link(r.url,r.name),cell(v.utilization_pct_n),cell(v.utilization_pct_mean,1,'%'),cell(v.utilization_pct_median,1,'%'),cell(v.used_gib_max,2),cell(r.allocated_gib,2),cell(v.temperature_c_max),cell(v.gpu_kwh,3),cell(v.covered_s/60,1)]));
  }
@@ -207,7 +207,7 @@ for(const name of effects.keys())el('compare').append(new Option(name,name));
 el('effects').hidden=!effects.size;
 if(effects.size){const head=[...effects.keys()].find(x=>x.startsWith('b01-')&&x.includes(' vs a01-')&&x.endsWith(' · text'));if(head)el('compare').value=head;el('compare').onchange=comparison;comparison()}
 el('fits').hidden=!report.fits.length;
-for(const r of report.fits)el('fitrows').insertAdjacentHTML('beforeend',tr([link(r.url,r.name),esc(r.source),esc(r.method),fmt(r.positions),fmt(r.steps),r.lr.toExponential(1)]));
+for(const r of report.fits)el('fitrows').insertAdjacentHTML('beforeend',tr([link(r.url,r.name),esc(r.source),esc(r.method),fmt(r.positions),r.replay_positions?fmt(r.replay_positions):"—",r.retain_kl?fmt(r.retain_kl,2):"—",fmt(r.steps),r.lr.toExponential(1)]));
 el('shifts').hidden=!report.shifts.length;
 for(const r of report.shifts)el('shiftrows').insertAdjacentHTML('beforeend',tr([link(r.url,r.recipe),fmt(r['shift/phase1_loss'],4),fmt(r['shift/phase2_loss'],4),fmt(r['shift/delta'],4),interval({low:r['shift/lower'],high:r['shift/upper']})]));
 if(report.cooldown.length===2){

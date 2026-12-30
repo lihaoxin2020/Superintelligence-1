@@ -325,3 +325,13 @@ For an optional, separately tracked supervised pool, run `python -m climb.orca -
 The public answers are free-form. Require one positive integer in an explicit conclusion, agreement with the right side of the last equation and at least one calculation that the simple two-operand checker accepts. Reject detected contradictions and common ambiguous formats. Exclude original GSM8K and OpenMath prompt variants by number-normalized question shape and scan for protected anchors. The filter retained 3,941 of 200,035 rows on the pinned data. The model that wrote the answer also wrote the equation, so these checks do not give independent evidence that the answer is right. Keep the pool optional and test it against an unchanged control.
 
 For repeated science fits, optionally run `CUDA_VISIBLE_DEVICES="" python -m climb.cache_science` once. Its default source order is `arc_easy,arc_challenge,sciq,obqa,qasc`. The preparation step compares every saved question, answer option, label and sequence length with the original. The cache key changes with the data, order, protected text, tokenizer and preparation code. Fitting loads it if present and verifies its content hash. The end-of-run verifier independently tokenizes the original sources again.
+
+### Memory use and optional retention during fitting
+
+Variable-length batches can fragment the default CUDA allocator on a 24 GiB card, including cases where the peak live tensors fit comfortably. We used `PYTORCH_ALLOC_CONF=expandable_segments:True` on WSL for the math fits after step 21 of the first fit. On this build it let us keep the original 12,288 padded-position cap. For pretraining use the original static shapes.
+
+```bash
+PYTORCH_ALLOC_CONF=expandable_segments:True python -m climb.fit --source released --name r02-science --method science --lr 0.00002 --pools arc_easy,arc_challenge,sciq,obqa,qasc --retain-kl 2
+```
+
+The optional weight multiplies the average forward KL divergence between the fixed parent and the learner on positions from the pinned B training stream. Replay samples are a deterministic function of the seed and update number. Packed attention is masked at EOS and EOS inputs cannot supply a target. Each update uses 2,048 extra input positions per model and scores 256 distributions. The optimizer sees both gradients before clipping. The task label counter and task input rate exclude replay. W&B records separate replay counts and losses. The finished checkpoint only contains the learner.

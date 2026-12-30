@@ -2,6 +2,7 @@
 import argparse
 import copy
 import math
+import os
 import signal
 import time
 
@@ -12,6 +13,7 @@ from climb.adapt_data import get_sources, math_loss, plan, science_loss
 from climb.checkpoint import load_model, run_dir
 from climb.fetch import digest
 from climb.preferences import PairCorpus, preference_loss
+from climb.replay import Replay, parent_kl
 from climb.runtime import Journal, nparams, revision, write_json
 from train import build_adamw
 
@@ -27,6 +29,8 @@ def learning_rate(step, steps, peak):
 def fit(a):
     if a.epochs < 1 or not 0 < a.lr < 0.01 or a.save_every < 1 or a.positive_weight < 0:
         raise ValueError("invalid training configuration")
+    if not math.isfinite(a.retain_kl) or a.retain_kl < 0:
+        raise ValueError("retention weight must be finite and nonnegative")
     if a.name == a.source:
         raise ValueError("source weights are immutable")
     torch.manual_seed(a.seed)
@@ -45,6 +49,9 @@ def fit(a):
         reference = copy.deepcopy(model).eval().requires_grad_(False)
     else:
         sources, reps = get_sources(a.method, a.pools, use_cache=True)
+    replay = Replay(a.seed) if a.retain_kl else None
+    if replay is not None and reference is None:
+        reference = copy.deepcopy(model).eval().requires_grad_(False)
     tasks = plan(sources, reps, a.epochs, a.batch_tokens, a.seed)
     steps = len(tasks)
     print(f"{steps} updates over {len(sources)} sources", flush=True)
@@ -83,8 +90,13 @@ def fit(a):
     )
     if a.method == "preference":
         info.update(beta=a.beta, reference=initial["sha256"])
+    if replay is not None:
+        info.update(retain_kl=a.retain_kl, replay=replay.meta, reference=initial["sha256"])
     logger = Journal(folder, info, "posttrain", a.wandb, group=a.method + "-fit", resume=a.resume)
-    write_json(folder / f"fit-{start:06d}.json", dict(config=info, cli=vars(a), commit=revision()))
+    write_json(
+        folder / f"fit-{start:06d}.json",
+        dict(config=info, cli=vars(a), commit=revision(), allocator=os.getenv("PYTORCH_ALLOC_CONF")),
+    )
     exiting = False
 
     def interrupt(signum, frame):
@@ -113,6 +125,14 @@ def fit(a):
                 else:
                     loss, stats, n, num_labels = science_loss(model, examples, a.positive_weight)
             loss.backward()
+            if replay is not None:
+                # Backpropagate separately so the two activation sets do not coexist.
+                with torch.autocast("cuda", dtype=torch.bfloat16):
+                    kl = parent_kl(model, reference, replay[step])
+                (a.retain_kl * kl).backward()
+                stats["train/task_loss"] = loss.detach()
+                stats["train/replay_kl"] = kl.detach()
+                loss = loss.detach() + a.retain_kl * kl.detach()
             grad = torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0, error_if_nonfinite=True)
             if not torch.isfinite(loss.detach()).item():
                 raise FloatingPointError("nonfinite fit loss")
@@ -133,9 +153,13 @@ def fit(a):
                 "optim/grad_norm": grad.item(),
                 "speed/step_s": elapsed,
                 "speed/tokens_per_s": n / elapsed,
+                "speed/peak_reserved_gib": torch.cuda.max_memory_reserved() / 2**30,
                 "speed/peak_allocated_gib": torch.cuda.max_memory_allocated() / 2**30,
                 **{k: v.item() for k, v in stats.items()},
             }
+            if replay is not None:
+                metrics["progress/replay_positions"] = step * replay.meta["positions"]
+                metrics["progress/replay_targets"] = step * replay.meta["targets"]
             stop = exiting or a.stop_after == step
             if stop or step % a.save_every == 0 or step == steps:
                 extra = (
@@ -180,6 +204,9 @@ if __name__ == "__main__":
     ap.add_argument("--method", choices=("math", "science", "preference"), required=True)
     ap.add_argument(
         "--pools", required=True, help="Ordered names and explicit repetitions, e.g. gsm*2,gsm_aug"
+    )
+    ap.add_argument(
+        "--retain-kl", type=float, default=0.0, help="Penalty for drift from the parent on training text"
     )
     ap.add_argument("--epochs", type=int, default=1)
     ap.add_argument("--lr", type=float, required=True)
