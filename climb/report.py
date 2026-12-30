@@ -518,6 +518,33 @@ def ten_billion_plan(recipes):
     return sorted(output, key=lambda r: -r["target"])
 
 
+def official_scores():
+    from climb.fetch import digest
+
+    path = ROOT / "audit" / "scoreboard.json"
+    if not path.exists():
+        return [], []
+    scores = read(path)
+    ticket = ROOT / "audit" / "selection.json"
+    if digest(ticket) != scores["selection"]:
+        raise ValueError("the frozen test selection has changed")
+    frozen = read(ticket)
+    models = scores["models"]
+    tests = scores["tests"]
+    if [r["role"] for r in models[:3]] != ["reference", "scratch", "derivative"]:
+        raise ValueError("expected three headline models")
+    expected = {r["model"] for r in frozen["runs"].values()}
+    if {r["name"] for r in models} != expected or {r["name"] for r in tests} != expected:
+        raise ValueError("missing or additional test model")
+    for r in models:
+        if r["weights"] != frozen["models"][r["name"]]["sha256"]:
+            raise ValueError("model changed from selection")
+    widths = {(r["role"], r["task"]) for r in tests if "wide_low" in r}
+    if widths != {(family, task) for family in ("scratch", "derivative") for task in ("science", "gsm8k")}:
+        raise ValueError("missing adjusted intervals")
+    return models, tests
+
+
 def specialist_records():
     rows = []
     for path in sorted((ROOT / "audit" / "shortlist").glob("*.json")):
@@ -915,6 +942,7 @@ def assemble():
     from climb.policy_stats import verified as policies
 
     compaction, occupancy = replay_profile()
+    final_models, final_tests = official_scores()
     rate_pilots, rate_effects, rate_gradients = rate_study()
     confirmed, confirmation_effects = rate_confirmation()
     spikes, attributions = spike_rows()
@@ -1084,6 +1112,8 @@ def assemble():
         repetition=repeated,
         earlier_passages=earlier_passages(),
         specialists=specialist_records(),
+        final_models=final_models,
+        final_tests=final_tests,
         cross_source=transfers,
         experiments=experiments,
         effects=pair_records(),
@@ -1163,6 +1193,8 @@ def export(out):
         "repetition",
         "earlier_passages",
         "specialists",
+        "final_models",
+        "final_tests",
         "cross_source",
         "replays",
         "profiles",

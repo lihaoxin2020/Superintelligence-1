@@ -720,6 +720,68 @@ def spike_figure(data, out):
     f.save(out / "gradients.svg")
 
 
+def final_intervals(data, out):
+    rows = [r for r in data.get("final_tests", []) if r["role"] in ("scratch", "derivative")]
+    if not rows:
+        return
+    trials = {(r["role"], r["task"]): r for r in rows}
+    groups = [("scratch", "From scratch", COLORS[0]), ("derivative", "From the release", COLORS[1])]
+    topics = [("science", "Science mean"), ("gsm8k", "GSM8K"), ("math500", "MATH-500")]
+    cells = [trials[key, topic] for key, _, _ in groups for topic, _ in topics]
+    left = min(-1.0, *[100 * r.get("wide_low", r["low"]) for r in cells])
+    right = max(1.0, *[100 * r.get("wide_high", r["high"]) for r in cells])
+    tick = next((v for v in (1, 2, 2.5, 5, 10, 20, 25, 50) if (right - left) / v <= 8), 50)
+    low = math.floor(left / tick)
+    high = math.ceil(right / tick)
+
+    def x(v):
+        return 245 + 626 * (v / tick - low) / (high - low)
+
+    f = Figure(
+        641,
+        "How far did one checkpoint get?",
+        "Change in accuracy from the public release, in percentage points. Each challenger uses one set of weights.",
+    )
+    f.text(244, 130, "← Lower accuracy", 17, GRAY)
+    f.text(871, 130, "Higher accuracy →", 17, GRAY, 400, "end")
+    f.text(1034, 130, "Change", 17, GRAY, 600, "end")
+    for i in range(low, high + 1):
+        xx = x(tick * i)
+        f.line(xx, 151, xx, 513, INK if i == 0 else LINE, 1.5 if i == 0 else 1)
+        f.text(xx, 542, format(tick * i, "g"), 16, GRAY, 500, "middle")
+    for j, (key, label, color) in enumerate(groups):
+        y0 = 166 + j * 184
+        f.text(42, y0, label, 18, color, 650)
+        for i, (topic, title) in enumerate(topics):
+            r = trials[key, topic]
+            y = y0 + 42 + 50 * i
+            f.text(42, y + 6, title, 18, INK, 500)
+            if "wide_low" in r:
+                f.line(x(100 * r["wide_low"]), y, x(100 * r["wide_high"]), y, color, 1.6)
+                for k in ("wide_low", "wide_high"):
+                    pos = x(100 * r[k])
+                    f.line(pos, y - 4, pos, y + 4, color, 1.6)
+            f.line(x(100 * r["low"]), y, x(100 * r["high"]), y, color, 5)
+            mid = x(100 * r["delta"])
+            f.dot(mid, y, "#FCFCF8", 8)
+            f.dot(mid, y, color, 6)
+            f.text(1034, y + 6, f"{100*r['delta']:+.2f}", 19, color, 650, "end")
+    f.line(42, 566, 1038, 566)
+    f.text(
+        42,
+        594,
+        "Thick bars show 95% paired intervals. Thin extensions adjust for four comparisons on the two primary measures.",
+        16,
+    )
+    f.text(
+        42,
+        620,
+        "Science averages ARC-Easy, normalized ARC-Challenge and SciQ. Math uses a single greedy answer per question.",
+        16,
+    )
+    f.save(out / "outcomes.svg")
+
+
 def export(out):
     out.mkdir(parents=True, exist_ok=True)
     data = assemble()
@@ -736,6 +798,7 @@ def export(out):
         rates,
         rate_confirmation,
         spike_figure,
+        final_intervals,
     ):
         chart(data, out)
 

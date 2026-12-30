@@ -421,6 +421,12 @@ For the actual selection, replace `preview` with `freeze` and provide the chosen
 
 After running the listed evaluations with `--suite test` and verifying them with `climb.verify_eval --online`, run `CUDA_VISIBLE_DEVICES="" python -m climb.selection check`. Compare the digest it prints with the original receipt digest. This checks the local record of the runs. It cannot establish anything about independent benchmarks or the training history of an external release.
 
+The headline comparison uses the same three roles on both suites. Set `reference=released`, `scratch` to the chosen combined scratch checkpoint and `derivative` to the chosen combined release-derived checkpoint. Add the separate controls and specialists as other roles. Compute four-domain text measurements with `climb.paired text` for every included checkpoint. After the full test selection check, run `CUDA_VISIBLE_DEVICES="" python -m climb.scoreboard` and regenerate the offline report.
+
+The scoreboard reads only verified saved predictions. It compares each model to the same public reference, reports 95% intervals for all differences and adds 98.75% intervals for the four primary differences. The main science average uses raw ARC-Easy, character-normalized ARC-Challenge and raw SciQ. Transfer checks display normalized HellaSwag and raw PIQA and WinoGrande. The detailed paired evaluator also keeps both normalizations where available.
+
+Model cost counts a common ancestor once. Local active seconds cover the training updates that led to the selected weights. Validation, checkpoints, external pretraining and discarded pilots are separate. Additional input and label totals include the fitted model's training stages after pretraining. Replay and policy generation have separate columns. Earlier post-training on the published model is outside those local counts.
+
 ### Probing the architecture
 
 After training a routing or bigram variant, use the following commands. The intervention runs on the isolated trained network and saves measurements separately. It has no effect on the saved weights.

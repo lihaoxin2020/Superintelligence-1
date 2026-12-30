@@ -1,0 +1,212 @@
+"""Summarize the frozen test slate. Refuse incomplete, changed or unaudited measurements."""
+
+import math
+
+import numpy as np
+
+from climb import selection
+from climb.choices import HEADLINE, SCIENCE, TEST
+from climb.fetch import ROOT, digest
+from climb.ledger import completed
+from climb.paired import compare_items
+from climb.runtime import write_json
+from climb.shortlist import text_loss
+from climb.verify import ensure, read
+
+PRIMARY = ("scratch", "derivative")
+REFERENCE = "reference"
+REPS = 100_000
+SEED = 17431
+TASKS = dict(choices=TEST, math=("gsm8k", "math500"))
+SUFFIX = dict(choices="-test", math="-math-test")
+METRICS = {
+    **HEADLINE,
+    "hellaswag": "acc_norm",
+    "piqa": "acc",
+    "winogrande": "acc",
+    "gsm8k": "correct",
+    "math500": "correct",
+}
+
+
+def common(roles):
+    for k in (REFERENCE, *PRIMARY):
+        ensure(roles["choices"][k] == roles["math"][k], "headline models must use the same weights")
+    ensure(roles["choices"][REFERENCE] == "released", "wrong release")
+    ensure(len({roles["choices"][k] for k in (REFERENCE, *PRIMARY)}) == 3, "duplicate primary models")
+    by_name = {}
+    for suite, names in roles.items():
+        for tag, name in names.items():
+            row = by_name.setdefault(name, dict(roles=[], suites=[]))
+            if tag not in row["roles"]:
+                row["roles"].append(tag)
+            if suite not in row["suites"]:
+                row["suites"].append(suite)
+    return by_name
+
+
+def budgets(name, models, jobs):
+    """Count a shared pretraining ancestor once even when the branches have different depths."""
+    stack = [name]
+    seen = set()
+    prior = pretrain = 0
+    public = False
+    extra = dict(input_positions=0, training_labels=0, replay_positions=0, generated_actions=0)
+    elapsed = 0.0
+    while stack:
+        child = stack.pop()
+        if child in seen:
+            continue
+        seen.add(child)
+        model = models[child]
+        kind = model["kind"]
+        if kind == "release":
+            public = True
+            prior = 20_000_000_000
+            continue
+        if kind == "blend":
+            stack.extend(model["components"])
+            stack.append(model["parent"])
+            continue
+        r = jobs[child]
+        ensure(r["status"] == "matched" and model["sha256"] == r["checkpoint"], "unchecked training cost")
+        elapsed += r["active_s"]
+        if kind == "pretrain":
+            ensure(model["tokens"] == r["tokens"], "incorrect pretraining cost")
+            pretrain += r["tokens"]
+        else:
+            stack.append(model["parent"])
+            ensure(model["positions"] == r["tokens"], "incorrect stage cost")
+            if kind == "continuation":
+                pretrain += r["tokens"]
+            else:
+                extra["input_positions"] += r["tokens"]
+                extra["training_labels"] += r["labels"]
+                extra["replay_positions"] += r["replay"]
+                extra["generated_actions"] += r["generated"]
+    ensure(public != bool(pretrain), "ambiguous base")
+    return dict(public_parent=public, pretraining=prior + pretrain, local_active_s=elapsed, **extra)
+
+
+def wide_interval(pairs, rng, reps=REPS):
+    """Bootstrap the same paired answers within each task. A row is one stratum."""
+    ensure(len(pairs) > 0 and reps > 0, "empty bootstrap")
+    sample = np.zeros(reps, dtype=np.float64)
+    mean = 0.0
+    for r in pairs:
+        n, nwins, nloss = r["n"], r["wins"], r["losses"]
+        ensure(n > 0 and min(nwins, nloss) >= 0 and nwins + nloss <= n, "invalid pair counts")
+        # Sampling an item with replacement is equivalent to sampling its paired result.
+        win, loss, _ = rng.multinomial(n, [nwins / n, nloss / n, (n - nloss - nwins) / n], size=reps).T
+        sample += (win - loss) / n
+        mean += (nwins - nloss) / n
+    tail = 0.05 / (len(PRIMARY) * 2) / 2
+    lo, hi = np.quantile(sample / len(pairs), [tail, 1 - tail])
+    return dict(
+        wide_level=1 - 2 * tail, wide_low=float(lo), wide_high=float(hi), check_delta=mean / len(pairs)
+    )
+
+
+def endpoints(reference, name, suite, primary, rng):
+    """Always use complete unfiltered scores here. Overlap checks are separate."""
+    left = reference + SUFFIX[suite]
+    right = name + SUFFIX[suite]
+    values = compare_items(left, right, TASKS[suite], 417, 10_000)
+    result = []
+    for task in TASKS[suite]:
+        key = task + "/" + METRICS[task]
+        v = values[key]
+        n = v["n"]
+        right_count = round(n * v["candidate"])
+        left_count = round(n * v["reference"])
+        ensure(right_count - left_count == v["wins"] - v["losses"], "count mismatch")
+        if task in ("gsm8k", "math500"):
+            ensure(n == (1319 if task == "gsm8k" else 500), "incomplete math test")
+        result.append(
+            dict(task=task, scoring=METRICS[task], correct=right_count, reference_correct=left_count, **v)
+        )
+    if suite == "choices":
+        result.append(dict(task="science", scoring="mean", **values["science"]))
+    if primary:
+        part = [r for r in result if r["task"] in (SCIENCE if suite == "choices" else ("gsm8k",))]
+        target = next(x for x in result if x["task"] == ("science" if suite == "choices" else "gsm8k"))
+        wide = wide_interval(part, rng)
+        ensure(abs(wide.pop("check_delta") - target["delta"]) < 1e-12, "inconsistent bootstrap")
+        target.update(wide)
+    return result
+
+
+def compile_results(record, jobs):
+    roles = record["roles"]
+    groups = common(roles)
+    models = record["models"]
+    ref = roles["choices"][REFERENCE]
+    leaders = [roles["choices"][k] for k in PRIMARY]
+    ensure(all(models[k]["kind"] == "blend" for k in leaders), "expected one combined model for both tests")
+    result = []
+    summary = []
+    # Generate the primary draws in fixed model and task order independent of diagnostic roles.
+    rng = np.random.default_rng(SEED)
+    for name in [ref, *leaders, *sorted(set(groups) - {ref, *leaders})]:
+        role = groups[name]
+        label = (
+            PRIMARY[leaders.index(name)]
+            if name in leaders
+            else (REFERENCE if name == ref else ", ".join(role["roles"]))
+        )
+        model = models[name]
+        cost = budgets(name, models, jobs)
+        if name in leaders:
+            ensure(cost["public_parent"] == (label == "derivative"), "wrong model family")
+        loss = text_loss(name, model["sha256"])
+        row = dict(
+            name=name, role=label, parameters=model["params"], weights=model["sha256"], text=loss, **cost
+        )
+        for suite in TASKS:
+            if suite not in role["suites"]:
+                continue
+            entries = endpoints(ref, name, suite, name in leaders, rng)
+            for metric in entries:
+                result.append(dict(name=name, role=label, **metric))
+                row[metric["task"]] = metric["candidate"]
+        summary.append(row)
+    return summary, result
+
+
+def main():
+    selection.check(selection.LOCAL)
+    record = read(selection.LOCAL)
+    jobs = {r["name"]: r for r in completed(strict=True)}
+    models, results = compile_results(record, jobs)
+    for m in models:
+        ensure(
+            all(math.isfinite(m[k]) for k in ("text", "parameters", "pretraining")),
+            "non-finite model total",
+        )
+        print(
+            m["role"],
+            m["name"],
+            *[f"{k}={m[k]:.5f}" for k in ("text", "science", "gsm8k", "math500") if k in m],
+        )
+    for r in results:
+        if "wide_low" in r:
+            print(
+                r["role"],
+                r["task"],
+                *[round(r[k] * 100, 3) for k in ("delta", "low", "high", "wide_low", "wide_high")],
+            )
+    write_json(
+        ROOT / "audit" / "scoreboard.json",
+        dict(
+            selection=digest(selection.LOCAL),
+            models=models,
+            tests=results,
+            bootstrap_reps=10_000,
+            wide_reps=REPS,
+            wide_seed=SEED,
+        ),
+    )
+
+
+if __name__ == "__main__":
+    main()
