@@ -1,0 +1,16 @@
+{
+  "repo": "TinyGSM/TinyGSM",
+  "rev": "5049a7840fa546985eaae4c698d5daf6fdf7b47d",
+  "files": [
+    "data/train-00000-of-00017.parquet",
+    "data/train-00004-of-00017.parquet",
+    "data/train-00008-of-00017.parquet",
+    "data/train-00012-of-00017.parquet"
+  ],
+  "hashes": [
+    "d389393b96571894c1ace3510c0767334db04bb367cd8864506349158dbaf96e",
+    "918364ddbc82314453772e4c3feb6a46cfaa1ce206403096cc55e173b0c6f1e7",
+    "e61205bcf725b3f75a83f0d97bbe7766f56366064831dba98b2d5c109142055b",
+    "a9622149279661f8a33a3487b6175ec8031554414be942190a73e47862933180"
+  ]
+}

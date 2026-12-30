@@ -128,3 +128,9 @@ The 2.5B experiment is a separate fresh initialization. It uses the 19-source ex
 Save the state at steps 4,000, 8,000, 13,000 and 17,000 in addition to the final checkpoint. They correspond to 524,288,000, 1,048,576,000, 1,703,936,000 and 2,228,224,000 positions. The third is the last 1,000-step validation before the change of data. The fourth is the last before cooldown. Apply the same science development evaluator to all five checkpoints. Report changes on paired validation questions, keeping the same answer metrics. Only the final checkpoint is eligible for subsequent fitting and the frozen comparison.
 
 Use all examples for primary scoring. For the short exact-match exclusion and the secondary text overlap analysis, add the extended file to the list of scanned streams. The released model's exposure history is unknown.
+
+### Exploring the boundary of the short screen
+
+At 125M positions the high–high cell won. The first additional point doubled AdamW again at fixed Muon, to 0.0024 each. That pilot has improved mean loss by 0.0251 relative to the high–high cell at 98.304M positions. If that advantage lasts to the final check, try AdamW 0.0048 at the same Muon rate. Then hold the best completed AdamW setting fixed and test Muon 0.0096. If it loses, also try the intervening 0.0048 rate. Stop at these bounds for this screen. Use all completed pilots and disclose failed or incomplete runs.
+
+These additional points are an adaptive search. Keep them out of the original four comparisons, and use a fresh training run with the selected setting at 500M. If the 500M confirmation fails the original criterion, additional screen results cannot substitute for it.
