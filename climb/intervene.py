@@ -178,11 +178,35 @@ def run(args):
         modes = {"no_lookup": zero_parameters([model.pair.proj.weight])}
     else:
         raise ValueError("expected a residual routing or bigram model")
+    if args.by_exposure:
+        from climb.pair_usage import check_totals, exposure_files, stratify
+
+        if "no_lookup" not in modes:
+            raise ValueError("exposure groups apply only to pair removal")
+        setup, bins = exposure_files()
+        meta = json.loads((run_dir(args.source) / "training.json").read_text())
+        launch = json.loads((run_dir(meta["args"]["name"]) / "run.json").read_text())
+        if (
+            launch["id"] != meta["run_id"]
+            or launch["config"]["bigram_scheme"] != setup["scheme"]
+            or meta["dataset"]["sha256"] != setup["sha256"]
+        ):
+            raise ValueError("exposure bins do not belong to this training stream or lookup")
+        config.update(
+            exposure=dict(
+                groups=setup["groups_sha256"],
+                stream=setup["sha256"],
+                seed=723,
+                reps=10000,
+                positions=500_000_000,
+            )
+        )
     config["modes"] = list(modes)
     folder = run_dir(args.source + "-pathways")
     logger = Journal(folder, config, "diagnostic", args.wandb, group="pathways")
     try:
         results = {}
+        extra = {}
         for name, context in modes.items():
             with context:
                 costs = position_costs(model, data)
@@ -192,12 +216,23 @@ def run(args):
                 ):
                     raise ValueError("snapshot loss replay mismatch")
                 metrics = {f"{name}/{key}_delta": v["delta"] for key, v in item.items()}
+                if args.by_exposure and name == "no_lookup":
+                    groups = stratify(ref, costs, bins)
+                    check_totals(item, groups)
+                    extra["by_exposure"] = groups
+                    metrics.update(
+                        {
+                            f"exposure/{key}_{group}": row["delta"]
+                            for key, entries in groups.items()
+                            for group, row in entries.items()
+                        }
+                    )
                 if not all(math.isfinite(v) for v in metrics.values()):
                     raise ValueError("nonfinite ablation")
                 results[name] = item
                 logger.log(metrics)
                 print(name, item["mean"], flush=True)
-        write_json(folder / "complete.json", dict(**config, results=results, statistics=stats))
+        write_json(folder / "complete.json", dict(**config, results=results, statistics=stats, **extra))
     except BaseException:
         logger.close(1)
         raise
@@ -208,5 +243,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source")
     parser.add_argument("--snapshot", action="store_true")
+    parser.add_argument(
+        "--by-exposure", action="store_true", help="Split pair removal by full-stream counts"
+    )
     parser.add_argument("--wandb", choices=("online", "offline", "disabled"), default="online")
     run(parser.parse_args())

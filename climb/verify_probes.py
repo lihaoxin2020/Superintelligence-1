@@ -65,6 +65,19 @@ def intervention(data, cfg, parent):
             metrics[f"{mode}/{key}_delta"] = result["delta"]
         mean = sum(metrics[f"{mode}/{key}_delta"] for key in DEV) / len(DEV)
         ensure(math.isclose(mean, metrics[f"{mode}/mean_delta"], abs_tol=1e-8), "incorrect mean")
+    if "exposure" in cfg:
+        from climb.pair_usage import check_totals, exposure_files
+
+        setup, _ = exposure_files()
+        ensure(setup["groups_sha256"] == cfg["exposure"]["groups"], "group digest")
+        ensure(parent["sha256_data"] == setup["sha256"] == cfg["exposure"]["stream"], "exposure stream")
+        check_totals(data["results"]["no_lookup"], data["by_exposure"])
+        for domain, groups in data["by_exposure"].items():
+            ensure(
+                {k: v["labels"] for k, v in groups.items()} == setup["development"][domain],
+                "exposure sizes",
+            )
+            metrics.update({f"exposure/{domain}_{k}": v["delta"] for k, v in groups.items()})
     return metrics
 
 

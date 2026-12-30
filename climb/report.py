@@ -303,6 +303,67 @@ def verified_profiles():
     return sorted(results, key=lambda r: (r["base_name"], r["trial_name"]))
 
 
+def pair_features():
+    folder = ROOT / "audit" / "pair_usage"
+    magnitudes, exposure = [], []
+    if not (folder / "usage.json").exists():
+        return magnitudes, exposure
+    digest = read(folder / "usage.json")["groups_sha256"]
+    for f in sorted(folder.glob("*-norms.json")):
+        record = read(f)
+        if record["groups"] != digest:
+            raise ValueError("feature group mismatch")
+        for name, stats in record["stats"].items():
+            magnitudes.append(
+                dict(
+                    model=record["source"],
+                    step=record["step"],
+                    tokens=record["tokens"],
+                    group=name,
+                    checkpoint=record["checkpoint"],
+                    **stats,
+                )
+            )
+
+    def add_rows(group_digest, model, reference, contrast, results):
+        if group_digest != digest:
+            raise ValueError("feature group mismatch")
+        for domain, entries in results.items():
+            for name, stats in entries.items():
+                exposure.append(
+                    dict(
+                        model=model,
+                        reference_model=reference,
+                        contrast=contrast,
+                        domain=domain,
+                        group=name,
+                        **stats,
+                    )
+                )
+
+    for f in sorted(folder.glob("*-vs-*.json")):
+        record = read(f)
+        add_rows(
+            record["groups_sha256"],
+            record["candidate"],
+            record["reference"],
+            "trained models",
+            record["results"],
+        )
+    for f in sorted((ROOT / "runs").glob("*-pathways/complete.json")):
+        record = read(f)
+        if "by_exposure" in record:
+            model = record["source"]["source"]
+            add_rows(
+                record["exposure"]["groups"],
+                model,
+                model,
+                "lookup disabled minus enabled",
+                record["by_exposure"],
+            )
+    return sorted(magnitudes, key=lambda x: x["tokens"]), exposure
+
+
 def assemble():
     directory = ROOT / "runs"
     experiments = []
@@ -311,6 +372,7 @@ def assemble():
     shifts = []
     pathways = []
     routing_weights = {}
+    pair_norms, pair_exposure = pair_features()
     for folder in sorted(directory.iterdir()):
         if not (folder / "run.json").exists():
             continue
@@ -442,6 +504,8 @@ def assemble():
         shifts=shifts,
         pathways=pathways,
         routing_weights=routing_weights,
+        pair_norms=pair_norms,
+        pair_exposure=pair_exposure,
         cooldown=cooldown,
         reference=reference,
         benches=benches,
@@ -470,6 +534,8 @@ def export(out):
         "fits",
         "shifts",
         "pathways",
+        "pair_norms",
+        "pair_exposure",
         "cooldown",
         "devices",
         "recipes",

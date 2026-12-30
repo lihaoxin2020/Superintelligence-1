@@ -156,12 +156,37 @@ def stratify(reference, candidate, bins, seed=723, reps=10000, block=BLOCK):
     return output
 
 
-def evaluate(ref, candidate):
+def exposure_files():
     setup = read(OUT / "usage.json")
     dest = OUT / "groups.npz"
     ensure(
         setup["holdouts"] == dev_ids() and digest(dest) == setup["groups_sha256"], "invalid bin provenance"
     )
+    ensure(setup.get("scheme") == PAIR_SCHEME, "incompatible pair scheme")
+    with np.load(dest, allow_pickle=False) as f:
+        bins = {k: f[k] for k in DEV}
+    for k, groups in bins.items():
+        ensure(
+            {b: int((groups == i).sum()) for i, b in enumerate(BINS)} == setup["development"][k],
+            "bin membership counts changed",
+        )
+    return setup, bins
+
+
+def check_totals(summary, split):
+    """The group losses should recover the unconditioned estimate per domain."""
+    ensure(set(split) == set(summary) - {"mean"}, "domain mismatch")
+    for domain, groups in split.items():
+        overall = summary[domain]
+        n = sum(v["labels"] for v in groups.values())
+        ensure(n == overall["labels"] and n > 0, "exposure label count")
+        for key in ("reference", "candidate", "delta"):
+            combined = sum(v[key] * v["labels"] for v in groups.values()) / n
+            ensure(abs(combined - overall[key]) < 1e-7, "exposure result mismatch")
+
+
+def evaluate(ref, candidate):
+    setup, bins = exposure_files()
     for name, lookup in [(ref, False), (candidate, True)]:
         cfg = read(run_dir(name) / "run.json")["config"]
         if lookup:
@@ -169,8 +194,6 @@ def evaluate(ref, candidate):
         ensure(
             cfg["data_hash"] == setup["sha256"] and bool(cfg.get("bigram")) == lookup, "incompatible run"
         )
-    with np.load(dest, allow_pickle=False) as f:
-        bins = {k: f[k] for k in DEV}
     results = stratify(values(ref), values(candidate), bins)
     write_json(
         OUT / f"{candidate}-vs-{ref}.json",

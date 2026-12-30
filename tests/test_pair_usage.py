@@ -67,3 +67,63 @@ def test_stratified_rates_reconstruct_overall_delta():
     b[3] = 2
     with pytest.raises(ValueError, match="ignored"):
         stratify({"x": a}, {"x": b}, {"x": group}, block=8)
+
+
+def test_bin_totals_check_unconditioned_losses_and_counts():
+    from climb.pair_usage import check_totals
+
+    overall = {"text": dict(labels=4, reference=2, candidate=3, delta=1), "mean": dict(delta=1)}
+    split = {
+        "text": {
+            "unseen": dict(labels=1, reference=5, candidate=6, delta=1),
+            "1_to_9": dict(labels=3, reference=1, candidate=2, delta=1),
+        }
+    }
+    check_totals(overall, split)
+    split["text"]["unseen"]["delta"] = 1.1
+    with pytest.raises(ValueError, match="result mismatch"):
+        check_totals(overall, split)
+    split["text"]["unseen"]["labels"] = 2
+    with pytest.raises(ValueError, match="label count"):
+        check_totals(overall, split)
+    with pytest.raises(ValueError, match="domain mismatch"):
+        check_totals(overall, {})
+
+
+def test_feature_report_separates_control_and_intervention(tmp_path, monkeypatch):
+    import json
+    from climb import report
+
+    monkeypatch.setattr(report, "ROOT", tmp_path)
+    cache = tmp_path / "audit" / "pair_usage"
+    cache.mkdir(parents=True)
+    (cache / "usage.json").write_text(json.dumps(dict(groups_sha256="groups")))
+    (cache / "snapshot-norms.json").write_text(
+        json.dumps(
+            dict(
+                groups="groups",
+                source="early",
+                step=500,
+                tokens=65536000,
+                checkpoint="ckpt",
+                stats={"all_pairs": {"median": 0.1}},
+            )
+        )
+    )
+    data = {"wiki": {"unseen": {"reference": 2.1, "candidate": 2.2}}}
+    (cache / "e-vs-b.json").write_text(
+        json.dumps(dict(groups_sha256="groups", reference="b", candidate="e", results=data))
+    )
+    path = tmp_path / "runs" / "e-pathways"
+    path.mkdir(parents=True)
+    receipt = dict(source={"source": "e"}, exposure={"groups": "groups"}, by_exposure=data)
+    (path / "complete.json").write_text(json.dumps(receipt))
+    norms, rows = report.pair_features()
+    assert norms[0]["median"] == 0.1
+    assert len(rows) == 2 and rows[0]["contrast"] != rows[1]["contrast"]
+    assert rows[0]["reference_model"] == "b" and rows[1]["reference_model"] == "e"
+    assert rows[1]["reference"] == 2.1
+    receipt["exposure"]["groups"] = "unexpected"
+    (path / "complete.json").write_text(json.dumps(receipt))
+    with pytest.raises(ValueError, match="group mismatch"):
+        report.pair_features()

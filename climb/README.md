@@ -387,7 +387,7 @@ After training a routing or bigram variant, use the following commands. The inte
 
 ```bash
 python -m climb.intervene d01-attnres-73m-500m
-python -m climb.intervene e01-bigram-73m-500m
+python -m climb.intervene --by-exposure e01-bigram-73m-500m
 ```
 
 The routing probe computes per-layer means on eight training windows. It measures held-out loss with those fixed means and with uniform weights. The bigram probe measures the change after disabling the new input projection. The per-domain and paired results are in the respective `-pathways/complete.json` files. The protocol describes what these checks can establish.
@@ -470,8 +470,12 @@ This measures the FP32 norm of the projected pair vector divided by the norm of 
 After the 131.072M evaluation, the early gap between E and B had closed. We added a retrospective check on how the pair feature was used at each stage of learning. Unlike the final training comparison, these checkpoints were chosen in response to the initial results. Use the saved snapshots only. The intervention first recomputes ordinary development loss on the snapshot, then scores the same labels with the projection set to zero on an in-memory copy.
 
 ```bash
-python -m climb.intervene --snapshot snapshot-e01-bigram-73m-500m-0500
-python -m climb.intervene --snapshot snapshot-e01-bigram-73m-500m-1000
-python -m climb.intervene --snapshot snapshot-e01-bigram-73m-500m-2500
+python -m climb.intervene --by-exposure --snapshot snapshot-e01-bigram-73m-500m-0500
+python -m climb.intervene --by-exposure --snapshot snapshot-e01-bigram-73m-500m-1000
+python -m climb.intervene --by-exposure --snapshot snapshot-e01-bigram-73m-500m-2500
 CUDA_VISIBLE_DEVICES='' python -m climb.verify_probes --online snapshot-e01-bigram-73m-500m-0500-pathways snapshot-e01-bigram-73m-500m-1000-pathways snapshot-e01-bigram-73m-500m-2500-pathways
 ```
+
+With `--by-exposure`, set up the development groups through `python -m climb.pair_usage` before scoring. Each within-domain interval uses the same 8,192-token block size as the trained-model contrast. Disabling the feature affects the whole context. A change on an unseen adjacent pair can reflect features on preceding tokens and row sharing. The optional group estimates cannot attribute the loss change to an isolated token. Every group is defined by its count in the completed pretraining file, even on early checkpoints. The verifier rechecks the number of examples in each bucket and recovers the overall domain loss and difference by weighting the buckets.
+
+The local report exports `data/pair_norms.csv` and `data/pair_exposure.csv`. In the former, `median` is the per-position norm ratio. In the latter, `reference` and `candidate` are losses and `reference_model` and `model` identify the weights. Use the `contrast` column to separate changes between trained models from the loss of an existing feature at inference.
