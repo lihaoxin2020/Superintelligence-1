@@ -688,3 +688,18 @@ CUDA_VISIBLE_DEVICES="" python -m climb.verify --online r-online-fp8
 Each update logs generation and learning time, cumulative tokens, number of groups with unequal rewards, exact numbers of stopped and valid completions, gradient norms and the loss. Positions and labels count the sequences with nonzero policy advantage. The generation count includes every draw, including zero-advantage groups and the sampled stop when present. The verifier regrades the archived actions, reconstructs the optimizer cursor, checks the state and matches every numeric journal entry against W&B. The local archive uses 65535 as out-of-vocabulary padding. No prompt or answer is sent to the tracker.
 
 After both W&B checks pass, run `CUDA_VISIBLE_DEVICES="" python -m climb.policy_stats r-online-bf16 r-online-fp8` to compare the measured times. The comparison requires the same initial weights, code revision, prompt fingerprint, training settings and hardware model. It reports the whole loop and a second comparison that skips the first four batches. The latter still counts the time between updates. Use the generated `data/policies.csv` to inspect each measurement.
+
+### Timing fixed shapes for math training
+
+The optional `--flat-fit` path keeps the original ordered batches, prompt lengths and causal labels. It combines projections, resets positions at every example, isolates each one with variable-length attention and pads the unused end of the batch in separate segments with no loss. It compiles the model and the row-wise loss on one shape. This changes the kernels, their rounding and the amount of padding that reaches the output projection. The first update also includes compilation time.
+
+Use the same Git revision and GPU for both halves of this timing check. These commands discard all trained weights. The final comparison omits six warmup steps and checks all 56 steps against the batch plan. Allow time for W&B indexing before the online check.
+
+```bash
+PYTORCH_ALLOC_CONF=expandable_segments:True python -m climb.fit --name profile-b01-flat-ref --method math --source b01-token-73m-500m --lr 0.0002 --pools 'gsm*2,gsm_aug,math_aug' --profile-steps 56 --batch-tokens 12288 --loss-kernel
+PYTORCH_ALLOC_CONF=expandable_segments:True python -m climb.fit --name profile-b01-flat-var --method math --source b01-token-73m-500m --lr 0.0002 --pools 'gsm*2,gsm_aug,math_aug' --profile-steps 56 --batch-tokens 12288 --loss-kernel --flat-fit
+CUDA_VISIBLE_DEVICES='' python -m climb.fit_profile profile-b01-flat-ref profile-b01-flat-var
+CUDA_VISIBLE_DEVICES='' python -m climb.fit_profile profile-b01-flat-ref profile-b01-flat-var --online
+```
+
+This setting applies only to math supervision with `--loss-kernel`. Use the original execution path for the initial matched comparison of the document and token recipes and the two ways of extending the training data.

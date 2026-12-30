@@ -48,7 +48,7 @@ def load(name, online):
 def paired(a, b, warmup):
     cfg, rows, left = a
     trial, more, right = b
-    flags = ("loss_kernel", "route_kernel")
+    flags = ("loss_kernel", "route_kernel", "flat_fit")
     changed = [k for k in flags if cfg.get(k, False) != trial.get(k, False)]
     ensure(changed, "no kernel difference")
     ensure(

@@ -34,6 +34,7 @@ def offsets(ids, batch, seq, capacity=0):
 class Segments(NamedTuple):
     cu: torch.Tensor
     left: int
+    max_length: int = 0
 
     def attend_documents(self, q, k, v):
         from torch.nn.attention.varlen import varlen_attn
@@ -45,14 +46,15 @@ class Segments(NamedTuple):
         def flat(x):
             return x.transpose(1, 2).reshape(batch * seq, -1, dim)
 
+        maximum = self.max_length or seq
         out = varlen_attn(
             flat(q),
             flat(k),
             flat(v),
             self.cu,
             self.cu,
-            seq,
-            seq,
+            maximum,
+            maximum,
             window_size=(self.left, 0),
             enable_gqa=heads != k.shape[1],
         )

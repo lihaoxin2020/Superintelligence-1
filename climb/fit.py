@@ -33,6 +33,8 @@ def fit(a):
         raise ValueError("retention weight must be finite and nonnegative")
     if a.loss_kernel and a.method == "science":
         raise ValueError("loss kernel requires a math objective")
+    if a.flat_fit and (a.method != "math" or not a.loss_kernel):
+        raise ValueError("flat fitting requires --method math --loss-kernel")
     if a.name == a.source:
         raise ValueError("source weights are immutable")
     torch.manual_seed(a.seed)
@@ -69,6 +71,11 @@ def fit(a):
 
         enable(model)
     model.train()
+    packed = None
+    if a.flat_fit:
+        from climb.flat_fit import FlatFit
+
+        packed = FlatFit(model, a.batch_tokens, max(len(group) for _, group in tasks))
     opt = build_adamw(model, a.lr, weight_decay=0.0)
     start, seen, labels = 0, 0, 0
     if a.resume:
@@ -103,6 +110,8 @@ def fit(a):
         info.update(route_kernel=True)
     if a.loss_kernel:
         info.update(loss_kernel=True)
+    if a.flat_fit:
+        info.update(flat_fit=True)
     if a.method == "preference":
         info.update(beta=a.beta, reference=initial["sha256"])
     if replay is not None:
@@ -135,7 +144,9 @@ def fit(a):
             for g in opt.param_groups:
                 g["lr"] = lr
             with torch.autocast("cuda", dtype=torch.bfloat16):
-                if a.method in ("math", "rejection"):
+                if packed is not None:
+                    loss, stats, n, num_labels = packed(examples)
+                elif a.method in ("math", "rejection"):
                     # Use the same ordered groups as preference training. Forward only
                     # successful continuations and count only their positions and labels.
                     selected = [pair[0] for pair in examples] if a.method == "rejection" else examples
@@ -243,6 +254,11 @@ if __name__ == "__main__":
     ap.add_argument("--positive-weight", type=float, default=0.4)
     ap.add_argument("--route-kernel", action="store_true", help="Specialize five-block routing during fit")
     ap.add_argument("--loss-kernel", action="store_true", help="Use row-wise BF16 math cross entropy")
+    ap.add_argument(
+        "--flat-fit",
+        action="store_true",
+        help="Compile packed math batches with variable-length attention and combined input projections",
+    )
     ap.add_argument("--batch-tokens", type=int, default=12288)
     ap.add_argument("--save-every", type=int, default=500)
     ap.add_argument("--stop-after", type=int)
