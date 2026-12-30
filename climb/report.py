@@ -308,6 +308,7 @@ def assemble():
     fits = []
     shifts = []
     pathways = []
+    routing_weights = {}
     for folder in sorted(directory.iterdir()):
         if not (folder / "run.json").exists():
             continue
@@ -330,6 +331,8 @@ def assemble():
                     )
                 )
             if folder.name.endswith("-pathways") and "modes" in data:
+                if folder.name == "d01-attnres-73m-500m-pathways":
+                    routing_weights = data["statistics"]
                 for mode, entries in data["results"].items():
                     for domain, metrics in entries.items():
                         pathways.append(
@@ -436,6 +439,7 @@ def assemble():
         fits=fits,
         shifts=shifts,
         pathways=pathways,
+        routing_weights=routing_weights,
         cooldown=cooldown,
         reference=reference,
         benches=benches,

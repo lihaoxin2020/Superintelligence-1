@@ -227,10 +227,64 @@ def routing(data, out):
     f.save(out / "routing.svg")
 
 
+def routing_map(data, out):
+    """Mean normalized source weights for the five-block pilot."""
+    weights = data.get("routing_weights")
+    if not weights:
+        return
+    f = Figure(
+        826,
+        "Where each layer gets its input",
+        "Each column gives the mean weight in percent, measured on 16,384 training positions in model D.",
+    )
+
+    def cell(x, y, weight):
+        if not 0 <= weight <= 1.00001:
+            raise ValueError("routing weight outside unit interval")
+        m = min(1, weight**0.65)
+        rgb = [round(a + (b - a) * m) for a, b in zip((235, 242, 242), (18, 64, 112), strict=True)]
+        color = "#%02x%02x%02x" % tuple(rgb)
+        f.out.append(f'<rect x="{x}" y="{y}" width="40" height="32" rx="3" fill="{color}"/>')
+        f.text(x + 20, y + 22, str(round(weight * 100)), 16, INK if m < 0.58 else "#ffffff", 550, "middle")
+
+    for k, y, title in (("a", 120, "Attention input"), ("m", 407, "Feed-forward input")):
+        f.text(42, y + 12, title, 22, INK, 650)
+        for j in range(6):
+            f.text(42, y + 73 + 35 * j, "Embedding" if j == 0 else f"Block {j}", 17, INK)
+        for layer in range(20):
+            x = 152 + 43 * layer + 6 * (layer // 4)
+            f.text(x + 20, y + 40, layer + 1, 16, GRAY, 550, "middle")
+            v = weights[f"layers.{layer}.attn_res_{k}"]["mean"]
+            expected = (layer + (1 if k == "m" else 0) + 3) // 4 + 1
+            if len(v) != expected or not math.isclose(sum(v), 1, abs_tol=1e-5):
+                raise ValueError("inconsistent routing sources")
+            for j, w in enumerate(v):
+                cell(x, y + 51 + 35 * j, w)
+    f.line(42, 688, 1034, 688)
+    f.text(42, 725, "Final readout", 20, INK, 650)
+    for j, w in enumerate(weights["final_attn_res"]["mean"]):
+        x = 202 + j * 140
+        f.text(x, 724, "Embedding" if j == 0 else f"Block {j}", 16, INK)
+        cell(x + 89, 702, w)
+    f.text(
+        42,
+        775,
+        "Blocks span four layers each. The current block contributes the sum available so far. Blank cells are unavailable.",
+        17,
+    )
+    f.text(
+        42,
+        801,
+        "Columns are rounded independently. Greater weight does not establish greater causal importance.",
+        17,
+    )
+    f.save(out / "routing_weights.svg")
+
+
 def export(out):
     out.mkdir(parents=True, exist_ok=True)
     data = assemble()
-    for chart in (shares, throughput, curves, routing):
+    for chart in (shares, throughput, curves, routing, routing_map):
         chart(data, out)
 
 

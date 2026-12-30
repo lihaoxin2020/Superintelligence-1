@@ -35,3 +35,22 @@ def test_routing_panel_reuses_measurements_and_rejects_mixed_streams(tmp_path):
     runs[1]["data_hash"] = "y"
     with pytest.raises(ValueError, match="matched inputs"):
         routing(data, tmp_path)
+
+
+def test_map_counts_partial_blocks_and_embedding(tmp_path):
+    from climb.figures import routing_map
+
+    stats = {}
+    total = 6
+    for layer in range(20):
+        for mode in ("a", "m"):
+            n = layer // 4 + 1 + int(layer % 4 != 0 or mode == "m")
+            stats[f"layers.{layer}.attn_res_{mode}"] = {"mean": [1 / n] * n}
+            total += n
+    stats["final_attn_res"] = {"mean": [1 / 6] * 6}
+    routing_map({"routing_weights": stats}, tmp_path)
+    chart = ET.parse(tmp_path / "routing_weights.svg")
+    assert len(chart.findall(".//{*}rect")) == total + 1
+    stats["layers.8.attn_res_a"]["mean"] = [1.0]
+    with pytest.raises(ValueError, match="inconsistent routing"):
+        routing_map({"routing_weights": stats}, tmp_path)
