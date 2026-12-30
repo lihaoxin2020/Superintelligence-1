@@ -185,3 +185,16 @@ python -m climb.bench --source snapshot-a01-3500 --name bench16dynamic --micro 1
 ```
 
 For a new run, create a snapshot with `--snapshot-step 3500`. Its name is `snapshot-<run-name>-3500`. The two graph switches are mutually exclusive. The dynamic version requires cautious weight decay and additional VRAM for the persistent tensors.
+
+### Local inference bundles
+
+These commands save FP32 weights once per tied tensor, a small model configuration, the pinned tokenizer and source digests. Export reads a local completed run, checks its digest, reloads every tensor and verifies exact CPU logits. It does not upload anything. Use the same checkout to load the files. The format is native to this fork, including its optional bigram lookup.
+
+```bash
+python -m climb.portable export a01-si1-73m-500m --out ../Climb-Notes/weights
+python -m climb.portable generate ../Climb-Notes/weights/a01-si1-73m-500m 'The purpose of a telescope is' --tokens 64
+```
+
+For a chat-trained math checkpoint, add `--math` to wrap the prompt in the shared evaluation template. The default inference device is CPU. Optionally select `--device cuda` for BF16. A separate `latest.pt` in the run directory retains the training state.
+
+W&B can briefly report a finished run before it indexes its last records. If the online check reports a missing tail, check again after the server has caught up.
