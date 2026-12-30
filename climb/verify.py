@@ -45,6 +45,9 @@ def verify_steps(stream, cfg, rows, partial=False):
             step, steps, cfg["warmup_steps"], cfg["min_lr"] / cfg["lr"], cfg["cooldown_fraction"]
         )
         ensure(math.isclose(row["optim/lr"], expected), f"step {step} LR")
+        if "optim/muon_lr" in row or cfg.get("muon_lr", cfg["lr"]) != cfg["lr"]:
+            expected_muon = cfg["muon_lr"] * (expected / cfg["lr"])
+            ensure(math.isclose(row.get("optim/muon_lr", -1.0), expected_muon), f"step {step} Muon LR")
         for key in ["train/loss", "optim/grad_norm", "speed/step_s"]:
             ensure(math.isfinite(row[key]) and row[key] > 0, f"step {step} {key}")
         ensure(
@@ -67,6 +70,8 @@ def verify_server(run, rows):
     ensure(online.state == "finished", f"server state {online.state}")
     label_key = "train/labels" if "train/labels" in rows[-1] else "progress/labels"
     keys = ["progress/step", "progress/tokens", label_key, "optim/lr", "train/loss"]
+    if all("optim/muon_lr" in row for row in rows):
+        keys.append("optim/muon_lr")
     history = list(online.scan_history(keys=keys, page_size=500))
     ensure(len(history) == len(rows), f"W&B has {len(history)} rows, expected {len(rows)}")
     for step, (local, remote) in enumerate(zip(rows, history), 1):

@@ -53,3 +53,16 @@ def test_verify_rejects_mismatch(key):
     rows[-1][key] += 1
     with pytest.raises(ValueError):
         verify_steps(stream, cfg, rows)
+
+
+def test_require_muon_curve_when_peak_differs():
+    stream, cfg, rows = example()
+    cfg["muon_lr"] = cfg["lr"] * 4
+    with pytest.raises(ValueError, match="Muon LR"):
+        verify_steps(stream, cfg, rows)
+    for row in rows:
+        row["optim/muon_lr"] = row["optim/lr"] * 4
+    assert verify_steps(stream, cfg, rows) == 5
+    rows[-1]["optim/muon_lr"] = rows[-1]["optim/lr"]
+    with pytest.raises(ValueError, match="Muon LR"):
+        verify_steps(stream, cfg, rows)
