@@ -103,6 +103,7 @@ def get_sources(method, spec, *, use_cache=False):
         "gsm_aug",
         "math_aug",
         "stories",
+        "matched",
         "rephrased",
         "agreed",
         "supplement",

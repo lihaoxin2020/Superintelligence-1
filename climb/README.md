@@ -532,3 +532,26 @@ An option matches when its normalized words occur contiguously in the passage. T
 ### Rollout decoding speed
 
 See the [BF16 and FP8 KV cache experiment](CACHE.md) for matched decode measurements on the 73M release, input and storage checks, and online verification commands. This optional experiment is separate from the training and task-evaluation commands.
+
+### How much do the hosted stories buy?
+
+For this comparison prepare `stories`, `equations`, `rephrased` and `agreed` first. The commands below follow the [equal-budget comparison](DOWNSTREAM.md#matching-the-cost-of-the-extra-stories). The public comparison chooses whole training records without modifying tokens or assistant masks. It fails if the exact total number of labels cannot be matched. New wording from another teacher run can change the lengths.
+
+```bash
+CUDA_VISIBLE_DEVICES="" python -m climb.match_stories
+CUDA_VISIBLE_DEVICES="" python -m climb.check_math
+export PYTORCH_ALLOC_CONF=expandable_segments:True
+for extra in stories matched
+do
+    name="b01-math-$extra"
+    if [ "$extra" = matched ]; then name=b01-math-public; fi
+    python -m climb.fit --name "$name" --method math --source b01-token-73m-500m \
+        --lr 0.0002 --pools "gsm*2,gsm_aug,math_aug,$extra"
+    python -m climb.math_eval --source "$name" --suite dev
+    python -m climb.math_eval --source "$name" --suite proxy
+done
+python -m climb.paired mathdev b01-math-stories-math-dev b01-math-public-math-dev --clean
+python -m climb.paired mathproxy b01-math-stories-math-proxy b01-math-public-math-proxy
+```
+
+The receipt at `$SI_ROOT/audit/matched.json` reports source counts, the number of distinct public records and the largest per-step difference in supervised labels. The public control includes some questions already used in the common portion of supervised training. The synthetic arm uses multiple sets of numbers for each accepted template.
