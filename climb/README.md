@@ -297,6 +297,15 @@ CUDA_VISIBLE_DEVICES="" python -m climb.verify --online "${ids[@]}"
 python -m climb.rates "${ids[@]}"
 ```
 
+The additional rate trials keep the same 125M options and change only the name and the two peak rates. The selected pair gets two fresh 500M runs on the original quota stream. Here the five-block run also saves two intermediate states for a gradient diagnostic. Reuse B01 and D01 as controls.
+
+```bash
+python -m climb.pretrain --name g08-rates-73m-500m --recipe quota --group lr500 --micro 16 --dynamic-muon --lr 0.0048 --muon-lr 0.0024
+python -m climb.pretrain --name g09-routed-73m-500m --recipe quota --group lr500 --micro 16 --dynamic-muon --lr 0.0048 --muon-lr 0.0024 --attn-res-blocks 5 --route-kernel --pack-projections --snapshot-step 820 --snapshot-step 1205
+```
+
+After running `climb.verify --online` on the training runs, `climb.verify_eval --online` on their development science scores and `climb.paired text` on each model against B01, run `CUDA_VISIBLE_DEVICES="" python -m climb.confirm_rates`. It checks the shared data, batch, rates and schedule and writes `$SI_ROOT/audit/rate-confirmation.json`. The four models share each bootstrap draw. The contrast includes an implementation change in the five-block model.
+
 The longer run uses the separate extended pools. The two percentage tables in [long_mix.py](long_mix.py) allocate exactly 70% and 30% of training positions. This is a new mixture, so the difference from a 500M run will include both more data and changes in the data sources. The script verifies the packed file, scans all benchmark prompts, then independently scans the full math prompts and versions without their first token. Inspect the local summary and the short matches before training. Shared text can occur even after these checks.
 
 ```bash

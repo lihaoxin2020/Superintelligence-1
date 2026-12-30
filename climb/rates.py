@@ -22,11 +22,11 @@ EFFECTS = {
 STEPS = (250, 500, 750, 954)
 
 
-def study(blocks, seed=6281, reps=10000):
+def study(blocks, seed=6281, reps=10000, *, effects=EFFECTS):
     """Sample each text block once per draw for all four models, weighted by valid labels."""
     ensure(len(blocks) == 4, "expected four matched cells")
     rng = np.random.default_rng(seed)
-    coefficients = np.asarray(list(EFFECTS.values()))
+    coefficients = np.asarray(list(effects.values()))
     points, samples = {}, {}
     for domain in DEV:
         scores = np.asarray([x[domain] for x in blocks], dtype=np.float64)
@@ -41,7 +41,7 @@ def study(blocks, seed=6281, reps=10000):
         samples[domain] = (draws @ delta.T) / (draws @ labels)[:, None]
     points["mean"] = np.mean(list(points.values()), axis=0)
     samples["mean"] = np.mean(list(samples.values()), axis=0)
-    return {k: {d: interval(samples[d][:, i], points[d][i]) for d in points} for i, k in enumerate(EFFECTS)}
+    return {k: {d: interval(samples[d][:, i], points[d][i]) for d in points} for i, k in enumerate(effects)}
 
 
 def gradients(values, clip):
