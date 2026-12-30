@@ -281,10 +281,75 @@ def routing_map(data, out):
     f.save(out / "routing_weights.svg")
 
 
+def pair_penalty(data, out):
+    rows = [
+        r
+        for r in data.get("pair_exposure", [])
+        if r["model"] == "e01-bigram-73m-500m" and r["contrast"] == "lookup disabled minus enabled"
+    ]
+    if not rows:
+        return
+    groups = ("no_history", "unseen", "1_to_9", "10_to_99", "100_to_999", "1000_plus")
+    labels = ("No prior token", "Zero", "1–9", "10–99", "100–999", "1,000+")
+    names = ("WikiText", "FineWeb-Edu", "FineMath", "Stack V2 Edu")
+    domains = ("wikitext", "fineweb_edu", "finemath", "stackv2_edu")
+    if len(rows) != len(groups) * len(domains):
+        raise ValueError("incomplete pair lookup result")
+    values = {(r["group"], r["domain"]): r for r in rows}
+    f = Figure(
+        704,
+        "Removing the lookup hurt most after common pairs",
+        "Increase in held-out loss, in nats per label, after disabling the learned pair feature in the final E model.",
+    )
+    for i, s in enumerate(names):
+        x = 50 + 245 * i
+        f.dot(x, 129, COLORS[i], 7)
+        f.text(x + 17, 136, s, 20, COLORS[i], 650)
+    step = 0.02
+    top = max(1, math.ceil(max(r["high"] for r in rows) / step))
+    bottom = min(0, math.floor(min(r["low"] for r in rows) / step))
+
+    def y(value):
+        return 535 - 350 * (value / step - bottom) / (top - bottom)
+
+    for j in range(bottom, top + 1):
+        pos = y(j * step)
+        f.line(107, pos, 1035, pos, GRAY if j == 0 else LINE, 2 if j == 0 else 1)
+        f.text(89, pos + 6, f"{j*step:.2f}", 17, GRAY, 400, "end")
+    for i, key in enumerate(groups):
+        mid = 187 + i * 153
+        count = 0
+        for j, domain in enumerate(domains):
+            d = values[(key, domain)]
+            count += d["labels"]
+            x = mid + (j - 1.5) * 22
+            yl, yh = y(d["low"]), y(d["high"])
+            f.line(x, yl, x, yh, COLORS[j], 2)
+            for h in (yl, yh):
+                f.line(x - 5, h, x + 5, h, COLORS[j], 2)
+            f.dot(x, y(d["delta"]), COLORS[j], 6)
+        f.text(mid, 568, labels[i], 17, INK, 650, "middle")
+        f.text(mid, 593, f"{count:,}", 16, GRAY, 400, "middle")
+    f.line(42, 618, 1036, 618)
+    f.text(
+        42,
+        650,
+        "Bold labels give the number of times the pair appeared in training. Counts below are scored positions.",
+        18,
+    )
+    f.text(
+        42,
+        678,
+        "Whiskers show 95% paired intervals from resampling 8,192-token passages within each domain.",
+        18,
+    )
+    f.save(out / "pair_penalty.svg")
+
+
 def export(out):
     out.mkdir(parents=True, exist_ok=True)
     data = assemble()
-    for chart in (shares, throughput, curves, routing, routing_map):
+    for chart in (shares, throughput, curves, routing, routing_map, pair_penalty):
         chart(data, out)
 
 

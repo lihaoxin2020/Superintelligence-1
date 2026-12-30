@@ -127,3 +127,29 @@ def test_feature_report_separates_control_and_intervention(tmp_path, monkeypatch
     (path / "complete.json").write_text(json.dumps(receipt))
     with pytest.raises(ValueError, match="group mismatch"):
         report.pair_features()
+
+
+def test_pair_penalty_figure_uses_only_final_inference_comparison(tmp_path):
+    import xml.etree.ElementTree as tree
+    from climb.figures import pair_penalty
+    from climb.runtime import DEV
+
+    rows = [
+        dict(
+            model="e01-bigram-73m-500m",
+            contrast="lookup disabled minus enabled",
+            group=g,
+            domain=k,
+            low=-0.01,
+            high=0.04,
+            delta=0.02,
+            labels=100,
+        )
+        for g in BINS
+        for k in DEV
+    ]
+    pair_penalty({"pair_exposure": [*rows, {**rows[0], "contrast": "trained models"}]}, tmp_path)
+    doc = tree.parse(tmp_path / "pair_penalty.svg")
+    assert len(doc.findall(".//{*}circle")) == 28
+    with pytest.raises(ValueError, match="incomplete"):
+        pair_penalty({"pair_exposure": rows[:-1]}, tmp_path)
