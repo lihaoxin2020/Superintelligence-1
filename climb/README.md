@@ -355,3 +355,14 @@ CUDA_VISIBLE_DEVICES="" python -m climb.check_math
 The diagnostic reads only development outputs. It reports how often any eight consecutive words, numbers, math commands or punctuation marks repeat at least four times. It also checks a subset of simple arithmetic statements. An answer can be correct even when a step looks inconsistent. These flags have no effect on test scores.
 
 The optional pool `equations` is a paired replacement for `gsm`. It has exactly the same 6,961 prompts in the same order, down to the chat effort setting. Use it *in place of* `gsm` for the solution-length comparison. Check every annotated calculation with exact rational arithmetic and require the last result to equal the reference answer. If any check fails or the new solution would be longer, retain the original. This shortened 6,453 responses and reduced the assistant label count from 794,805 to 419,336. The two corpora share all questions. Adding the record counts would double-count them. Changing sequence length also changes batching and the number of updates at fixed epochs.
+
+### Timing a larger microbatch on a new architecture
+
+Use a saved pretraining checkpoint at step 250, followed by at least 34 full training updates. To preserve that step directly in a new run, pass `--snapshot-step 250` to pretraining. A hard link to the completed file before the next atomic save serves the same purpose.
+
+```bash
+python -m climb.bench --name bench-d01-m8 --source snapshot-d01-attnres-73m-500m-0250 --micro 8 --dynamic-muon --warmup 4 --measure 30
+CUDA_VISIBLE_DEVICES="" python -m climb.compare_replay d01-attnres-73m-500m bench-d01-m8
+```
+
+The comparison checks checkpoint, original run, data hashes and both token cursors before reporting throughput. It compares steps 255–284 in the original journal with the corresponding 30 replay updates. The replay uses a private copy of the weights and optimizer. A speed ratio compares everything that changed between those two configurations. Check the optimizer and attention flags as well as the batch size. Memory peaks cover the whole process up to the end of the interval, including warmup.
