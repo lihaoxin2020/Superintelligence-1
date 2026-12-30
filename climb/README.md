@@ -528,3 +528,7 @@ CUDA_VISIBLE_DEVICES='' python -m climb.evidence verify --online released r01-sc
 ```
 
 An option matches when its normalized words occur contiguously in the passage. The simple rule assigns equal probability to every match, or one quarter to each option if nothing matches. Its score is an expectation. Replacement preserves the multiset of nonempty passages. Original blank passages remain blank. The paired difference in gains is the gain from supervision with the original support minus that gain under the modified prompt. Confidence intervals resample questions while keeping all four decisions for each question together. A single permutation cannot describe variability over replacement passages.
+
+### Rollout decoding speed
+
+See the [BF16 and FP8 KV cache experiment](CACHE.md) for matched decode measurements on the 73M release, input and storage checks, and online verification commands. This optional experiment is separate from the training and task-evaluation commands.

@@ -19,7 +19,6 @@ class StaticAttention(nn.Module):
 
     def forward(self, x, rope, *, pos_ids, v0, **_):
         a = self.base
-        cache = self.batch
         b = x.shape[0]
         q = a.q_proj(x).view(b, a.n_heads, 1, a.head_dim)
         k = a.k_proj(x).view(b, a.n_kv_heads, 1, a.head_dim)
@@ -31,21 +30,27 @@ class StaticAttention(nn.Module):
             v = (1.0 - lam) * v + lam * v0
         q = rope(a.q_norm(q), pos_ids=pos_ids)
         k = rope(a.k_norm(k), pos_ids=pos_ids)
+        query = q.reshape(b, a.n_kv_heads, a.n_rep, a.head_dim)
+        attended = self.attend(query, k, v)
+        attended = attended.reshape(b, 1, a.n_heads, a.head_dim)
+        if a.use_gate:
+            attended = attended * a.g_proj(x).unsqueeze(-1).sigmoid()
+        return a.o_proj(attended.flatten(2)), v0, None
+
+    def attend(self, query, k, v):
+        cache, a = self.batch, self.base
         keys, vals = cache.slots[a.layer_idx]
         keys.index_copy_(2, cache.cursor, k)
         vals.index_copy_(2, cache.cursor, v)
         mask = cache.local if a.window else cache.valid
         # All query heads in the group have the same single position and visibility.
         # Treat them as a short query axis to avoid repeating K/V four times.
-        query = q.reshape(b, a.n_kv_heads, a.n_rep, a.head_dim)
-        attended = F.scaled_dot_product_attention(query, keys, vals, attn_mask=mask, dropout_p=0.0)
-        attended = attended.reshape(b, 1, a.n_heads, a.head_dim)
-        if a.use_gate:
-            attended = attended * a.g_proj(x).unsqueeze(-1).sigmoid()
-        return a.o_proj(attended.flatten(2)), v0, None
+        return F.scaled_dot_product_attention(query, keys, vals, attn_mask=mask, dropout_p=0.0)
 
 
 class Decoder:
+    attention_impl = StaticAttention
+
     def __init__(self, model, batch, capacity, *, graph=True, temperature=0, stops=(32000, 32007)):
         self.model = model.eval()
         weight = next(model.parameters())
@@ -68,8 +73,16 @@ class Decoder:
         self.previous = torch.zeros_like(self.token)
         self.done = torch.zeros_like(self.positions, dtype=torch.bool)
         shape = (batch, cfg.n_kv_heads, capacity, cfg.d_model // cfg.n_heads)
-        self.slots = [(weight.new_zeros(shape), weight.new_zeros(shape)) for _ in model.layers]
-        self.attentions = [StaticAttention(layer.attn, self) for layer in self.model.layers]
+        self.slots = self.allocate(weight, shape)
+        self.attentions = [self.attention_impl(layer.attn, self) for layer in self.model.layers]
+
+    def allocate(self, weight, shape):
+        return [(weight.new_zeros(shape), weight.new_zeros(shape)) for _ in self.model.layers]
+
+    def write_prefill(self, past, length, start=0):
+        for (k, v), (kb, vb) in zip(past, self.slots, strict=True):
+            kb[start : start + len(k), :, :length].copy_(k)
+            vb[start : start + len(v), :, :length].copy_(v)
 
     @contextmanager
     def use_cache(self):
@@ -121,9 +134,7 @@ class Decoder:
             )
         finally:
             handle.remove()
-        for (k, v), (kb, vb) in zip(past, self.slots, strict=True):
-            kb[:, :, :length].copy_(k)
-            vb[:, :, :length].copy_(v)
+        self.write_prefill(past, length)
         self.previous.copy_(prompt[:, -1:])
         self.accept(logits)
         return logits

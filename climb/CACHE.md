@@ -15,3 +15,31 @@ Measure a sequence of decode steps near a fixed context limit. Keep the same kno
 At minimum include a short context at batch 128, a larger batch at that context and a 2,048-token case. Measure distributions at matched positions by checking top-one agreement and forward KL relative to the existing BF16 decoder. Report agreement between the two specialized variants too. The next model input comes from the same training file in all cases, so these measurements do not compound sampling divergence or count a shorter output as a speed gain.
 
 The result measures decode throughput on the stated workload. It cannot predict end-to-end RL speed, pass rates, or convergence. Do not use its output as additional supervised data. No official test examples enter the benchmark.
+
+## Reproduce
+
+Follow the [setup instructions](README.md) through preparation of the quota stream and the released model. Use an Ada or newer GPU with native E4M3 conversion and space for all three caches. The configurations below target a 24 GiB RTX 4090. Give each rerun a fresh name.
+
+```bash
+python -m pytest -q tests/test_cache_bench.py tests/test_kv_kernel.py
+TRITON_INTERPRET=1 CUDA_VISIBLE_DEVICES="" python -m pytest -q tests/test_kv_kernel.py
+python -m climb.cache_bench --name kv-128x512 --batch 128 --capacity 512
+python -m climb.cache_bench --name kv-512x512 --batch 512 --capacity 512
+python -m climb.cache_bench --name kv-128x2048 --batch 128 --capacity 2048
+python -m climb.cache_bench --name kv-256x2048 --batch 256 --capacity 2048
+python -m climb.cache_bench --name kv-1024x512 --batch 1024 --capacity 512
+python -m climb.cache_bench --name kv-16x512 --batch 16 --capacity 512
+```
+
+Allow W&B to finish indexing the runs. Then check the training-stream digest, model digest, exact input subset, timing order, per-round metrics and summaries. The online flag also reads back every timing record and the result from W&B.
+
+```bash
+for shape in 128x512 512x512 128x2048 256x2048 1024x512 16x512
+do
+    CUDA_VISIBLE_DEVICES="" python -m climb.cache_bench --name "kv-$shape" --verify --online
+done
+```
+
+Start with a shared prefix, then warm up for 16 tokens and time the final 144 tokens in nine 16-token blocks. The 512 setting therefore covers attention lengths 369–512. At 2,048 it covers 1,905–2,048. Each method goes first three times, second three times and last three times. All three compute the full output projection and argmax, and copy the prescribed next input on device. Compare distributions at the last position of each block. These are correlated observations from the same sequences.
+
+Report total decoded positions divided by total measured time. For a fixed workload the field `fp8_vs_bf16/speedup` is the BF16 elapsed time divided by the FP8 elapsed time, minus one. For each position the BF16 cache holds 20 layers × 2 arrays × 2 KV heads × 64 elements × 2 bytes = 10,240 bytes. E4M3 stores 64 bytes plus a two-byte scale per vector, or 5,280 bytes per position. All layers have full-capacity allocations even when only a local window is read. The peak allocation metric includes all three methods, prefill and comparison buffers together. It cannot estimate memory available in a single-backend deployment.
