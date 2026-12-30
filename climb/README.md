@@ -563,3 +563,5 @@ Run `CUDA_VISIBLE_DEVICES="" python -m climb.repetition` after preparing the bas
 For each width the audit draws 131,072 distinct starting positions uniformly from all valid spans that fit inside one document. It checks whether an earlier document contains the same sequence of token IDs. The scanner compares bytes before accepting a match and the Python caller checks all nontrivial matches again. Replaying the original source choices and checking their document and token totals identifies the sources of both copies. If the first identical copy was in the same document, only the separate within-document count increases. No test data are used.
 
 These statistics describe repeated windows. They cannot be interpreted as the share of redundant training tokens or the number of duplicate documents. See [the sampling plan](PROTOCOL.md#repeated-passages-within-one-training-stream).
+
+See the [10B curation plan](SCALING.md) for a prospective larger mixture and the difference between its source targets and the 2.5B input file. Choose **Proposal** in the dashboard's data table to inspect the targets and the minimum additional supply needed from each dataset.

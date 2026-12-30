@@ -99,8 +99,12 @@ footer{margin-top:44px;border-top:1px solid var(--border);padding-top:13px}
 <section id="recipes" hidden><div class="info"><h2>Training data by source</h2>
 <select aria-label="Choose a training stream" id="recipe"></select></div>
 <p>Each column shows the fraction of input positions in that phase or in the full stream. The first phase covers 70% of positions. Dataset links open the pinned source. A prepared stream may still be waiting for training.</p>
-<div class="scroll"><table><thead><tr><th>Source</th><th>Phase 1</th><th>Phase 2</th><th>Overall</th><th>Positions</th><th>Documents</th></tr></thead><tbody id="mixrows"></tbody></table></div>
-<p class="fine">The document-order control retains the baseline total for every source. <a href="data/recipes.csv" download>Download phase counts and stream digests</a></p></section>
+<div class="scroll"><table><thead><tr><th>Source</th><th>Phase 1</th><th>Phase 2</th><th>Overall</th><th>Positions</th><th id="mixquantity">Documents</th></tr></thead><tbody id="mixrows"></tbody></table></div>
+<p id="mixplan" class="fine" hidden></p><p class="fine">The document-order control retains the baseline total for every source. <a href="data/recipes.csv" download>Download phase counts and stream digests</a></p></section>
+<section id="repeats" hidden><div class="info"><h2>Have these words appeared before?</h2><select aria-label="Passage length" id="spanwidth"><option value="16">16 tokens</option><option value="64" selected>64 tokens</option><option value="256">256 tokens</option></select></div>
+<p>We sampled 131,072 passages from each training file at each length. The main rate counts exact matches in an earlier document. The last column counts passages whose first appearance was earlier in the same document instead.</p>
+<div class="scroll"><table><thead><tr><th>Stream</th><th>Earlier document</th><th>95% interval</th><th>Same source</th><th>Other source</th><th>Within document</th></tr></thead><tbody id="repeatrows"></tbody></table></div>
+<p class="fine">Sampling is uniform over eligible starting positions. Each rate uses all sampled windows in that row as the denominator. Wilson intervals describe sampling error for a fixed file. <a href="data/repetition.csv" download>Sources and counts</a> · <a href="data/cross_source.csv" download>First matches across sources</a></p></section>
 <section id="gpu"><h2>Faster updates on the 4090</h2>
 <p id="gpuintro"></p>
 <div class="scroll"><table><thead><tr><th>Microbatch × accumulation</th><th>Muon update</th><th>Tokens/s</th><th>Change</th><th>Peak GiB</th></tr></thead><tbody id="gpur"></tbody></table></div>
@@ -236,13 +240,30 @@ if(report.recipes?.length){
  el('recipes').hidden=false;
  const choices=new Map(report.recipes.map(r=>[r.stream,r.label]));
  for(const [stream,title] of choices)el('recipe').append(new Option(title,stream));
+ if(report.plan_10b?.length)el('recipe').append(new Option('Proposal · 10B, untrained','proposal'));
  function sourceTable(){
-  const rows=report.recipes.filter(r=>r.stream===el('recipe').value);
+  const proposal=el('recipe').value==='proposal';
+  const rows=proposal?report.plan_10b:report.recipes.filter(r=>r.stream===el('recipe').value);
   el('mixrows').replaceChildren();
-  for(const x of rows)el('mixrows').insertAdjacentHTML('beforeend',tr([link(x.url,x.dataset),...['phase1_pct','phase2_pct','total_pct'].map(k=>fmt(x[k],2)+'%'),fmt(x.tokens),fmt(x.documents)]));
+  el('mixquantity').textContent=proposal?'Minimum shortfall':'Documents';
+  el('mixplan').hidden=!proposal;
+  if(proposal){
+   const needed=rows.reduce((t,r)=>t+r.minimum_shortfall,0);
+   el('mixplan').innerHTML='Proposed for a future 10B run. We would need at least '+fmt(needed)+' more usable positions beyond the current source pools, before removing overlaps across datasets. The proposal holds generated exercises at 30M and moves the balance to Cosmopedia v2 textbooks. <a href="data/plan_10b.csv" download>Download the targets</a>';
+  }
+  for(const x of rows)el('mixrows').insertAdjacentHTML('beforeend',tr([link(x.url,x.dataset),...['phase1_pct','phase2_pct','total_pct'].map(k=>fmt(x[k],2)+'%'),fmt(proposal?x.target:x.tokens),fmt(proposal?x.minimum_shortfall:x.documents)]));
  }
  el('recipe').onchange=sourceTable;
  sourceTable();
+}
+if(report.repetition?.length){
+ el('repeats').hidden=false;
+ const drawRepeats=()=>{
+   const n=Number(el('spanwidth').value);
+   const rows=report.repetition.filter(r=>r.source==='all'&&r.width===n);
+   el('repeatrows').innerHTML=rows.map(r=>tr([esc(r.label),pct(r.share),pct(r.low)+' – '+pct(r.high),pct(r.same_source/r.n),pct(r.other_source/r.n),pct(r.within_document/r.n)])).join('');
+ };
+ el('spanwidth').onchange=drawRepeats;drawRepeats();
 }
 if(report.benches.length){
  const base=report.benches[0].tps,max=Math.max(...report.benches.map(x=>x.tps));

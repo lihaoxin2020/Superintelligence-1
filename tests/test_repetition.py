@@ -86,3 +86,30 @@ def test_first_positions_on_every_start_and_across_read_boundary(tmp_path):
     stream.tofile(path)
     starts = np.array([offset, len(stream) - 256])
     assert first_positions(binary, path, stream, starts, 256, tmp_path).tolist() == [offset, offset]
+
+
+def test_report_checks_sources_and_stream_hash(tmp_path, monkeypatch):
+    import json
+
+    from climb import report
+
+    monkeypatch.setattr(report, "ROOT", tmp_path)
+    folder = tmp_path / "audit" / "repetition"
+    folder.mkdir(parents=True)
+    path = folder / "sample.json"
+    recipes = [dict(stream="sample", label="pilot", sha256="verified")]
+    names = np.array(["a", "b"])
+    rows, transfers = summarize(
+        np.array([0, 100, 200]), names, np.array([0, 100]), np.array([0, 1]), np.array([0, 0])
+    )
+    item = dict(stream="sample", sha256="verified", width=64, groups=rows, pairs=transfers, eligible=72)
+    path.write_text(json.dumps(item))
+    counts, earlier = report.passages(recipes)
+    assert len(counts) == 3
+    assert len(earlier) == 1 and earlier[0]["n"] == 1
+    with pytest.raises(ValueError, match="unverified"):
+        report.passages([dict(recipes[0], sha256="different")])
+    item["groups"]["all"]["earlier_doc"] = 0
+    path.write_text(json.dumps(item))
+    with pytest.raises(ValueError, match="count"):
+        report.passages(recipes)

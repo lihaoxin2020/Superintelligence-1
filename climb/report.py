@@ -267,6 +267,75 @@ def recipe_data():
     return records
 
 
+def ten_billion_plan(recipes):
+    """A proposed allocation. No source files or training inputs are created."""
+    stream = "extended-2500000000-1337"
+    selection = [r for r in recipes if r["stream"] == stream]
+    if not selection:
+        return []
+    manifest = read(ROOT / "corpus" / stream / "manifest.json")
+    output = []
+    for row in selection:
+        source = row["source"]
+        phase1, phase2 = 4 * row["phase1"], 4 * row["phase2"]
+        # Keep the number of templated exercises at the tested file's allocation.
+        if source == "procedural":
+            phase2 -= 90_000_000
+        elif source == "cosmo2":
+            phase2 += 90_000_000
+        total = phase1 + phase2
+        if not 0 <= phase2 <= 3_000_000_000:
+            raise ValueError("invalid second phase in proposed plan")
+        supply = manifest["pools"][source]["tokens"]
+        output.append(
+            dict(
+                source=source,
+                dataset=row["dataset"],
+                url=row["url"],
+                phase1=phase1,
+                phase2=phase2,
+                target=total,
+                phase1_pct=phase1 / 70_000_000,
+                phase2_pct=phase2 / 30_000_000,
+                total_pct=total / 100_000_000,
+                available_before_cross_source_check=supply,
+                minimum_shortfall=max(0, total - supply),
+            )
+        )
+    if (
+        sum(r["phase1"] for r in output) != 7_000_000_000
+        or sum(r["phase2"] for r in output) != 3_000_000_000
+    ):
+        raise ValueError("proposed budget mismatch")
+    return sorted(output, key=lambda r: -r["target"])
+
+
+def passages(recipes):
+    """Only expose data associated with the same verified training streams."""
+    identities = {r["stream"]: (r["sha256"], r["label"]) for r in recipes}
+    counts, transfers = [], []
+    for path in sorted((ROOT / "audit" / "repetition").glob("*.json")):
+        record = read(path)
+        key = record["stream"]
+        sha, label = identities[key]
+        if sha != record["sha256"]:
+            raise ValueError("unverified repetition scan")
+        header = dict(stream=key, label=label, width=record["width"], sha256=sha)
+        groups = record["groups"]
+        for field in ("n", "earlier_doc", "same_source", "other_source", "within_document"):
+            if groups["all"][field] != sum(v[field] for k, v in groups.items() if k != "all"):
+                raise ValueError("window count mismatch")
+        if sum(t["n"] for t in record["pairs"]) != groups["all"]["other_source"]:
+            raise ValueError("cross-source counts")
+        for source, row in groups.items():
+            counts.append(dict(**header, source=source, eligible_in_stream=record["eligible"], **row))
+        for pair in record["pairs"]:
+            transfers.append(dict(**header, **pair))
+    for rows in (counts, transfers):
+        rows.sort(key=lambda r: (r["width"], r["stream"]))
+    return counts, transfers
+
+
 def microbatch_replays():
     """Only compare microbatch sizes for replays with the same kernel and optimizer path."""
     out = []
@@ -455,6 +524,8 @@ def decode_records():
 
 def assemble():
     support, support_effects = science_support()
+    recipes = recipe_data()
+    repeated, transfers = passages(recipes)
     directory = ROOT / "runs"
     experiments = []
     evaluations = []
@@ -597,7 +668,10 @@ def assemble():
         replays=microbatch_replays(),
         profiles=verified_profiles(),
         fit_profiles=verified_profiles("fit_profiles"),
-        recipes=recipe_data(),
+        recipes=recipes,
+        plan_10b=ten_billion_plan(recipes),
+        repetition=repeated,
+        cross_source=transfers,
         experiments=experiments,
         effects=pair_records(),
         fits=fits,
@@ -651,6 +725,9 @@ def export(out):
         "cooldown",
         "devices",
         "recipes",
+        "plan_10b",
+        "repetition",
+        "cross_source",
         "replays",
         "profiles",
         "fit_profiles",

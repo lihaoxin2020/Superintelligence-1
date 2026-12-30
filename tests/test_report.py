@@ -21,7 +21,6 @@ def test_short_segment_can_restart_with_longer_first_update():
     assert loop_timing(rows, {1}) == [3, 53]
 
 
-
 def test_only_observed_steps_are_compared_in_event_histories():
     from climb.verify import check_history
 
@@ -40,3 +39,32 @@ def test_only_observed_steps_are_compared_in_event_histories():
         check_history([{"progress/step": 2, "time/checkpoint_s": 15.0}], rows, keys)
     with pytest.raises(ValueError, match="mismatch at 2"):
         check_history([{"progress/step": 3, "time/checkpoint_s": 17.0}], rows, keys)
+
+
+def test_ten_billion_is_a_proposal_separate_from_training(tmp_path, monkeypatch):
+    import json
+    from climb import report
+
+    monkeypatch.setattr(report, "ROOT", tmp_path)
+    key = "extended-2500000000-1337"
+    folder = tmp_path / "corpus" / key
+    folder.mkdir(parents=True)
+    supply = {"big": 2_500_000_000, "procedural": 40_000_000, "cosmo2": 300_000_000}
+    pools = {k: {"tokens": n} for k, n in supply.items()}
+    (folder / "manifest.json").write_text(json.dumps(dict(pools=pools)))
+    recipes = [
+        dict(stream=key, source=k, dataset=k, url="", phase1=a, phase2=b)
+        for k, a, b in [
+            ("big", 1_575_000_000, 675_000_000),
+            ("cosmo2", 175_000_000, 45_000_000),
+            ("procedural", 0, 30_000_000),
+        ]
+    ]
+    targets = {r["source"]: r for r in report.ten_billion_plan(recipes)}
+    assert sum(t["target"] for t in targets.values()) == 10_000_000_000
+    assert targets["cosmo2"]["target"] == 970_000_000
+    assert targets["procedural"]["target"] == 30_000_000
+    assert targets["procedural"]["minimum_shortfall"] == 0
+    assert targets["cosmo2"]["minimum_shortfall"] == 670_000_000
+    assert recipes[1]["phase2"] == 45_000_000
+    assert report.ten_billion_plan([]) == []
