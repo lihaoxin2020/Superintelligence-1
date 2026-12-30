@@ -49,3 +49,45 @@ def test_require_finite_timings():
     for x in ([], [0, 1], [float("nan")]):
         with pytest.raises(ValueError):
             summarize(x, 131072)
+
+
+def test_display_only_like_for_like_microbatch_replays(tmp_path, monkeypatch):
+    import json
+    from climb import report
+
+    monkeypatch.setattr(report, "ROOT", tmp_path)
+    directory = tmp_path / "audit" / "replays"
+    directory.mkdir(parents=True)
+    source = tmp_path / "runs" / "pilot"
+    source.mkdir(parents=True)
+    (source / "training.json").write_text(json.dumps({"args": {"compile": True, "dynamic_muon": True}}))
+    base = dict(
+        name="pilot", steps=30, captured_steps=30, micro=4, aggregate_tps=100, peak_gib=9, reserved_gib=10
+    )
+    new = dict(
+        name="trial",
+        url="local",
+        micro=8,
+        aggregate_tps=101,
+        peak_gib=18,
+        reserved_gib=20,
+        dynamic_muon=True,
+        varlen_capacity=None,
+    )
+    data = dict(
+        reference=base,
+        replay=new,
+        measured_tokens=30 * 131072,
+        checkpoint="abc",
+        start_step=255,
+        end_step=284,
+        speedup=0.01,
+        median_speedup=0.02,
+        max_loss_gap=0.001,
+    )
+    file = directory / "experiment.json"
+    file.write_text(json.dumps(data))
+    assert report.microbatch_replays()[0]["replay_tps"] == 101
+    for change in ({"micro": 4}, {"dynamic_muon": False}, {"varlen_capacity": 80}):
+        file.write_text(json.dumps({**data, "replay": {**new, **change}}))
+        assert not report.microbatch_replays()

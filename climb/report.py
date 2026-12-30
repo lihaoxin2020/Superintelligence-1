@@ -225,6 +225,47 @@ def recipe_data():
     return records
 
 
+def microbatch_replays():
+    """Only compare microbatch sizes for replays with the same kernel and optimizer path."""
+    out = []
+    for file in sorted((ROOT / "audit" / "replays").glob("*.json")):
+        record = read(file)
+        base, trial = record["reference"], record["replay"]
+        if base["micro"] == trial["micro"] or trial.get("varlen_capacity") is not None:
+            continue
+        setup = read(ROOT / "runs" / base["name"] / "training.json")["args"]
+        if not (
+            setup["compile"]
+            and setup.get("dynamic_muon")
+            and trial.get("dynamic_muon")
+            and base["captured_steps"] == base["steps"]
+        ):
+            continue
+        out.append(
+            dict(
+                source=base["name"],
+                replay=trial["name"],
+                url=trial["url"],
+                start=record["start_step"],
+                end=record["end_step"],
+                measured_tokens=record["measured_tokens"],
+                checkpoint=record["checkpoint"],
+                before=base["micro"],
+                after=trial["micro"],
+                base_tps=base["aggregate_tps"],
+                replay_tps=trial["aggregate_tps"],
+                speedup=record["speedup"],
+                median_speedup=record["median_speedup"],
+                max_loss_gap=record["max_loss_gap"],
+                base_peak=base["peak_gib"],
+                replay_peak=trial["peak_gib"],
+                base_reserved=base["reserved_gib"],
+                replay_reserved=trial["reserved_gib"],
+            )
+        )
+    return out
+
+
 def assemble():
     directory = ROOT / "runs"
     experiments = []
@@ -336,6 +377,7 @@ def assemble():
     return dict(
         generated=datetime.now(timezone.utc).isoformat(),
         devices=devices,
+        replays=microbatch_replays(),
         recipes=recipe_data(),
         experiments=experiments,
         effects=pair_records(),
@@ -364,7 +406,7 @@ def export(out):
         folder / "pretraining.csv",
         [{k: v for k, v in run.items() if k not in ("train", "val")} for run in data["experiments"]],
     )
-    for key in ("effects", "fits", "shifts", "cooldown", "devices", "recipes"):
+    for key in ("effects", "fits", "shifts", "cooldown", "devices", "recipes", "replays"):
         csv_file(folder / (key + ".csv"), data[key])
     csv_file(folder / "gpu.csv", data["benches"])
     csv_file(folder / "sampling.csv", data["shares"])

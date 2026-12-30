@@ -79,6 +79,10 @@ footer{margin-top:44px;border-top:1px solid var(--border);padding-top:13px}
 <p id="gpuintro"></p>
 <div class="scroll"><table><thead><tr><th>Microbatch × accumulation</th><th>Muon update</th><th>Tokens/s</th><th>Change</th><th>Peak GiB</th></tr></thead><tbody id="gpur"></tbody></table></div>
 <p class="fine">The benchmark replays checkpoint 500. Four warmup updates precede 30 timed updates per setting. All variants process 131,072 positions per update, including the same data, loss masks and optimizer work.</p><p id="coolnote"></p></section>
+<section id="replays" hidden><h2>Does a larger microbatch help?</h2>
+<p>The original training run and its replay start from the same checkpoint. Each row compares the same measured updates. The number of sequences per optimizer update stays at 64.</p>
+<div class="scroll"><table><thead><tr><th>Replay · W&amp;B</th><th>Steps</th><th>Microbatch</th><th>Tokens/s</th><th>Change</th><th>Tensor GiB</th><th>Reserved GiB</th></tr></thead><tbody id="replayrows"></tbody></table></div>
+<p class="fine">The arrow points from the original to the replay. Memory peaks include warmup. <a href="data/replays.csv" download>Download the measurements</a></p></section>
 <section id="device" hidden><h2>What the 4090 used</h2>
 <p>These W&amp;B samples cover the full device during each run, including evaluations and saves. Peak device memory includes other applications and cached blocks. Peak tensor memory counts only PyTorch allocations in the training process.</p>
 <div class="scroll"><table><thead><tr><th>Run</th><th>GPU samples</th><th>Mean use</th><th>Median use</th><th>Peak device GiB</th><th>Peak tensor GiB</th><th>Peak °C</th><th>GPU kWh</th><th>Minutes covered</th></tr></thead><tbody id="devicerows"></tbody></table></div>
@@ -173,6 +177,11 @@ if(report.benches.length){
  el('gpuintro').textContent='The fastest observed configuration gained '+fmt(100*(max/base-1),1)+'% in throughput. Capturing the existing Muon optimizer in a CUDA graph accounted for nearly all the difference.';
  for(const x of report.benches) el('gpur').insertAdjacentHTML('beforeend',tr([link(x.url,x.micro+' × '+x.accumulated),x.captured?'CUDA graph':'Standard',fmt(x.tps),x.tps===base?'Baseline':'+'+pct(x.tps/base-1),fmt(x.gib,2)]));
 }else el('gpu').hidden=true;
+for(const r of report.replays||[]){
+ el('replays').hidden=false;
+ const arrow=(a,b,d=0)=>fmt(a,d)+' → '+fmt(b,d);
+ el('replayrows').insertAdjacentHTML('beforeend',tr([link(r.url,r.replay),r.start+'–'+r.end,arrow(r.before,r.after),arrow(r.base_tps,r.replay_tps),pct(r.speedup),arrow(r.base_peak,r.replay_peak,2),arrow(r.base_reserved,r.replay_reserved,2)]));
+}
 if(report.devices?.length){
  el('device').hidden=false;
  const cell=(n,d=0,suffix='')=>Number.isFinite(n)?fmt(n,d)+suffix:'—';
