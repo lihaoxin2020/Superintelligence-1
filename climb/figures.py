@@ -116,7 +116,9 @@ def curves(data, out):
     ]
     if not runs:
         return
-    runs = runs[:5]
+    runs = [r for r in runs if r["name"].split("-")[0] in ("a01", "b01", "c01")]
+    if not runs:
+        return
     f = Figure(
         634,
         "How fast did the models learn?",
@@ -160,10 +162,75 @@ def curves(data, out):
     f.save(out / "loss.svg")
 
 
+def routing(data, out):
+    """Show the very same validation points on two horizontal scales."""
+    names = ("b01-token-73m-500m", "d01-attnres-73m-500m")
+    runs = {r["name"]: r for r in data["experiments"] if r["val"]}
+    if not all(k in runs for k in names):
+        return
+    base, trial = (runs[k] for k in names)
+    if base["data_hash"] != trial["data_hash"] or base["seed"] != trial["seed"]:
+        raise ValueError("the routing comparison requires matched inputs and initialization seeds")
+    done = base["complete"] and trial["complete"]
+    subtitle = (
+        "Mean held-out loss on identical data streams. Each point is one evaluation. Lower is better."
+        if done
+        else "In progress. The two panels use identical evaluations. Lower mean held-out loss is better."
+    )
+    f = Figure(657, "What does attention across layers cost?", subtitle)
+    palette = (COLORS[1], COLORS[3])
+    series = (base, trial)
+    for i, label in enumerate(("B   Ordinary residuals", "D   Attention residuals")):
+        x0 = 42 + 330 * i
+        f.line(x0, 128, x0 + 34, 128, palette[i], 4)
+        f.dot(x0 + 17, 128, palette[i], 5)
+        f.text(x0 + 45, 135, label, 20, palette[i], 650)
+    all_points = [v for r in series for v in r["val"]]
+    bottom = math.floor((min(v["mean"] for v in all_points) - 0.015) * 5)
+    top = math.ceil((max(v["mean"] for v in all_points) + 0.015) * 5)
+
+    def y(value):
+        return 535 - 320 * (value * 5 - bottom) / (top - bottom)
+
+    for index, label in enumerate(("Input positions, millions", "Training minutes on one RTX 4090")):
+        left = 96 + 519 * index
+        width = 420
+        f.text(left, 186, label, 21, INK, 650)
+        limit = 500 if index == 0 else 25 * math.ceil(max(v["seconds"] for v in all_points) / 1500)
+
+        def x(value):
+            return left + width * value / limit
+
+        for j in range(bottom, top + 1):
+            ypos = y(j / 5)
+            f.line(left, ypos, left + width, ypos)
+            f.text(left - 12, ypos + 6, f"{j/5:.1f}", 17, GRAY, 400, "end")
+        for i in range(6):
+            value = i * limit // 5
+            f.text(x(value), 566, str(value), 17, GRAY, 400, "middle")
+        for i, row in enumerate(series):
+            points = [
+                (x(v["tokens"] / 1e6 if index == 0 else v["seconds"] / 60), y(v["mean"]))
+                for v in row["val"]
+            ]
+            for a, b in zip(points, points[1:]):
+                f.line(*a, *b, palette[i], 3)
+            for point in points:
+                f.dot(*point, palette[i], 5)
+    f.line(42, 596, 1036, 596)
+    f.text(
+        42,
+        629,
+        "Training includes compilation and optimizer steps. It excludes evaluation, checkpoint writes and pauses.",
+        18,
+    )
+    f.save(out / "routing.svg")
+
+
 def export(out):
     out.mkdir(parents=True, exist_ok=True)
     data = assemble()
-    for chart in (shares, throughput, curves):
+    for chart in (shares, throughput, curves, routing):
         chart(data, out)
 
 
