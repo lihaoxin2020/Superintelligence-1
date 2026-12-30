@@ -43,14 +43,15 @@ footer{margin-top:44px;border-top:1px solid var(--border);padding-top:13px}
 <p class="lead">What can a 73M-parameter language model learn on a single RTX 4090? Follow the experiments from raw text to held-out performance.</p>
 <div id="kpis" class="grid"></div>
 <div class="info"><h2>Learning curves</h2>
+<select aria-label="Horizontal axis" id="axis"><option value="tokens">Input positions</option><option value="time">Training minutes</option></select>
 <select aria-label="Chart metric" id="metric">
 <option value="mean">Mean validation loss</option><option value="wikitext">WikiText-103</option>
 <option value="fineweb_edu">FineWeb-Edu</option><option value="finemath">FineMath</option>
 <option value="stackv2_edu">Stack V2 Edu</option><option value="train">Training loss · 100-step mean</option></select></div>
-<p class="fine">Loss in nats per supervised token. Lower is better. The dashed line is the published model rescored locally after its 20B-token pretraining and post-training.</p>
+<p class="fine">Loss in nats per valid target. Lower is better. The dashed line shows the published model rescored locally after its 20B-token pretraining and post-training. Training time includes the initial compiled step of each launch and excludes evaluation, saves and benchmark pauses.</p>
 <div id="legend"></div><div class="chart"><svg id="chart" role="img" aria-label="Validation loss by number of training tokens"></svg></div>
 <div id="reading" aria-live="polite"></div>
-<div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>Tokens</th><th>Steps</th><th>Mean loss</th><th>Speed</th><th>Peak GiB</th><th>Seed</th></tr></thead><tbody id="runs"></tbody></table></div>
+<div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>Tokens</th><th>Steps</th><th>Minutes</th><th>Mean loss</th><th>Speed</th><th>Peak GiB</th><th>Seed</th></tr></thead><tbody id="runs"></tbody></table></div>
 <p class="fine">Each row links to the original training log. Short-run legend entries show the peak AdamW and Muon rates in parentheses. Speed is the median over the last 100 updates, excluding evaluation and checkpoint writes. Memory is peak PyTorch tensor allocation. This snapshot works offline.</p>
 <section id="effects" hidden><div class="info"><h2>Paired comparisons</h2><select id="compare" aria-label="Choose a paired result"></select></div>
 <p id="units"></p>
@@ -99,7 +100,7 @@ const link=(url,label)=>url&&url.startsWith('https://')?'<a target="_blank" rel=
 const tr=cells=>'<tr>'+cells.map(v=>'<td>'+v+'</td>').join('')+'</tr>';
 const C=['#21599b','#bc4a21','#07755c','#7443ab','#126d84','#a03760','#80571d','#52586a'];
 const runs=report.experiments;
-const marked=new Set(runs.slice(0,4).map(r=>r.name));
+const marked=new Set(runs.filter(r=>r.budget===500000000&&r.seed===1337).slice(0,5).map(r=>r.name));
 const stamp=report.generated||runs.map(x=>x.updated).sort().at(-1);
 el('stamp').textContent='Snapshot · '+(stamp||'').slice(0,16).replace('T',' ')+' UTC';
 const complete=runs.filter(x=>x.complete);
@@ -109,13 +110,15 @@ el('kpis').innerHTML=[[fmt(total/1e6,1)+'M','Pretraining tokens'],[complete.leng
 runs.forEach((r,i)=>{
  const label=document.createElement('label'), b=document.createElement('input');b.type='checkbox';b.checked=marked.has(r.name);b.style.accentColor=C[i%C.length];
  b.onchange=()=>{if(b.checked)marked.add(r.name);else marked.delete(r.name);curve()};label.append(b,document.createTextNode(r.name.split('-')[0].toUpperCase()+' · '+r.label+(r.budget===125000000?' ('+r.lr+' / '+r.muon_lr+')':'')+(r.seed===1337?'':' · seed '+r.seed)));el('legend').append(label);
- el('runs').insertAdjacentHTML('beforeend',tr(['<i class="dots" style="background:'+C[i%C.length]+'"></i>'+link(r.url,r.name),fmt(r.tokens/1e6,1)+'M',fmt(r.steps),r.val.length?fmt(r.val.at(-1).mean,4):'—',fmt(r.tps/1000,1)+'k/s',fmt(r.allocated_gib,2),r.seed]));
+ el('runs').insertAdjacentHTML('beforeend',tr(['<i class="dots" style="background:'+C[i%C.length]+'"></i>'+link(r.url,r.name),fmt(r.tokens/1e6,1)+'M',fmt(r.steps),fmt(r.train_seconds/60,1),r.val.length?fmt(r.val.at(-1).mean,4):'—',fmt(r.tps/1000,1)+'k/s',fmt(r.allocated_gib,2),r.seed]));
 });
 function curve(){
- const svg=el('chart'), key=el('metric').value, ref=report.reference[key];
+ const svg=el('chart'), key=el('metric').value, ref=report.reference[key], timed=el('axis').value==='time';
+ const xlabel=timed?'Training time (minutes)':'Training tokens (millions)';
+ svg.setAttribute('aria-label',el('metric').selectedOptions[0].textContent+' by '+xlabel.toLowerCase());
  const W=Math.max(315,Math.round(svg.parentElement.clientWidth)), H=W>610?343:280;
  const m={l:44,r:16,t:22,b:49};
- const series=runs.map((r,i)=>({id:r.name.split('-')[0].toUpperCase(),name:r.name,series:key==='train'?r.train:r.val.map(x=>[x.tokens,x[key]]),color:C[i%C.length],budget:r.budget,switch:r.switch})).filter(x=>marked.has(x.name)&&x.series.length);
+ const series=runs.map((r,i)=>({id:r.name.split('-')[0].toUpperCase(),name:r.name,series:key==='train'?r.train.map(x=>[timed?x[2]:x[0],x[1]]):r.val.map(x=>[timed?x.seconds:x.tokens,x[key]]),color:C[i%C.length],budget:timed?r.train_seconds:r.budget,switch:timed?null:r.switch})).filter(x=>marked.has(x.name)&&x.series.length);
  svg.setAttribute('viewBox','0 0 '+W+' '+H);svg.replaceChildren();svg.onpointermove=null;
  const add=(t,attrs,text)=>{const n=document.createElementNS('http://www.w3.org/2000/svg',t);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);if(text!==undefined)n.textContent=text;svg.append(n);return n};
  if(!series.length){el('reading').textContent='Choose a run with recorded metrics.';return}
@@ -126,9 +129,9 @@ function curve(){
  for(let i=0;i<=5;i++){
   const val=bottom+(top-bottom)*i/5, y=Y(val);
   line(m.l,y,W-m.r,y,'#d6dedb');add('text',{x:m.l-8,y:y+4,'text-anchor':'end'},fmt(val,2));
-  const v=xmax*i/5;add('text',{x:X(v),y:H-m.b+21,'text-anchor':i===5?'end':'middle'},fmt(v/1e6,0));
+  const v=xmax*i/5;add('text',{x:X(v),y:H-m.b+21,'text-anchor':i===5?'end':'middle'},fmt(v/(timed?60:1e6),0));
  }
- add('text',{x:W/2,y:H-4,'text-anchor':'middle'},'Training tokens (millions)');
+ add('text',{x:W/2,y:H-4,'text-anchor':'middle'},xlabel);
  if(key!=='train'){
   line(m.l,Y(ref),W-m.r,Y(ref),'#546770','5 5');
   add('text',{x:m.l+5,y:Y(ref)-7,style:'font-size:12px;paint-order:stroke;stroke:#fcfcf8;stroke-width:4px'},'Release '+fmt(ref,3));
@@ -144,12 +147,12 @@ function curve(){
  const follow=line(m.l,m.t,m.l,H-m.b,'#7f908e','2 3');follow.setAttribute('visibility','hidden');
  const set=t=>{
   const near=series.map(s=>{let best=s.series.reduce((a,z)=>Math.abs(z[0]-t)<Math.abs(a[0]-t)?z:a);return [s,...best]});
-  el('reading').innerHTML=near.map(([s,x,v])=>'<span style="color:'+s.color+'"><strong>'+esc(s.id)+'</strong> '+fmt(v,4)+' at '+fmt(x/1e6,1)+'M</span>').join(' &nbsp; · &nbsp; ');
+  el('reading').innerHTML=near.map(([s,x,v])=>'<span style="color:'+s.color+'"><strong>'+esc(s.id)+'</strong> '+fmt(v,4)+' at '+fmt(x/(timed?60:1e6),1)+(timed?' min':'M')+'</span>').join(' &nbsp; · &nbsp; ');
  };
  set(xmax);svg.onpointermove=e=>{const x=Math.min(W-m.r,Math.max(m.l,e.clientX-svg.getBoundingClientRect().left));follow.setAttribute('x1',x);follow.setAttribute('x2',x);follow.setAttribute('visibility','visible');set((x-m.l)/(W-m.r-m.l)*xmax)};
  svg.onpointerleave=()=>{follow.setAttribute('visibility','hidden');set(xmax)};
 }
-el('metric').onchange=curve;addEventListener('resize',curve);curve();
+el('axis').onchange=curve;el('metric').onchange=curve;addEventListener('resize',curve);curve();
 let expanded=false;
 function bars(){
  el('bars').innerHTML='<div class="bar head"><span>Source</span><span></span><span style="color:#b74920">Nominal</span><span style="color:#20579c">Actual</span></div>';

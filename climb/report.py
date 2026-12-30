@@ -74,12 +74,24 @@ def curve(folder):
     labels = sum(r["train/labels"] for r in rows)
     val = []
     train = []
+    seconds = 0.0
     for i, r in enumerate(rows):
+        seconds += r["speed/step_s"]
         if "val/mean_loss" in r:
-            val.append(dict(tokens=r["progress/tokens"], **{d: r[f"val/{d}_loss"] for d in DOMAINS}))
+            val.append(
+                dict(
+                    tokens=r["progress/tokens"], seconds=seconds, **{d: r[f"val/{d}_loss"] for d in DOMAINS}
+                )
+            )
         if (i + 1) % 25 == 0 or i == len(rows) - 1:
             chunk = rows[max(i - 99, 0) : i + 1]
-            train.append([r["progress/tokens"], round(statistics.mean(x["train/loss"] for x in chunk), 5)])
+            train.append(
+                [
+                    r["progress/tokens"],
+                    round(statistics.mean(x["train/loss"] for x in chunk), 5),
+                    round(seconds, 4),
+                ]
+            )
     name = folder.name
     label = FRIENDLY.get(cfg["recipe"], cfg["recipe"])
     if cfg.get("attn_res_blocks", 0):
