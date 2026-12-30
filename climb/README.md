@@ -237,3 +237,5 @@ After preparing the math development proxy, optionally run `python -m climb.math
 * `supplement` has a single eligible solution per problem. It is kept separate. No prompt shape is shared between these three pools after replacing numbers and stripping punctuation.
 
 The simple equation filter rejects contradictions in a subset of explicit two-operand equations. It cannot establish correctness of all reasoning. We exclude the full original OpenMath and supervised shards by question shape. A holdout remains a development set even if some public model previously saw it.
+
+Run `python -m climb.check_math` after building the instruction pools. It scans the actual token files against the two development sets and the two official math tests. Full prompts and versions without the leading token are checked when at least eight tokens remain. This scan is in addition to normalized text anchors and can miss paraphrases. The program records only indices and digests in its audit output.
