@@ -170,6 +170,7 @@ const active=runs.find(r=>!r.complete);
 const first=(active?presets.find(([_,group])=>group.includes(active)):
  presets.find(([label])=>label==='Longer pretraining'))||presets[0];
 const marked=new Set((first?.[1]||runs.slice(0,6)).map(r=>r.name));
+if(marked.size&&!runs.some(r=>marked.has(r.name)&&r.val.length))el('metric').value='train';
 el('preset').add(new Option('Custom selection',''));
 for(const [label] of presets)el('preset').add(new Option(label,label));
 el('preset').value=first?.[0]||'';
@@ -206,10 +207,15 @@ function curve(){
  svg.setAttribute('aria-label',el('metric').selectedOptions[0].textContent+' by '+xlabel.toLowerCase());
  const W=Math.max(315,Math.round(svg.parentElement.clientWidth)), H=W>610?343:280;
  const m={l:44,r:16,t:22,b:49};
- const series=runs.map((r,i)=>({id:r.name.split('-')[0].toUpperCase(),name:r.name,series:key==='train'?r.train.map(x=>[loop?x[3]:timed?x[2]:x[0],x[1]]):r.val.map(x=>[loop?x.loop_seconds:timed?x.seconds:x.tokens,x[key]]),color:colors.get(r.name),budget:loop?r.loop_seconds:timed?r.train_seconds:r.budget,switch:timed?null:r.switch})).filter(x=>marked.has(x.name)&&x.series.length);
- svg.setAttribute('viewBox','0 0 '+W+' '+H);svg.replaceChildren();svg.onpointermove=null;
+ const series=runs.map((r,i)=>({id:r.name.split('-')[0].toUpperCase(),name:r.name,series:key==='train'?r.train.map(x=>[loop?x[3]:timed?x[2]:x[0],x[1]]):r.val.map(x=>[loop?x.loop_seconds:timed?x.seconds:x.tokens,x[key]]),color:colors.get(r.name),budget:loop?r.loop_seconds:timed?r.train_seconds:r.tokens,switch:timed?null:r.switch})).filter(x=>marked.has(x.name)&&x.series.length);
+ svg.setAttribute('viewBox','0 0 '+W+' '+H);svg.replaceChildren();svg.onpointermove=null;svg.onpointerleave=null;
  const add=(t,attrs,text)=>{const n=document.createElementNS('http://www.w3.org/2000/svg',t);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);if(text!==undefined)n.textContent=text;svg.append(n);return n};
- if(!series.length){el('reading').textContent='Choose a run with recorded metrics.';return}
+ if(!series.length){
+  const caption=marked.size?'Waiting for validation':'No runs selected';
+  add('text',{x:W/2,y:H/2,'text-anchor':'middle'},caption);
+  el('reading').textContent=marked.size?'Select training loss to see the updates before the first validation.':'Select a comparison or check a run in the legend.';
+  return;
+ }
  const all=series.flatMap(x=>x.series.map(p=>p[1]));if(ref!==undefined) all.push(ref);
  const xmin=0, xmax=Math.max(...series.map(s=>s.budget)),bottom=Math.floor((Math.min(...all)-.04)*10)/10,top=Math.ceil((Math.max(...all)+.04)*10)/10;
  const X=t=>m.l+(W-m.l-m.r)*(t-xmin)/(xmax-xmin),Y=v=>m.t+(H-m.t-m.b)*(top-v)/(top-bottom);
@@ -217,7 +223,7 @@ function curve(){
  for(let i=0;i<=5;i++){
   const val=bottom+(top-bottom)*i/5, y=Y(val);
   line(m.l,y,W-m.r,y,'#d6dedb');add('text',{x:m.l-8,y:y+4,'text-anchor':'end'},fmt(val,2));
-  const v=xmax*i/5;add('text',{x:X(v),y:H-m.b+21,'text-anchor':i===5?'end':'middle'},fmt(v/(timed?60:1e6),0));
+  const v=xmax*i/5;add('text',{x:X(v),y:H-m.b+21,'text-anchor':i===5?'end':'middle'},fmt(v/(timed?60:1e6),xmax/(timed?60:1e6)<10?1:0));
  }
  add('text',{x:W/2,y:H-4,'text-anchor':'middle'},xlabel);
  if(key!=='train'){
@@ -225,7 +231,7 @@ function curve(){
   add('text',{x:m.l+5,y:Y(ref)-7,style:'font-size:12px;paint-order:stroke;stroke:#fcfcf8;stroke-width:4px'},'Release '+fmt(ref,3));
  }
  const phase=series[0].switch;
- if(phase&&series.every(s=>s.switch===phase)){
+ if(phase&&phase<=xmax&&series.every(s=>s.switch===phase)){
  line(X(phase),m.t,X(phase),H-m.b,'#adbdba','3 4');
  if(W>430)add('text',{x:X(phase)+5,y:m.t-7,style:'font-size:11px'},'Phase 2');}
  series.forEach(s=>{
