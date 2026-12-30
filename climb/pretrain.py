@@ -15,6 +15,7 @@ from torch.nn.attention.flex_attention import create_block_mask
 from climb.architecture import PAIR_SCHEME, architecture
 from climb.fetch import ROOT, digest
 from climb.optim import OptimizerStep
+from climb.row_order import plan as row_plan, positions, shuffled_batch
 from climb.runtime import (
     EOS,
     UPSTREAM,
@@ -184,6 +185,9 @@ def train(args):
         compile=args.compile,
         precision="bf16 autocast",
     )
+    order = None
+    if args.transpose_rows:
+        order, info["row_order"] = row_plan(vars(cfg))
     if args.dynamic_muon:
         info.update(dynamic_muon=True)
     if args.pack_projections:
@@ -191,7 +195,9 @@ def train(args):
     if args.route_kernel:
         info.update(route_kernel=True)
     if args.bigram:
-        info.update(bigram=True, d_ff=cfg.d_ff, bigram_parameters=nparams(model.pair), bigram_scheme=PAIR_SCHEME)
+        info.update(
+            bigram=True, d_ff=cfg.d_ff, bigram_parameters=nparams(model.pair), bigram_scheme=PAIR_SCHEME
+        )
     if cfg.muon_lr != 0.0006 or cfg.cooldown_fraction != 0.1:
         info.update(muon_lr=cfg.muon_lr, cooldown=cfg.cooldown_fraction)
     if args.resume:
@@ -237,7 +243,11 @@ def train(args):
             _set_lr(optimizers, mult)
             for opt in optimizers:
                 opt.zero_grad(set_to_none=True)
-            x, y, spent, count = step_batch(buf, cursor, step_tokens, seq, cfg.micro_batch_size, device)
+            row_ids = positions(order, step - 1) if order is not None else None
+            if row_ids is None:
+                x, y, spent, count = step_batch(buf, cursor, step_tokens, seq, cfg.micro_batch_size, device)
+            else:
+                x, y, spent, count = shuffled_batch(buf, row_ids, seq, cfg.micro_batch_size, device)
             total = torch.zeros((), device=device)
             for xb, yb in zip(x, y):
                 bm = masks(xb, cfg.sliding_window) if args.compile else None
@@ -347,6 +357,11 @@ if __name__ == "__main__":
     parser.add_argument("--micro", type=int, default=8)
     parser.add_argument("--attn-res-blocks", type=int, default=0)
     parser.add_argument("--bigram", action="store_true")
+    parser.add_argument(
+        "--transpose-rows",
+        action="store_true",
+        help="Distribute neighboring sequences across stable-rate updates",
+    )
     parser.add_argument("--pack-projections", action="store_true")
     parser.add_argument("--route-kernel", action="store_true")
     parser.add_argument("--lr", type=float, default=0.0006)

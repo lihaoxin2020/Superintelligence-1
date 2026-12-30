@@ -192,13 +192,15 @@ const presets=[
  ['Data · both seeds',r=>/^[abc]0[12]$/.test(idFor(r))],
  ['Data · seed 7331',r=>/^[abc]02$/.test(idFor(r))],
  ['Document order',r=>/^[af]01$/.test(idFor(r))],
+ ['Batch composition',r=>['g08','i01'].includes(idFor(r))],
  ['Architecture',r=>/^[bde]01$/.test(idFor(r))],
  ['Learning rates · 125M',r=>r.budget===125000000],
  ['Confirmation · 500M',r=>r.budget===500000000&&(/^g/.test(r.name)||/^[bd]01$/.test(idFor(r)))],
  ['Longer pretraining',r=>r.budget>500000000||(/^g/.test(r.name)&&r.budget===500000000)],
 ].map(([label,match])=>[label,runs.filter(match)]).filter(([label,group])=>group.length&&(
  label!=='Confirmation · 500M'||group.some(r=>r.name.startsWith('g'))
-)).filter(([label,group])=>label!=='Longer pretraining'||group.some(r=>r.budget>500000000));
+)).filter(([label,group])=>label!=='Longer pretraining'||group.some(r=>r.budget>500000000))
+  .filter(([label,group])=>label!=='Batch composition'||group.length===2);
 const active=runs.find(r=>!r.complete);
 const first=(active?presets.find(([_,group])=>group.includes(active)):
  presets.find(([label])=>label==='Longer pretraining'))||presets[0];
@@ -210,7 +212,7 @@ el('preset').value=first?.[0]||'';
 const colors=new Map();
 for(const r of runs){
  const id=idFor(r);
- const preferred={a01:0,b01:1,c01:2,d01:3,e01:4,f01:5,a02:4,b02:6,c02:7,h01:2}[id];
+ const preferred={a01:0,b01:1,c01:2,d01:3,e01:4,f01:5,a02:4,b02:6,c02:7,h01:2,i01:4}[id];
  const group=runs.filter(s=>s.budget===r.budget&&s.name.startsWith('g'));
  const next= r.budget===500000000?[0,5,6,4,7]:[0,1,2,3,5,4,6,7];
  colors.set(r.name,C[preferred??next[group.indexOf(r)]??(runs.indexOf(r)%C.length)]);

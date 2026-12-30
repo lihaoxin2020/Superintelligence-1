@@ -24,13 +24,18 @@ def read(path):
     return json.loads(path.read_text())
 
 
-def verify_steps(stream, cfg, rows, partial=False):
+def verify_steps(stream, cfg, rows, partial=False, row_order=None):
     batch = cfg["micro_batch_size"] * cfg["grad_accum_steps"]
     span = batch * cfg["max_seq_len"]
     budget = cfg["total_tokens"]
     steps = math.ceil(budget / span)
     ensure(len(stream) == budget + 1 and stream[-2] == EOS, "stream boundary")
     ensure(0 < len(rows) <= steps and (partial or len(rows) == steps), "missing updates")
+    shifted = ()
+    if row_order is not None:
+        from climb.row_order import independent_counts
+
+        shifted = independent_counts(stream, cfg, row_order)
     valid = start = 0
     for step, row in enumerate(rows, 1):
         end = min(budget, start + span)
@@ -39,7 +44,11 @@ def verify_steps(stream, cfg, rows, partial=False):
         micro = row.get("runtime/micro", cfg["micro_batch_size"])
         accum = row.get("runtime/accumulation", cfg["grad_accum_steps"])
         ensure(micro * accum == batch, f"step {step} batch")
-        n = end - start - int(np.count_nonzero(stream[start:end] == EOS))
+        n = (
+            int(shifted[step - 1])
+            if step <= len(shifted)
+            else end - start - int(np.count_nonzero(stream[start:end] == EOS))
+        )
         ensure(n > 0 and n == row["train/labels"], f"step {step} labels")
         valid += n
         expected = cfg["lr"] * _lr_multiplier(
@@ -206,7 +215,12 @@ def report(name, remote=False):
     path = ROOT / "corpus" / f"{data['recipe']}-{data['total_tokens']}-{seed}" / "train.u16"
     ensure(digest(path) == data["sha256"] == end["sha256_data"] == info["data_hash"], "data digest")
     stream = np.memmap(path, mode="r", dtype="<u2")
-    labels = verify_steps(stream, cfg, rows)
+    order = info.get("row_order")
+    ensure(
+        all(bool(seg["args"].get("transpose_rows")) == (order is not None) for seg in segments),
+        "row order changed across segments",
+    )
+    labels = verify_steps(stream, cfg, rows, row_order=order)
     doc_count = (
         int(np.count_nonzero(stream[:-1] == EOS))
         if fixture

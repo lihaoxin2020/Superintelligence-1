@@ -120,6 +120,8 @@ def curve(folder):
         label += " + AttnRes"
     if cfg.get("bigram"):
         label += " + bigrams"
+    if cfg.get("row_order"):
+        label += " · interleaved rows"
     return dict(
         name=name,
         label=label,

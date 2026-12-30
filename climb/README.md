@@ -785,3 +785,22 @@ python -m climb.decimal_pairs --verify
 The scan produces row IDs and template hashes in `$SI_ROOT/practice/decimal-scans`. The builder excludes the templates of all 1,048,576 earlier questions. It groups remaining prompts by source file and exact number of operations, ranks each side within each group and samples complete pairs up to a maximum of 262,144 pairs. A template can enter only one group. Each group therefore contributes equally to both sides. The verifier reads back the stored tokens, repeats the selection and calculations, checks for duplicates and protected questions and saves `$SI_ROOT/audit/practice-decimal.json`.
 
 For a separate continuation use `tiny_decimal_plain` and `tiny_integer_plain`, or the corresponding `_named` versions, according to the earlier development result. The two matched runs start from the same parent. After their online math evaluations are verified, run `python -m climb.decimal_scores h-integer h-decimal`. The diagnostic partitions the development questions by written quantity markers. A match can reflect wording, for instance “quarter” in a time expression. It does not mean that solving the question requires decimal arithmetic. The interaction is the accuracy difference on prompts with markers minus that on all other prompts. The intervals resample questions within each subset.
+
+### How training sequences share an update
+
+The optional `--transpose-rows` setting changes which 64 sequences arrive in the same update. It never splits a sequence or changes its last label. It uses complete groups of 64 updates within one data phase and the constant part of the learning-rate schedule. Each optimizer update still sees 131,072 input positions except for the common partial update at the end.
+
+Run the input audit after preparing the B stream, G08 metadata and `climb.spikes scan`. It compares every input, lookahead token, masked label and row index against the underlying file. The order digest and first step of each group go to W&B. For a resumed run, include the same flag. The inputs for any step are a deterministic function of its index.
+
+```bash
+CUDA_VISIBLE_DEVICES="" python -m climb.row_study inputs
+python -m climb.pretrain --name i01-rows-73m-500m --recipe quota --group row-order --micro 16 --dynamic-muon --lr 0.0048 --muon-lr 0.0024 --transpose-rows
+python -m climb.choices --source i01-rows-73m-500m --suite dev
+python -m climb.paired dev g08-rates-73m-500m-dev i01-rows-73m-500m-dev
+python -m climb.paired text g08-rates-73m-500m i01-rows-73m-500m
+CUDA_VISIBLE_DEVICES="" python -m climb.verify --online i01-rows-73m-500m
+CUDA_VISIBLE_DEVICES="" python -m climb.verify_eval --online i01-rows-73m-500m-dev
+CUDA_VISIBLE_DEVICES="" python -m climb.row_study compare
+```
+
+The last command needs both pretraining and development histories verified online, including the ordinary G08 control. It compares the initial 100 updates, the two groups containing the largest earlier spikes, all 3,264 rearranged updates and the final scores. This data-order experiment does not affect the longer model selection.
