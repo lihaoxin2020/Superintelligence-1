@@ -1,0 +1,109 @@
+"""Only digit sequences may change between the two matched practice plans."""
+
+import pytest
+
+from climb.arithmetic_data import Reject, program
+from climb.number_swap import candidates, guarded_numbers, digit_aligned
+
+
+QUESTION = "A concert hall has 95 tickets and sells 24 on Friday and 18 on Saturday. How many remain?"
+CODE = '''def simple_math_problem():
+    """A concert hall has 95 tickets and sells 24 on Friday and 18 on Saturday. How many remain?"""
+    tickets = 95
+    first = 24
+    second = 18
+    sold = first + second
+    return tickets - sold
+'''
+
+
+def test_recompute_in_place_with_different_answers():
+    before, _ = program(CODE, QUESTION)
+    variants = list(candidates(QUESTION, CODE, before, 739))
+    assert len(variants) == 3
+    assert len({v.steps[-1].result for v in variants} | {before[-1].result}) == 4
+    assert variants == list(candidates(QUESTION, CODE, before, 739))
+    for v in variants:
+        assert v.question == QUESTION.replace(str(v.old), str(v.new))
+        assert len(v.question) == len(QUESTION)
+        after, _ = program(CODE, QUESTION, replace_literal=(v.old, v.new))
+        assert v.steps == after
+        a, b, c = [v.new if i == v.old else i for i in (95, 24, 18)]
+        assert 0 < c < b < a
+        assert after[0].result == b + c
+        assert after[1].result == a - b - c
+        assert all(x.label == y.label for x, y in zip(before, after, strict=True))
+
+
+@pytest.mark.parametrize(
+    "q",
+    [
+        "There are 15 years and 21 days.",
+        "I paid $12.35 to buy 15.",
+        "How many are 1,200 fewer than 10,000?",
+        "A 12% discount on 15.",
+        "The size is 15cm by 2.",
+        "He was in 16th place at the start.",
+        "In 2020, he bought 45.",
+        "What is 15/31 of 30?",
+        "A 12:35 train with 15 passengers.",
+    ],
+)
+def test_number_exclusions(q):
+    assert not guarded_numbers(q)
+
+
+def test_reject_ambiguous_constants_and_width_changes():
+    assert guarded_numbers(
+        "At lunch, 20 seats are filled. Another 20 fill up. There are 32 still empty."
+    ) == [32]
+    assert guarded_numbers("A chef cooks seven hot meals and 7 salads, then prepares 15 bags.") == [15]
+    with pytest.raises(Reject, match="substitution"):
+        program(CODE, QUESTION, replace_literal=(18, 1.5))
+    with pytest.raises(Reject, match="substitution"):
+        program(CODE, QUESTION, decimals=True, replace_literal=(18, 19))
+    assert digit_aligned([9, 1, 0], [9, 2, 0], {1, 2, 3})
+    assert not digit_aligned([9, 1, 0], [8, 2, 0], {1, 2, 3})
+    assert not digit_aligned([9, 1, 0], [9, 0, 0], {1, 2, 3})
+    assert not digit_aligned([9, 1, 0], [9, 1, 2, 0], {1, 2, 3})
+
+
+def test_constants_are_replaced_by_source_occurrence_not_intermediate_value():
+    q = "A teacher buys 14 pens and 10 rulers, and sells them for 24 dollars each. What does she earn?"
+    code = f'''def simple_math_problem():
+    """{q}"""
+    num_items = 14 + 10
+    return num_items * 24'''
+    seq, _ = program(code, q, replace_literal=(24, 25))
+    assert seq[-1].expression == "24*25" and seq[-1].result == 600
+    assert seq[0].expression == "14+10"
+
+
+def test_generated_pairs_keep_chat_prompts_and_non_digits():
+    from climb.number_build import replacements
+    from climb.practice_build import versions
+
+    class DigitTokenizer:
+        # A single-character tokenizer exercises the encoding and response boundary.
+        def encode(self, s, *, add_special_tokens=False):
+            from types import SimpleNamespace
+
+            return SimpleNamespace(ids=list(s.encode("ascii")))
+
+    class Clean:
+        def iter(self, text):
+            return iter(())
+
+    tok = DigitTokenizer()
+    before, _ = program(CODE, QUESTION)
+    base = versions(tok, QUESTION, before)
+    r = dict(question=QUESTION, code=CODE)
+    digits = set(range(48, 58))
+    changed = list(replacements(r, QUESTION, before, tok, Clean(), base, digits))
+    assert len(changed) == 3
+    assert list(replacements(r, QUESTION, before, tok, Clean(), base, set())) == []
+    for v, examples in changed:
+        assert len(examples) == 2
+        for (a, na), (b, nb) in zip(base, examples, strict=True):
+            assert na == nb and a[:na] != b[:nb] and a[na:] != b[nb:]
+            assert digit_aligned(a, b, digits)

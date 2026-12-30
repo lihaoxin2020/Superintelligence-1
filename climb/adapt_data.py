@@ -98,7 +98,7 @@ def get_sources(method, spec, *, use_cache=False):
     """Order matters for cross-source deduplication. Repetition is explicit."""
     extra = {
         "tiny" + variant + "_" + style
-        for variant in ("", "_more", "_integer", "_decimal")
+        for variant in ("", "_more", "_integer", "_decimal", "_number1", "_number2", "_number3")
         for style in ("plain", "named")
     }
     math_pools = {

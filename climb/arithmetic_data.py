@@ -59,9 +59,19 @@ def operation(a, b, op):
     raise Reject("operator")
 
 
-def program(code, question, *, decimals=False):
+def program(code, question, *, decimals=False, replace_literal=None):
     """Recognize assignments with no redefinition and a single return statement."""
     need(isinstance(code, str) and 0 < len(code) <= 3300, "size")
+    if replace_literal is not None:
+        need(
+            not decimals
+            and len(replace_literal) == 2
+            and all(
+                isinstance(v, int) and not isinstance(v, bool) and 0 <= v < 1_000_000
+                for v in replace_literal
+            ),
+            "integer substitution",
+        )
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", SyntaxWarning)
@@ -99,7 +109,10 @@ def program(code, question, *, decimals=False):
                 and 0 <= node.value < 1_000_000,
                 "constant",
             )
-            return Value(node.value, frozenset([node.value]), frozenset())
+            n = node.value
+            if replace_literal is not None and n == replace_literal[0]:
+                n = replace_literal[1]
+            return Value(n, frozenset([n]), frozenset())
         if isinstance(node, ast.Name):
             key = identifiers(node)
             need(key in env, "unknown")
