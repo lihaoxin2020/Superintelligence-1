@@ -7,6 +7,7 @@
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 namespace {
@@ -74,10 +75,78 @@ std::vector<std::uint8_t> find_shared(const std::vector<Token>& dev,
     });
     return mask;
 }
+
+// Each row is an independent, fixed-width sample with no EOS. Find its earliest
+// occurrence in a packed file. Keep just the sample and one chunk of the file in RAM.
+void first_occurrences(const char* sample_path, const char* stream_path,
+                       const char* output_path, int width) {
+    if (width < 1 || width > 4096) throw std::runtime_error("invalid width");
+    const auto samples = read_tokens(sample_path);
+    if (samples.size() % width || std::find(samples.begin(), samples.end(), eos) != samples.end()) {
+        throw std::runtime_error("invalid sample rows");
+    }
+    const std::size_t rows = samples.size() / width;
+    if (rows > 16000000) throw std::runtime_error("too many samples");
+    std::size_t buckets = 1024;
+    while (buckets < 4 * rows) buckets *= 2;
+    auto slot = [buckets](Index code) { return (code^(code>>32)) & (buckets-1); };
+    std::vector<int> head(buckets, -1), next(rows, -1);
+    std::vector<Index> first(rows), codes(rows);
+    for (std::size_t i = 0; i < rows; ++i) {
+        Index code = 0;
+        for (int j = 0; j < width; ++j) code = code*base + samples[i*width+j];
+        codes[i] = code;
+        const auto s = slot(code);
+        next[i] = head[s];
+        head[s] = static_cast<int>(i);
+    }
+
+    std::ifstream input(stream_path, std::ios::binary);
+    if (!input) throw std::runtime_error("cannot open training stream");
+    std::size_t remaining = rows, carry = 0;
+    Index origin = 0;
+    constexpr std::size_t chunk = 1u << 20;
+    std::vector<Token> part;
+    while (remaining) {
+        part.resize(carry + chunk);
+        input.read(reinterpret_cast<char*>(part.data() + carry), chunk*sizeof(Token));
+        const auto bytes = input.gcount();
+        if (input.bad() || bytes % 2) throw std::runtime_error("invalid training stream");
+        if (bytes == 0) break;
+        part.resize(carry + bytes/2);
+        windows(part, width, [&](std::size_t offset, Index code) {
+            int* link = &head[slot(code)];
+            while (*link != -1) {
+                const int i = *link;
+                if (codes[i] == code &&
+                    !std::memcmp(samples.data()+std::size_t(i)*width,
+                                 part.data()+offset, width*sizeof(Token))) {
+                    first[i] = origin + offset;
+                    *link = next[i];
+                    --remaining;
+                } else {
+                    link = &next[i];
+                }
+            }
+        });
+        carry = std::min(part.size(), std::size_t(width-1));
+        origin += part.size() - carry;
+        std::memmove(part.data(), part.data()+part.size()-carry, carry*sizeof(Token));
+    }
+    if (remaining) throw std::runtime_error("sample missing from supplied stream");
+    std::ofstream output(output_path, std::ios::binary);
+    if (!output.write(reinterpret_cast<const char*>(first.data()), first.size()*sizeof(Index))) {
+        throw std::runtime_error("failed writing first positions");
+    }
+}
 } // namespace
 
 int main(int argc, char** argv) {
     try {
+        if (argc == 6 && std::string(argv[1]) == "--first") {
+            first_occurrences(argv[2], argv[3], argv[5], std::stoi(argv[4]));
+            return 0;
+        }
         if (argc != 5) throw std::runtime_error("usage: spans DEV TRAIN WIDTH MASK");
         int size = std::stoi(argv[3]);
         if (size < 1 || size > 4096) throw std::runtime_error("invalid span width");

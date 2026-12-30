@@ -555,3 +555,11 @@ python -m climb.paired mathproxy b01-math-stories-math-proxy b01-math-public-mat
 ```
 
 The receipt at `$SI_ROOT/audit/matched.json` reports source counts, the number of distinct public records and the largest per-step difference in supervised labels. The public control includes some questions already used in the common portion of supervised training. The synthetic arm uses multiple sets of numbers for each accepted template.
+
+### Counting repeated passages in a training file
+
+Run `CUDA_VISIBLE_DEVICES="" python -m climb.repetition` after preparing the baseline, quota, cleaned curated and extended streams. With less data, use `--streams baseline-500000000-1337` or a list of prepared stream names. A C++17 compiler is required. The scan writes aggregate counts and fingerprints in `$SI_ROOT/audit/repetition`. Temporary sampled text stays local and is deleted on exit.
+
+For each width the audit draws 131,072 distinct starting positions uniformly from all valid spans that fit inside one document. It checks whether an earlier document contains the same sequence of token IDs. The scanner compares bytes before accepting a match and the Python caller checks all nontrivial matches again. Replaying the original source choices and checking their document and token totals identifies the sources of both copies. If the first identical copy was in the same document, only the separate within-document count increases. No test data are used.
+
+These statistics describe repeated windows. They cannot be interpreted as the share of redundant training tokens or the number of duplicate documents. See [the sampling plan](PROTOCOL.md#repeated-passages-within-one-training-stream).
