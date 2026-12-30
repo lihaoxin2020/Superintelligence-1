@@ -50,9 +50,8 @@ def agreement(device, fp8):
         for target, buf, scale in zip((keys, vals), store.payload, store.scales, strict=True):
             ref, expected = quantize_reference(target)
             torch.testing.assert_close(scale, expected, rtol=0, atol=0)
-            # A conversion can round in either direction at a quantizer midpoint.
-            mismatch = (ref.float() != buf.float()).float().mean().item()
-            assert mismatch < 0.001
+            # Check every payload byte, including signed zeros and values close to a midpoint.
+            assert torch.equal(ref.view(torch.uint8), buf.view(torch.uint8))
         keys, vals = [dequantize_reference(x, s) for x, s in zip(store.payload, store.scales, strict=True)]
     else:
         assert torch.equal(keys, store.payload[0]) and torch.equal(vals, store.payload[1])

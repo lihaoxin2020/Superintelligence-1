@@ -33,8 +33,25 @@ def _store(x, buffer, scales, rows, d, valid, FP8: tl.constexpr):
         x32 = x.to(tl.float32)
         scale = tl.maximum(tl.max(tl.abs(x32), axis=1) / 448.0, 1.0e-20).to(tl.bfloat16)
         tl.store(scales + rows, scale, valid)
-        scaled = x32 / scale.to(tl.float32)[:, None]
-        x = tl.maximum(-448.0, tl.minimum(448.0, scaled)).to(tl.float8e4nv)
+        scaled = tl.div_rn(x32, scale.to(tl.float32)[:, None])
+        # The ordinary Triton cast on SM89 first truncates to FP16. Near an
+        # E4M3 midpoint that can select the wrong side. Round directly from FP32.
+        packed = tl.inline_asm_elementwise(
+            asm="""
+            {
+              .reg .b16 lo, hi;
+              cvt.rn.satfinite.e4m3x2.f32 lo, $2, $1;
+              cvt.rn.satfinite.e4m3x2.f32 hi, $4, $3;
+              mov.b32 $0, {lo, hi};
+            }
+            """,
+            constraints="=r,f,f,f,f",
+            args=[scaled],
+            dtype=tl.uint8,
+            is_pure=True,
+            pack=4,
+        )
+        x = packed.to(tl.float8e4nv, bitcast=True)
     tl.store(buffer + rows[:, None] * 64 + d[None, :], x, valid[:, None])
 
 
