@@ -178,3 +178,11 @@ In each pair preserve the model, seed, prompt and answer tokens, training order,
 ### Timing the extra training work
 
 For the longer fits, measure an optional implementation of the extra forward and backward passes with CUDA graphs. Check that each graph uses the current text, model weights, accumulated gradients and document boundaries. Retain an eager path. Compare paired 56-update prefixes from the same parent on identical small supervision batches, including the same replay targets and KL weight. Report the time for all steps, the last 50 steps, gradient and loss differences and memory. Only use the faster path for longer retention fits after checking numerical agreement and sufficient device memory. This timing study has no role in checkpoint selection.
+
+## Similar science questions and passages
+
+The supervised science preparation excluded protected questions by normalized identity and used the shared blocked text anchors. As a sensitivity check, compare the actual prompts of all 27,183 retained examples against science development and test questions. Check question stems and supplied supporting passages separately. For the audit, read only the question and support columns on the held-out side.
+
+Use the existing math similarity rule. Count literal matches after normalization, identical word sequences after masking numbers and punctuation, and pairs where both strings have at least ten distinct word trigrams and their trigram sets have Jaccard similarity of at least one half. Ignore empty passages. This can flag harmless textbook boilerplate and miss paraphrases.
+
+Keep all questions in the primary scores. In a secondary comparison apply the same exclusions to all models. Remove the union of these matches and exact prompt hits in the three pilot streams, the long stream and both continuation streams. On the math side apply the corresponding union with the math prompt audit. Report the retained counts and paired differences for the two challengers. Unknown exposure in the public weights remains a limitation even after this check.
