@@ -173,7 +173,7 @@ def train(args):
     if args.dynamic_muon:
         info.update(dynamic_muon=True)
     if args.bigram:
-        info.update(bigram=True, d_ff=cfg.d_ff, bigram_parameters=nparams(model.pair))
+        info.update(bigram=True, d_ff=cfg.d_ff, bigram_parameters=nparams(model.pair), bigram_scheme="linear-v2")
     if cfg.muon_lr != 0.0006 or cfg.cooldown_fraction != 0.1:
         info.update(muon_lr=cfg.muon_lr, cooldown=cfg.cooldown_fraction)
     if args.resume:

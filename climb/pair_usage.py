@@ -94,6 +94,8 @@ def prepare():
     counts, n = histogram(x)
     print("eligible", n, flush=True)
     tables = table_usage(counts)
+    ensure(tables["unique_pairs"] == tables["unique_row_combinations"], "shared row pair")
+    ensure(all(v["used_rows"] == SLOTS and v["positions"] == n for v in tables["tables"]), "table usage")
     print(tables, flush=True)
     groups = {k: bin_indices(buf[:-1], counts) for k, buf in dev_data().items()}
     OUT.mkdir(exist_ok=True, parents=True)
@@ -102,6 +104,7 @@ def prepare():
     bins = {k: {b: int((g == i).sum()) for i, b in enumerate(BINS)} for k, g in groups.items()}
     report = dict(
         stream=STREAM,
+        scheme="linear-v2",
         sha256=expected,
         holdouts=dev_ids(),
         groups_sha256=digest(dest),
@@ -161,6 +164,8 @@ def evaluate(ref, candidate):
     )
     for name, lookup in [(ref, False), (candidate, True)]:
         cfg = read(run_dir(name) / "run.json")["config"]
+        if lookup:
+            ensure(setup["scheme"] == cfg.get("bigram_scheme") == "linear-v2", "incompatible pair scheme")
         ensure(
             cfg["data_hash"] == setup["sha256"] and bool(cfg.get("bigram")) == lookup, "incompatible run"
         )

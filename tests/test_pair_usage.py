@@ -1,3 +1,5 @@
+import math
+
 import numpy as np
 import pytest
 import torch
@@ -27,7 +29,13 @@ def test_lookups_ignore_context_boundaries_and_eos():
         valid_pairs(np.array([7]), 4, 6)
 
 
-def test_active_pair_indexes_match_model_even_for_high_ids():
+def test_joint_address_distinguishes_all_vocab_pairs():
+    # A unit determinant modulo SLOTS gives a bijection on the full square.
+    assert SLOTS > 32000 and math.gcd(1000002 * 130363 - 7919 * 46337, SLOTS) == 1
+
+
+@pytest.mark.parametrize("dtype", [torch.int32, torch.int64])
+def test_active_pair_indexes_match_model_even_for_high_ids(dtype):
     x = np.array([31999, 31000, 500, 1234, 6789], dtype=np.uint16)
     rows, ids = valid_pairs(x)
     a, b = pair_slots(ids // 32000, ids % 32000)
@@ -40,9 +48,10 @@ def test_active_pair_indexes_match_model_even_for_high_ids():
 
     m.emb_a.register_forward_pre_hook(inspect)
     m.emb_b.register_forward_pre_hook(inspect)
-    m(torch.tensor(x.astype(np.int64))[None])
+    m(torch.tensor(x.astype(np.int64), dtype=dtype)[None])
     assert np.array_equal(a, np.array(ids_seen[0])[rows])
     assert np.array_equal(b, np.array(ids_seen[1])[rows])
+    assert int(a[0]) == (31999 * 1000002 + 31000 * 7919) % SLOTS
     assert int(b[0]) == (31999 * 46337 + 31000 * 130363) % SLOTS
 
 

@@ -23,7 +23,9 @@ def architecture(cfg):
 
 def pair_slots(previous, current):
     """Indices shared by the model and the offline exposure audit. Use 64-bit inputs."""
-    a = ((previous * 1000003) ^ (current * 7919)) % SLOTS
+    # Both rows together distinguish all vocabulary pairs. Each table on its own
+    # intentionally shares rows between many different contexts.
+    a = (previous * 1000002 + current * 7919) % SLOTS
     b = (previous * 46337 + current * 130363) % SLOTS
     return a, b
 
@@ -50,9 +52,7 @@ class PairLookup(nn.Module):
                 keep = keep & valid[:, -(ids.shape[1] + 1) : -1]
             else:
                 keep = keep & torch.cat((torch.ones_like(valid[:, :1]), valid[:, :-1]), dim=1)
-        # The two independent integer indices reduce the chance that an unrelated pair
-        # will share both features. Every row counts toward the total parameter budget.
-        a, b = pair_slots(prev, ids)
+        a, b = pair_slots(prev.long(), ids.long())
         pair = torch.cat((self.emb_a(a), self.emb_b(b)), dim=-1)
         return self.proj(pair) * keep.unsqueeze(-1)
 
