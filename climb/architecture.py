@@ -21,6 +21,13 @@ def architecture(cfg):
     return BigramModel(cfg) if getattr(cfg, "bigram", False) else Model(cfg)
 
 
+def pair_slots(previous, current):
+    """Indices shared by the model and the offline exposure audit. Use 64-bit inputs."""
+    a = ((previous * 1000003) ^ (current * 7919)) % SLOTS
+    b = (previous * 46337 + current * 130363) % SLOTS
+    return a, b
+
+
 class PairLookup(nn.Module):
     def __init__(self, dim):
         super().__init__()
@@ -45,8 +52,7 @@ class PairLookup(nn.Module):
                 keep = keep & torch.cat((torch.ones_like(valid[:, :1]), valid[:, :-1]), dim=1)
         # The two independent integer indices reduce the chance that an unrelated pair
         # will share both features. Every row counts toward the total parameter budget.
-        a = ((prev * 1000003) ^ (ids * 7919)) % SLOTS
-        b = (prev * 46337 + ids * 130363) % SLOTS
+        a, b = pair_slots(prev, ids)
         pair = torch.cat((self.emb_a(a), self.emb_b(b)), dim=-1)
         return self.proj(pair) * keep.unsqueeze(-1)
 

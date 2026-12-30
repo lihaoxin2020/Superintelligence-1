@@ -403,3 +403,14 @@ python -m climb.bench --source snapshot-d01-attnres-73m-500m-0250 --name bench-d
 ```
 
 Use the CUDA tests for BF16. The full-precision interpreter checks the formula, including all input gradients. CUDA tests also compare the low-precision contractions and compiled execution. Use the same 30 timed updates from `bench-d01-m8` as the speed reference for this kernel. Keep the batch, optimizer path and device fixed between the two replays.
+
+### Exposure to adjacent pairs
+
+The offline count reads the exact B and E input file and preserves 2,048-token context boundaries. It uses a dense uint32 count array of roughly 4 GiB plus temporary storage. Run it on the CPU, then compare per-position losses after the `climb.sensitivity` runs have populated their caches.
+
+```bash
+CUDA_VISIBLE_DEVICES="" python -m climb.pair_usage
+CUDA_VISIBLE_DEVICES="" python -m climb.pair_usage --compare b01-token-73m-500m e01-bigram-73m-500m
+```
+
+See `$SI_ROOT/audit/pair_usage` for distinct input counts, per-table traffic, development sample sizes and paired changes. All allocated embedding rows count toward the model budget. A position uses one row in each of the two tables.
