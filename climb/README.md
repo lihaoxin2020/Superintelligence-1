@@ -886,3 +886,21 @@ For a separate quality check, run `CUDA_VISIBLE_DEVICES='' python -m climb.numbe
 After the H01 run, its four snapshot evaluations and final science evaluation have been verified online, run `CUDA_VISIBLE_DEVICES='' python -m climb.trajectory`. The report rechecks the training journal, frozen checkpoint hashes and question-level results. The five categories describe changes in correctness at the saved checkpoints. A switch between two different wrong answers counts as staying wrong.
 
 After verifying both continuations and their science scores, rerun with `--continuations`. The script compares both branches to H01 and to each other. Each continuation's lifetime input position count and loop hours include H01 once. The resulting `audit/trajectory.json` records which continuation, if any, qualifies for additional fitting under [the fixed rule](PROTOCOL.md#learning-from-500m-familiar-or-fresh-positions). Rebuild the report and figures to include these comparisons.
+
+### Confirm the finalists across parents
+
+After both continuations, use the result of `python -m climb.trajectory --continuations` to decide whether to prepare a second scratch family. Complete the specialist comparisons, save each shortlist and score the three blends for each included parent before recording the finalists.
+
+```bash
+CUDA_VISIBLE_DEVICES='' python -m climb.finalists
+```
+
+This checks the saved shortlists and coefficients against the verified development results. It prints an evaluation preview command and saves the selection under `$SI_ROOT/audit/finalists.json`. The two challengers have the same weights for both suites. The additional math and science specialists are diagnostic comparisons. Both math specialists and the public checkpoint's science specialist have received chat training. Score the scratch science specialist on the multiple-choice suite alone.
+
+Review the preview and add the planned diagnostic controls with distinct role names. Use `climb.selection freeze` in place of `climb.selection preview` with the same entries, and retain both receipt digests before scoring the test suites.
+
+```bash
+CUDA_VISIBLE_DEVICES='' python -m climb.finalists --check
+```
+
+This last check reads the frozen slate and confirms every required role. It can be repeated after the tests. The separate `climb.selection check` also requires completed and verified test evaluations.
