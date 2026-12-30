@@ -43,6 +43,14 @@ class Pool:
         self.order = list(range(len(self.hashes)))
         random.Random(f"{seed}:{self.name}").shuffle(self.order)
         self.collisions = 0
+        self.extra = None
+
+    def extend(self, extra):
+        # Keep the order of the original pool unchanged until its documents run out.
+        self.extra = extra
+        self.meta = {"primary": self.meta, "extra": extra.meta,
+                     "tokens": self.meta["tokens"] + extra.meta["tokens"],
+                     "documents": self.meta["documents"] + extra.meta["documents"]}
 
     def next(self, seen):
         while self.order:
@@ -56,6 +64,8 @@ class Pool:
             if len(arr) < 2 or arr[-1] != EOS:
                 raise ValueError(f"{self.name} has invalid document {row}")
             return arr
+        if self.extra is not None:
+            return self.extra.next(seen)
         raise ValueError(f"{self.name} exhausted. Add more data, never replay or drop a source.")
 
 
@@ -64,6 +74,10 @@ def pack(recipe, total=500_000_000, seed=1337, directory=DATA):
     mix = CURATED_MIX if recipe == "curated" else DOCUMENT_MIX
     document_mode = recipe == "baseline"
     sources = {name: Pool(name, directory, seed) for name in sorted(set().union(*mix))}
+    if recipe == "quota":
+        target = sum(quotas(w, t)["fineweb_edu"] for w, t in zip(mix, parts))
+        if target > sources["fineweb_edu"].meta["tokens"]:
+            sources["fineweb_edu"].extend(Pool("fineweb_extra", directory, seed))
     seen = set()
     dst = directory / f"{recipe}-{total}-{seed}"
     dst.mkdir(parents=True, exist_ok=True)
@@ -101,7 +115,8 @@ def pack(recipe, total=500_000_000, seed=1337, directory=DATA):
     assert temp.stat().st_size == (total + 1) * 2
     record = dict(recipe=recipe, seed=seed, total_tokens=total, eos=EOS,
                   mode="document" if document_mode else "token", phases=summary,
-                  cross_source_duplicates={n: p.collisions for n,p in sources.items()},
+                  cross_source_duplicates={n: p.collisions + (p.extra.collisions if p.extra else 0)
+                                           for n, p in sources.items()},
                   pools={n:p.meta for n,p in sources.items()}, sha256=digest(temp))
     temp.replace(dst / "train.u16")
     (dst / "manifest.json").write_text(json.dumps(record, indent=2) + "\n")

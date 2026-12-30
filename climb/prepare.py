@@ -25,11 +25,11 @@ DATA = ROOT / "corpus"
 HELD = {"fineweb_edu": 512, "finemath": 384, "stackv2_edu": 512}
 # Upper bounds for the offline pools in millions. Mixing stops at the exact budget.
 POOL = {
-    "fineweb_edu": 178, "finemath": 75, "stackv2_edu": 68, "cosmopedia": 69,
+    "fineweb_edu": 178, "fineweb_extra": 60, "finemath": 75, "stackv2_edu": 68, "cosmopedia": 69,
     "arxiv": 145, "pes2o": 95, "algebraic": 29, "code_reasoning": 65,
     "nemotron_math": 45, "nemotron_code": 55, "nemotron_science": 30,
     "wiki": 49, "stackexchange": 25, "openwebmath": 60, "natural_reasoning": 20,
-    "fineweb_dedup": 210, "finemath4": 150, "cosmo2": 90, "openmath2": 24,
+    "fineweb_dedup": 210, "finemath4": 150, "cosmo2": 90, "openmath2": 24, "procedural": 26,
 }
 RESERVED = ("<|endoftext|>", "<|system|>", "<|assistant|>", "<|user|>", "<|end|>")
 
@@ -38,8 +38,28 @@ def normalize(text):
     return " ".join(unicodedata.normalize("NFKC", text).casefold().split())
 
 
+def source_spec(key):
+    if key == "procedural":
+        from climb.exercises import SEED
+        return {"generator": "climb.exercises", "seed": SEED,
+                "sha256": digest(Path(__file__).with_name("exercises.py"))}
+    if key == "fineweb_extra":
+        src = LOCK["fineweb_edu"]
+        return {**src, "files": src["files"][1:]}
+    return LOCK[key]
+
+
 def rows(key):
-    for path in paths(key):
+    if key == "procedural":
+        from climb.exercises import exercises
+        yield from exercises()
+        return
+    if key == "fineweb_extra":
+        files = paths("fineweb_edu")[1:]
+        key = "fineweb_edu"
+    else:
+        files = paths(key)
+    for path in files:
         if path.suffix == ".parquet":
             cols = None
             if key in SOURCES:
@@ -58,6 +78,24 @@ def rows(key):
             except EOFError:
                 if not partial:
                     raise
+
+
+def curated_reject(name, item, questions):
+    """Return a rejection reason for the curated arm, or None."""
+    if name == "cosmo2" and not item["format"].startswith("textbook"):
+        return "not_textbook"
+    if name == "openmath2":
+        if item["problem_source"] not in ("augmented_math", "augmented_gsm8k"):
+            return "not_augmented"
+        answer = (item["expected_answer"] or "").strip()
+        last = item["generated_solution"].rpartition("\\boxed{")
+        if not answer or not last[1] or not last[2].startswith(answer + "}"):
+            return "unmatched_answer"
+        question = normalize(item["problem"])
+        if question in questions:
+            return "repeated_question"
+        questions.add(question)
+    return None
 
 
 def text_of(key, row):
@@ -124,7 +162,11 @@ def validation(tok):
             if len(tokens) >= 262145:
                 break
         out = DATA / "dev" / (name + ".u16")
-        np.asarray(tokens[:262145], dtype="<u2").tofile(out)
+        temp = out.with_suffix(".partial")
+        np.asarray(tokens[:262145], dtype="<u2").tofile(temp)
+        if out.exists() and digest(out) != digest(temp):
+            raise ValueError(f"Refusing to replace a different validation stream: {out}")
+        temp.replace(out)
         print("dev", name, out.stat().st_size // 2, digest(out), flush=True)
 
 
@@ -132,7 +174,7 @@ def build_pool(item):
     name, cap = item
     dest = DATA / "pools" / name
     dest.mkdir(parents=True, exist_ok=True)
-    spec = dict(source=LOCK[name], cap=cap, guard=GUARD_VERSION)
+    spec = dict(source=source_spec(name), cap=cap, guard=GUARD_VERSION)
     done = dest / "manifest.json"
     if done.exists() and json.loads(done.read_text())["spec"] == spec:
         print("reusing", name, flush=True)
@@ -142,6 +184,7 @@ def build_pool(item):
     kept = 0
     stats = Counter()
     seen = set()
+    questions = set()
     offsets, hashes = [0], []
     source = itertools.islice(rows(name), HELD.get(name, 0), None)
     with (dest / "ids.u16.partial").open("wb") as out:
@@ -149,6 +192,10 @@ def build_pool(item):
             texts = []
             ids = []
             for item in items:
+                reason = curated_reject(name, item, questions)
+                if reason:
+                    stats[reason] += 1
+                    continue
                 text = text_of(name, item)
                 norm = " " + normalize(text) + " "
                 signature = xxhash.xxh3_64_intdigest(norm.encode())

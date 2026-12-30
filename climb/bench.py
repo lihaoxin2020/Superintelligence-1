@@ -1,0 +1,112 @@
+"""Replay real updates from a local saved checkpoint without modifying any training state."""
+import argparse
+import json
+import math
+import statistics
+import time
+
+import numpy as np
+import torch
+import torch.nn.functional as F
+
+from climb.fetch import digest, ROOT
+from climb.pretrain import masks, step_batch
+from climb.runtime import Journal, experiment_config, write_json, revision
+from model import Model
+from train import build_optimizers, load_checkpoint, _lr_multiplier, _set_lr
+
+
+def benchmark(a):
+    parent = ROOT / "runs" / a.source
+    meta = json.loads((parent / "training.json").read_text())
+    params = meta["config"].copy()
+    data = meta["dataset"]
+    batch = params["micro_batch_size"]*params["grad_accum_steps"]
+    if a.micro < 1 or batch % a.micro:
+        raise ValueError(f"micro must divide {batch}")
+    params.update(micro_batch_size=a.micro, grad_accum_steps=batch//a.micro)
+    cfg = experiment_config(**params)
+    folder = ROOT / "runs" / a.name
+    stream = ROOT/"corpus"/f"{data['recipe']}-{data['total_tokens']}-{data['seed']}"/"train.u16"
+    if digest(stream) != data["sha256"]:
+        raise ValueError("source stream mismatch")
+    buf = np.memmap(stream, dtype="<u2", mode="r")
+    seq = cfg.max_seq_len
+    span = batch*seq
+    steps = math.ceil(cfg.total_tokens/span)
+    device = torch.device("cuda:0")
+    torch.set_float32_matmul_precision("high")
+    model = Model(cfg).to(device).train()
+    opts = build_optimizers(model, cfg)
+    ckpt = parent/"latest.pt"
+    step, cursor = load_checkpoint(str(ckpt), model, *opts, device)
+    if cursor + (a.warmup+a.measure)*span > len(buf)-1:
+        raise ValueError("not enough full steps remaining")
+    config = dict(source=a.source, step=step, cursor=cursor, micro=a.micro, accumulation=batch//a.micro,
+                  tokens_per_update=span, checkpoint=digest(ckpt), data_hash=data["sha256"],
+                  warmup=a.warmup, measure=a.measure, gpu=torch.cuda.get_device_name(), commit=revision())
+    log = Journal(folder, config, "benchmark", a.wandb, group="throughput")
+
+    def loss_sum(ids, labels, blocks):
+        logits = model(ids, block_masks=blocks)
+        return F.cross_entropy(logits.flatten(0, 1), labels.flatten(), reduction="sum")
+
+    compute = torch.compile(loss_sum, dynamic=False)
+    times = []
+    losses = []
+    torch.cuda.reset_peak_memory_stats()
+    try:
+        for i in range(a.warmup+a.measure):
+            step += 1
+            start = time.perf_counter()
+            mult = _lr_multiplier(step, steps, cfg.warmup_steps, cfg.min_lr/cfg.lr, cfg.cooldown_fraction)
+            _set_lr(opts, mult)
+            for opt in opts:
+                opt.zero_grad(set_to_none=True)
+            x,y,n,count = step_batch(buf, cursor, span, seq, a.micro, device)
+            total = torch.zeros((), device=device)
+            for xb,yb in zip(x,y):
+                blocks = masks(xb, cfg.sliding_window)
+                with torch.autocast("cuda", dtype=torch.bfloat16):
+                    loss = compute(xb, yb, blocks)/count
+                loss.backward()
+                total += loss.detach()
+            gnorm = torch.nn.utils.clip_grad_norm_(model.parameters(), cfg.grad_clip, error_if_nonfinite=True)
+            if not torch.isfinite(total).item():
+                raise FloatingPointError("non-finite")
+            for opt in opts:
+                opt.step()
+            torch.cuda.synchronize()
+            elapsed = time.perf_counter()-start
+            cursor += n
+            if i >= a.warmup:
+                times.append(elapsed)
+            losses.append(total.item())
+            row = {"progress/tokens":cursor, "profile/step":step, "profile/warmup":int(i<a.warmup),
+                   "profile/loss":total.item(), "profile/grad_norm":gnorm.item(), "profile/step_s":elapsed,
+                   "profile/peak_gib":torch.cuda.max_memory_allocated()/2**30,
+                   "profile/reserved_gib":torch.cuda.max_memory_reserved()/2**30}
+            if i >= a.warmup:
+                row["profile/tokens_per_s"] = span/elapsed
+            if i == a.warmup+a.measure-1:
+                row.update({"result/median_tps":span/statistics.median(times),
+                            "result/aggregate_tps":span/statistics.mean(times),
+                            "result/p90_s":float(np.percentile(times,90)),
+                            "result/average_loss":statistics.mean(losses)})
+                write_json(folder/"complete.json", {**row, **config, "seconds":times, "losses":losses})
+            log.log(row)
+    except BaseException:
+        log.close(1)
+        raise
+    log.close()
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--name", required=True)
+    ap.add_argument("--source", required=True)
+    ap.add_argument("--micro", type=int, required=True)
+    ap.add_argument("--warmup", type=int, default=4)
+    ap.add_argument("--measure", type=int, default=30)
+    ap.add_argument("--wandb", choices=("online", "offline", "disabled"), default="online")
+    benchmark(ap.parse_args())

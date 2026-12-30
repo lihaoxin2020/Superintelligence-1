@@ -50,3 +50,27 @@ Use a unique name for each run. Add `--resume` to restore the latest step from i
 * Only one immutable input stream is read by a training job. The data manifest records source counts by phase and a digest. A source running out is an error. The training command rejects a changed stream on resume.
 * Every validation point uses the same first 128 packed 2,048-token windows per domain. The primary metric is the arithmetic mean of the four per-domain natural-log losses. It is a development diagnostic. Reference checkpoint exposure to these sources during its original training is unknown.
 * Checkpoint files stay in SI_ROOT/runs, outside Git. W&B receives configuration, scalar metrics and system statistics. No weights, tokens, or source code are uploaded by the logger.
+
+### Data comparisons
+
+Read [the protocol](PROTOCOL.md) for the selection criteria, interpretation and held-out tasks. After baseline preparation, use the following commands to build the alternative streams. These include all local generator code. The YCRC job is an optional connectivity check and its output is not used in any stream.
+
+```bash
+python -m climb.prepare fineweb_extra
+python -m climb.mix quota
+python -m climb.prepare fineweb_dedup finemath4 cosmo2 openmath2 procedural
+python -m climb.mix curated
+python -m climb.pretrain --name b01-token-73m-500m --recipe quota
+python -m climb.pretrain --name c01-curated-73m-500m --recipe curated
+```
+
+Quotas count input positions including EOS. The 24 exercise types use integer constructions with arithmetic checks. The generator excludes repeated question strings. Matching the final box to a dataset label in OpenMathInstruct-2 does not verify intermediate reasoning. The MATH-500 problems were already included in the protected MATH test sets. PIQA was added after preparation as a secondary check and was not included in the original overlap screen.
+
+### Throughput measurement
+
+With pretraining stopped at a checkpoint and enough unconsumed tokens, replay real optimizer updates at constant effective batch size. These commands start independent W&B jobs. They never write to the original checkpoint. The first four updates are excluded from timing and all measurements include mask generation, forward, backward, gradient clipping and both optimizer steps.
+
+```bash
+python -m climb.bench --name bench08 --source a01-si1-73m-500m --micro 8
+python -m climb.bench --name bench16 --source a01-si1-73m-500m --micro 16
+```
