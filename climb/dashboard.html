@@ -48,7 +48,7 @@ footer{margin-top:44px;border-top:1px solid var(--border);padding-top:13px}
 <option value="mean">Mean validation loss</option><option value="wikitext">WikiText-103</option>
 <option value="fineweb_edu">FineWeb-Edu</option><option value="finemath">FineMath</option>
 <option value="stackv2_edu">Stack V2 Edu</option><option value="train">Training loss · 100-step mean</option></select></div>
-<p class="fine">Loss in nats per valid target. Lower is better. The dashed line shows the published model rescored locally after its 20B-token pretraining and post-training. Training time includes the initial compiled step of each launch and excludes evaluation, saves and benchmark pauses.</p>
+<p class="fine">Loss in nats per valid target. Lower is better. Dashes on the colored curves identify seed 7331. The gray dashed line shows the published model rescored locally after its 20B-token pretraining and post-training. Training time includes the initial compiled step of each launch and excludes evaluation, saves and benchmark pauses.</p>
 <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:15px"><label for="preset">Compare</label><select id="preset"></select><button id="clear">Clear curves</button></div>
 <div id="legend"></div><div class="chart"><svg id="chart" role="img" aria-label="Validation loss by number of training tokens"></svg></div>
 <div id="reading" aria-live="polite"></div>
@@ -71,6 +71,10 @@ footer{margin-top:44px;border-top:1px solid var(--border);padding-top:13px}
 <p>Each row covers one training source for one set of draws. Keep at most one pair per question, with one successful answer and one error. These are training outcomes. Test questions are held separately.</p>
 <div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>Source</th><th>Prompts</th><th>Attempts</th><th>Correct</th><th>Invalid</th><th>Pairs</th><th>Acceptance</th></tr></thead><tbody id="drawrows"></tbody></table></div>
 <p class="fine"><a href="data/rollouts.csv">Download the counts</a></p></section>
+<section id="decode" hidden><h2>Does a smaller KV cache speed up decoding?</h2>
+<p>Each row uses the released weights and the same token histories for all three methods. Throughput includes computing the next token and writing to the cache. The two rightmost speed columns share an attention implementation. Only the cache format and conversions change.</p>
+<div class="scroll"><table><thead><tr><th>Batch × capacity · W&amp;B</th><th>PyTorch BF16 /s</th><th>BF16 /s</th><th>FP8 /s</th><th>FP8 gain</th><th>Faster blocks</th><th>Cache MiB</th><th>Top choice agrees</th><th>KL in nats</th></tr></thead><tbody id="decoderows"></tbody></table></div>
+<p class="fine">Cache sizes include scales. Agreement and forward KL compare the custom BF16 and FP8 runs at the end of each timed block, before forcing the next input. Measurements exclude prefill and setup. Task accuracy uses the original BF16 decoder. <a href="data/decode.csv" download>Download all comparisons</a></p></section>
 <section id="fits" hidden><h2>Post-training</h2>
 <p>Runs that start from the public checkpoint include the work already invested in that model. Task positions count additional inputs, excluding padding. Each replay position is read once by the learner and once by the frozen parent. A dash indicates no replay.</p>
 <div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>Parent</th><th>Objective</th><th>Task positions</th><th>Replay</th><th>KL weight</th><th>Steps</th><th>Peak LR</th></tr></thead><tbody id="fitrows"></tbody></table></div></section>
@@ -129,8 +133,8 @@ const idFor=r=>r.name.split('-')[0];
 const presets=[
  ['First six runs',r=>/^[a-f]01$/.test(idFor(r))],
  ['Data · seed 1337',r=>/^[abc]01$/.test(idFor(r))],
- ['Data · seed 7331',r=>/^[abc]02$/.test(idFor(r))],
  ['Data · both seeds',r=>/^[abc]0[12]$/.test(idFor(r))],
+ ['Data · seed 7331',r=>/^[abc]02$/.test(idFor(r))],
  ['Document order',r=>/^[af]01$/.test(idFor(r))],
  ['Architecture',r=>/^[bde]01$/.test(idFor(r))],
  ['Learning rates · 125M',r=>r.budget===125000000],
@@ -140,7 +144,8 @@ const presets=[
  label!=='Confirmation · 500M'||group.some(r=>r.name.startsWith('g'))
 )).filter(([label,group])=>label!=='Longer pretraining'||group.some(r=>r.budget>500000000));
 const active=runs.find(r=>!r.complete);
-const first=active?presets.find(([_,group])=>group.includes(active)):presets[0];
+const first=(active?presets.find(([_,group])=>group.includes(active)):
+ presets.find(([label])=>label==='Longer pretraining'))||presets[0];
 const marked=new Set((first?.[1]||runs.slice(0,6)).map(r=>r.name));
 el('preset').add(new Option('Custom selection',''));
 for(const [label] of presets)el('preset').add(new Option(label,label));
@@ -201,7 +206,7 @@ function curve(){
  line(X(phase),m.t,X(phase),H-m.b,'#adbdba','3 4');
  if(W>430)add('text',{x:X(phase)+5,y:m.t-7,style:'font-size:11px'},'Phase 2');}
  series.forEach(s=>{
-  add('polyline',{fill:'none',stroke:s.color,'stroke-width':2.7,points:s.series.map(([t,v])=>X(t)+','+Y(v)).join(' '),'stroke-linejoin':'round','stroke-linecap':'round'});
+  add('polyline',{fill:'none',stroke:s.color,'stroke-width':2.7,'stroke-dasharray':/^[ABC]02$/.test(s.id)?'4 3':'',points:s.series.map(([t,v])=>X(t)+','+Y(v)).join(' '),'stroke-linejoin':'round','stroke-linecap':'round'});
   if(key!=='train') for(const [t,v] of s.series) add('circle',{cx:X(t),cy:Y(v),r:4.5,fill:s.color,stroke:'#fcfcf8','stroke-width':1.5});
  });
  const follow=line(m.l,m.t,m.l,H-m.b,'#7f908e','2 3');follow.setAttribute('visibility','hidden');
@@ -259,6 +264,12 @@ for(const p of report.evidence||[]){
 for(const r of report.rollouts||[]){
  el('draws').hidden=false;
  el('drawrows').insertAdjacentHTML('beforeend',tr([link(r.url,r.run),esc(r.pool),fmt(r.groups),fmt(r.draws),pct((r.correct||0)/r.draws),pct((r.invalid||0)/r.draws),fmt(r.pairs||0),pct((r.pairs||0)/r.groups)]));
+}
+for(const d of report.decode||[]){
+ el('decode').hidden=false;
+ const pair=k=>d['fp8_vs_bf16/'+k],tps=['torch','bf16','fp8'].map(k=>fmt(d[k+'/aggregate_tps']));
+ const cache=fmt(d['bf16/cache_mib'],1)+' → '+fmt(d['fp8/cache_mib'],1);
+ el('decoderows').insertAdjacentHTML('beforeend',tr([link(d.url,fmt(d.batch)+' × '+fmt(d.capacity)),...tps,pct(pair('speedup')),pair('faster_blocks')+' / '+d.rounds,cache,pct(pair('agreement')),fmt(pair('mean_kl'),5)]));
 }
 for(const p of (report.visibility||[]).filter(p=>p.source==='all')){
  el('prefix').hidden=false;

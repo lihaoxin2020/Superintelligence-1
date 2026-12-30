@@ -100,3 +100,33 @@ def test_shared_prefill_with_partial_final_block():
     torch.testing.assert_close(out, m(ids)[:, -1:], rtol=1e-4, atol=5e-6)
     assert b.cursor.item() == 12
     assert a.cursor.item() == 13
+
+
+def test_report_counts_positions_separately_from_distributions(tmp_path, monkeypatch):
+    import json
+
+    from climb import report
+
+    monkeypatch.setattr(report, "ROOT", tmp_path)
+    folder = tmp_path / "audit" / "decode"
+    folder.mkdir(parents=True)
+    cfg = dict(
+        batch=128,
+        capacity=512,
+        prefix=352,
+        warmup=16,
+        steps=16,
+        rounds=9,
+        parent={"sha256": "model"},
+        input_hashes={"subset": "subset"},
+    )
+    result = {"config": cfg, "name": "example", "url": "", "summary": {"bf16/cache_mib": 640}}
+    path = folder / "example-online.json"
+    path.write_text(json.dumps(dict(**result, matched=8)))
+    with pytest.raises(ValueError, match="incomplete"):
+        report.decode_records()
+    path.write_text(json.dumps(dict(**result, matched=9)))
+    (record,) = report.decode_records()
+    assert record["positions"] == 18432 and record["compared"] == 1152
+    assert record["bf16/cache_mib"] == 640
+    assert record["model_sha256"] == "model" and record["subset_sha256"] == "subset"

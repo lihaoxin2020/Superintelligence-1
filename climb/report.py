@@ -398,6 +398,33 @@ def sampled_math():
     return records
 
 
+def decode_records():
+    records = []
+    for path in sorted((ROOT / "audit" / "decode").glob("*-online.json")):
+        item = read(path)
+        cfg = item["config"]
+        if item["matched"] != cfg["rounds"] or item["matched"] < 1:
+            raise ValueError("incomplete decoding comparison")
+        records.append(
+            dict(
+                run=item["name"],
+                url=item["url"],
+                model_sha256=cfg["parent"]["sha256"],
+                subset_sha256=cfg["input_hashes"]["subset"],
+                batch=cfg["batch"],
+                capacity=cfg["capacity"],
+                prefix=cfg["prefix"],
+                warmup=cfg["warmup"],
+                rounds=cfg["rounds"],
+                steps=cfg["steps"],
+                positions=cfg["rounds"] * cfg["steps"] * cfg["batch"],
+                compared=cfg["rounds"] * cfg["batch"],
+                **item["summary"],
+            )
+        )
+    return sorted(records, key=lambda r: (r["capacity"], r["batch"], r["run"]))
+
+
 def assemble():
     support, support_effects = science_support()
     directory = ROOT / "runs"
@@ -549,6 +576,7 @@ def assemble():
         evidence=support,
         evidence_effects=support_effects,
         rollouts=sampled_math(),
+        decode=decode_records(),
         shifts=shifts,
         pathways=pathways,
         routing_weights=routing_weights,
@@ -585,6 +613,7 @@ def export(out):
         "evidence",
         "evidence_effects",
         "rollouts",
+        "decode",
         "shifts",
         "pathways",
         "visibility",
