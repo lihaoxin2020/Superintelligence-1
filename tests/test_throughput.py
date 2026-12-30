@@ -1,4 +1,5 @@
 import copy
+import os
 import pytest
 import torch
 
@@ -22,6 +23,8 @@ def test_resume_shape_only():
 def test_captured_optimizer_matches_eager():
     torch.manual_seed(11)
     cfg = experiment_config(vocab_size=128, d_model=64, d_ff=96, n_heads=4, n_kv_heads=2, n_layers=2)
+    if os.getenv("SI_VERIFY_FULL") == "1":
+        cfg = experiment_config()
     eager = Model(cfg).cuda()
     graphed = copy.deepcopy(eager)
     a = build_optimizers(eager, cfg)
@@ -38,6 +41,7 @@ def test_captured_optimizer_matches_eager():
         update()
         for p, q in zip(eager.parameters(), graphed.parameters()):
             assert torch.equal(p, q)
-            for key, val in a[0].state.get(p, {}).items():
-                assert torch.equal(val, b[0].state[q][key])
+            for aa, bb in zip(a, b):
+                for key, val in aa.state.get(p, {}).items():
+                    assert torch.equal(val, bb.state[q][key])
     assert update.graph is not None

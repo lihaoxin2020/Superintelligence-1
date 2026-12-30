@@ -74,3 +74,19 @@ With pretraining stopped at a checkpoint and enough unconsumed tokens, replay re
 python -m climb.bench --name bench08 --source a01-si1-73m-500m --micro 8
 python -m climb.bench --name bench16 --source a01-si1-73m-500m --micro 16
 ```
+
+To capture the existing Muon update during the constant-rate portion of training, add `--graph-muon` to the benchmark or pretrain commands. This reuses the original implementation and keeps persistent gradient buffers. AdamW and the warmup and cooldown updates still run eagerly. Test with `SI_VERIFY_FULL=1 python -m pytest -q tests/test_throughput.py` on an idle CUDA device. The tests use identical supplied gradients for both optimizers. Independent training runs can differ slightly because of GPU reductions.
+
+The first run paused after the 500th update, immediately following validation. Resume the same W&B ID with the same effective batch using:
+
+```bash
+python -m climb.pretrain --name a01-si1-73m-500m --recipe baseline --resume --micro 16 --graph-muon
+```
+
+W&B launch configuration remains the initial configuration. The per-update runtime metrics and restart JSON list later changes. Use `--micro 16 --graph-muon` for subsequent full runs on this machine. A smaller microbatch is appropriate if another display workload occupies memory.
+
+### Optional hosted arithmetic data
+
+Only the data-generation jobs use a hosted LLM. They are unnecessary for A, B and C. On Bouchet, follow [YCRC's script guidance](https://docs.ycrc.yale.edu/ai/hosted-model-api/) and run with your own Slurm credentials. From a private working directory holding the two teacher files, submit `sbatch teacher.sbatch 48 6` for a pilot. Inspect the examples before increasing the count. The job resumes an existing examples.jsonl by ID. Keep different prompt versions in separate directories.
+
+The model supplies stories and brief step descriptions for 32 integer programs. Python samples all quantities, computes every result and constructs the equations. A structural filter rejects invalid placeholders. Separate solver calls see two different numeric instances without the intended solution. A third call checks coherence and units. All calls use the same hosted model and can share biases. A passing example can still be ambiguous. Keep outputs local, hash the accepted sample and report exclusions. The model behind the service can change. Exact regeneration is not guaranteed.
