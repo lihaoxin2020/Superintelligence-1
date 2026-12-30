@@ -254,3 +254,13 @@ The continuation loss is a logistic preference loss on sequence log-probability 
 ### Larger offline pools
 
 To prepare a longer run in isolation, run `CUDA_VISIBLE_DEVICES="" TOKENIZERS_PARALLELISM=false python -m climb.expand --fetch --workers 4` after creating the development proxy. The additional file names and SHA-256 hashes are pinned in `climb/extra_shards.json`. The larger document pools live under `$SI_ROOT/corpus/extended/pools`. They use stricter filters covering all original GSM8K questions, the reserved OpenMath proxy and the transfer tasks. These pools have no effect on A, B or C. A source's cap is an upper bound. Its final size is also limited by the pinned raw data.
+
+### Combining downstream changes
+
+The optional blend command forms a single FP32 checkpoint with the same parameter count. For a base B and derivatives S and M, coefficients s and m yield B + s × (S − B) + m × (M − B). The code verifies both chains of parent digests and visits a tied embedding only once. Mixing checkpoints trained from different initializations is unsupported. Example names below refer to two runs fitted from the public release.
+
+```bash
+CUDA_VISIBLE_DEVICES="" python -m climb.blend --base released --name combined --component release-science=0.75 --component release-math=1.0
+```
+
+The goal is to retain gains on one task when specializing on another. Evaluate the combined model independently and compare it to both of its components. Report the total supervision of both branches. A model that descends from the public release always includes that release's earlier work.
