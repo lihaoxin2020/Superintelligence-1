@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 import numpy as np
 
 from climb import choices, math_eval
-from climb.checkpoint import run_dir
+from climb.checkpoint import development_snapshot, run_dir
 from climb.fetch import ROOT, SOURCES, digest, paths, raw_path
 from climb.runtime import write_json
 from climb.verify import ensure, read
@@ -122,7 +122,12 @@ def audit(name, remote=False):
         "evaluation configuration changed",
     )
     source = cfg["model"]["source"]
-    if source == SOURCES["released"]["repo"]:
+    if "snapshot" in cfg:
+        snapshot = development_snapshot(source, cfg["suite"])
+        ensure(cfg["evaluator"] == choices.VERSION and snapshot == cfg["snapshot"], "snapshot source")
+        ensure(cfg["model"]["step"] == snapshot["step"], "snapshot step mismatch")
+        path = run_dir(source) / "latest.pt"
+    elif source == SOURCES["released"]["repo"]:
         ensure(cfg["model"]["revision"] == SOURCES["released"]["rev"], "unexpected public weights")
         path = raw_path("released") / "model.safetensors"
     else:

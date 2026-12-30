@@ -588,3 +588,19 @@ CUDA_VISIBLE_DEVICES="" python -m climb.seed_pairs
 Use `--arms a b` for an early comparison with just two completed recipes. The command resamples items within domains, keeping all four predictions on each item together. The intervals describe the fixed trained copies. The report exports the combined comparisons and gains and losses per question group to `data/seed_pairs.csv`. For separate results per model seed use `data/effects.csv`.
 
 For decoding experiments see `data/decode.csv` for verified individual runs and `data/pooled_decode.csv` for throughputs pooled by total time with the same model, hardware and block settings. If a configuration has multiple trials on the same seed, the report keeps the individual rows and omits a pooled estimate for that configuration.
+
+### Following development accuracy over a longer run
+
+When starting the 2.5B run with validation every 1,000 updates, add `--snapshot-step 4000 --snapshot-step 8000 --snapshot-step 13000 --snapshot-step 17000`. The snapshots retain optimizer state for these four steps, requiring about 4 GiB of extra disk space. The example below takes the original training name in `RUN`.
+
+```bash
+for step in 4000 8000 13000 17000
+do
+    python -m climb.choices --suite dev --source "snapshot-${RUN}-${step}" --snapshot
+done
+python -m climb.choices --suite dev --source "$RUN"
+python -m climb.paired dev "snapshot-${RUN}-4000-dev" "${RUN}-dev"
+CUDA_VISIBLE_DEVICES="" python -m climb.verify_eval --online "snapshot-${RUN}-4000-dev" "${RUN}-dev"
+```
+
+The snapshot loader checks the requested step, training receipt, dataset hash, processed positions and recorded validation metrics against the training journal. It only accepts development evaluation. A test run requires a completed checkpoint. Wait for W&B to index the full histories before the online check.

@@ -10,7 +10,7 @@ import torch
 import torch.nn.functional as F
 from tokenizers import Tokenizer
 
-from climb.checkpoint import load_model, run_dir
+from climb.checkpoint import development_snapshot, load_model, run_dir
 from climb.fetch import SOURCES, digest, paths, raw_path
 from climb.runtime import Journal, revision, write_json
 
@@ -193,7 +193,8 @@ def split_for(task, suite):
 
 def benchmark(a):
     names = TEST if a.suite == "test" else SCIENCE
-    model, info = load_model(a.source, device=a.device)
+    snapshot = development_snapshot(a.source, a.suite) if a.snapshot else None
+    model, info = load_model(a.source, device=a.device, completed=snapshot is None)
     if a.device == "cuda":
         model.bfloat16()
     tok = Tokenizer.from_file(str(raw_path("released") / "tokenizer.json"))
@@ -211,6 +212,8 @@ def benchmark(a):
         commit=revision(),
         lm_tokenizer=SOURCES["released"]["rev"],
     )
+    if snapshot is not None:
+        conf.update(snapshot=snapshot)
     logger = Journal(folder, conf, "evaluation", a.wandb, group="choices-" + a.suite)
     result = {}
     try:
@@ -237,6 +240,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", required=True)
     parser.add_argument("--name")
+    parser.add_argument(
+        "--snapshot", action="store_true", help="Evaluate an intermediate checkpoint on development data"
+    )
     parser.add_argument("--suite", choices=("dev", "test"), default="dev")
     parser.add_argument("--batch", type=int, default=64)
     parser.add_argument("--device", choices=("cuda", "cpu"), default="cuda")
