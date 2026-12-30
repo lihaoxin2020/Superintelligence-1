@@ -255,7 +255,16 @@ def assemble():
                     step=d["step"],
                 )
             )
+    devices = []
+    for exp in [*experiments, *fits]:
+        receipt = ROOT / "audit" / "runs" / (exp["name"] + "-online.json")
+        if receipt.exists():
+            audited = read(receipt)
+            stats = audited["wandb"].get("device")
+            if stats and audited["wandb"]["url"] == exp["url"]:
+                devices.append(dict(name=exp["name"], **stats))
     return dict(
+        devices=devices,
         experiments=experiments,
         effects=pair_records(),
         fits=fits,
@@ -283,7 +292,7 @@ def export(out):
         folder / "pretraining.csv",
         [{k: v for k, v in run.items() if k not in ("train", "val")} for run in data["experiments"]],
     )
-    for key in ("effects", "fits", "shifts", "cooldown"):
+    for key in ("effects", "fits", "shifts", "cooldown", "devices"):
         csv_file(folder / (key + ".csv"), data[key])
     csv_file(folder / "gpu.csv", data["benches"])
     csv_file(folder / "sampling.csv", data["shares"])

@@ -11,6 +11,7 @@ import torch
 from climb.checkpoint import run_dir
 from climb.fetch import ROOT, digest
 from climb.runtime import DEV, EOS, dev_ids, write_json
+from climb.telemetry import summarize
 from train import _lr_multiplier
 
 
@@ -83,7 +84,10 @@ def verify_server(run, rows):
         math.isclose(online.summary[final_key], rows[-1][final_key], rel_tol=1e-6),
         "W&B summary mismatch",
     )
-    return dict(id=run["id"], url=run["url"], state=online.state, matched=len(history), keys=keys)
+    device = summarize(online.history(stream="events", samples=10000, pandas=False))
+    return dict(
+        id=run["id"], url=run["url"], state=online.state, matched=len(history), keys=keys, device=device
+    )
 
 
 def report(name, remote=False):

@@ -74,6 +74,10 @@ footer{margin-top:44px;border-top:1px solid var(--border);padding-top:13px}
 <p id="gpuintro"></p>
 <div class="scroll"><table><thead><tr><th>Microbatch × accumulation</th><th>Muon update</th><th>Tokens/s</th><th>Change</th><th>Peak GiB</th></tr></thead><tbody id="gpur"></tbody></table></div>
 <p class="fine">The benchmark replays checkpoint 500. Four warmup updates precede 30 timed updates per setting. All variants process 131,072 positions per update, including the same data, loss masks and optimizer work.</p><p id="coolnote"></p></section>
+<section id="device" hidden><h2>What the 4090 used</h2>
+<p>These W&amp;B samples cover the full device during each run, including evaluations and saves. Peak device memory includes other applications and cached blocks. Peak tensor memory counts only PyTorch allocations in the training process.</p>
+<div class="scroll"><table><thead><tr><th>Run</th><th>GPU samples</th><th>Mean use</th><th>Median use</th><th>Peak device GiB</th><th>Peak tensor GiB</th><th>Peak °C</th><th>GPU kWh</th><th>Minutes covered</th></tr></thead><tbody id="devicerows"></tbody></table></div>
+<p class="fine">NVIDIA energy counter changes cover only consecutive samples up to 30 seconds apart and exclude counter resets. The energy measurement covers the graphics card alone. Missing observations are omitted from the averages.</p></section>
 <footer><p class="fine">Training budgets count input positions. Scoring ignores padding and labels following a document boundary. Development loss is the arithmetic mean of four domain losses. A win on one diagnostic does not establish a general ranking.</p>
 <p class="fine"><a href="https://github.com/lihaoxin2020/Superintelligence-1/tree/climb/73m-pilot/climb">Code and protocol</a> &nbsp; · &nbsp; <a href="https://huggingface.co/plasmova/Superintelligence-1">Reference model</a></p></footer>
 </main>
@@ -152,6 +156,15 @@ if(report.benches.length){
  el('gpuintro').textContent='The fastest observed configuration gained '+fmt(100*(max/base-1),1)+'% in throughput. Capturing the existing Muon optimizer in a CUDA graph accounted for nearly all the difference.';
  for(const x of report.benches) el('gpur').insertAdjacentHTML('beforeend',tr([link(x.url,x.micro+' × '+x.accumulated),x.captured?'CUDA graph':'Standard',fmt(x.tps),x.tps===base?'Baseline':'+'+pct(x.tps/base-1),fmt(x.gib,2)]));
 }else el('gpu').hidden=true;
+if(report.devices?.length){
+ el('device').hidden=false;
+ const cell=(n,d=0,suffix='')=>Number.isFinite(n)?fmt(n,d)+suffix:'—';
+ for(const v of report.devices){
+  const r=runs.find(x=>x.name===v.name);
+  if(!r)continue;
+  el('devicerows').insertAdjacentHTML('beforeend',tr([link(r.url,r.name),cell(v.utilization_pct_n),cell(v.utilization_pct_mean,1,'%'),cell(v.utilization_pct_median,1,'%'),cell(v.used_gib_max,2),cell(r.allocated_gib,2),cell(v.temperature_c_max),cell(v.gpu_kwh,3),cell(v.covered_s/60,1)]));
+ }
+}
 const interval=(x,m=1,d=4)=>fmt(x.low*m,d)+' to '+fmt(x.high*m,d);
 const effects=new Map();
 for(const record of report.effects){
