@@ -335,3 +335,23 @@ PYTORCH_ALLOC_CONF=expandable_segments:True python -m climb.fit --source release
 ```
 
 The optional weight multiplies the average forward KL divergence between the fixed parent and the learner on positions from the pinned B training stream. Replay samples are a deterministic function of the seed and update number. Packed attention is masked at EOS and EOS inputs cannot supply a target. Each update uses 2,048 extra input positions per model and scores 256 distributions. The optimizer sees both gradients before clipping. The task label counter and task input rate exclude replay. W&B records separate replay counts and losses. The finished checkpoint only contains the learner.
+
+### Checking downstream scores
+
+```bash
+CUDA_VISIBLE_DEVICES="" python -m climb.verify_eval --online released-dev released-math-dev released-math-proxy
+```
+
+The verifier checks the model, dataset and local metric receipts. It recomputes choices from option scores and lengths, reparses the saved math completions against the local references, checks item ordering, and compares the W&B summary with the local journal. It writes hashes and counts in `$SI_ROOT/audit/evaluations`. It does not generate new answers. Omit `--online` to check local files only.
+
+### Testing shorter solutions
+
+```bash
+CUDA_VISIBLE_DEVICES="" python -m climb.diagnose released a01-math
+CUDA_VISIBLE_DEVICES="" python -m climb.equations
+CUDA_VISIBLE_DEVICES="" python -m climb.check_math
+```
+
+The diagnostic reads only development outputs. It reports how often any eight consecutive words, numbers, math commands or punctuation marks repeat at least four times. It also checks a subset of simple arithmetic statements. An answer can be correct even when a step looks inconsistent. These flags have no effect on test scores.
+
+The optional pool `equations` is a paired replacement for `gsm`. It has exactly the same 6,961 prompts in the same order, down to the chat effort setting. Use it *in place of* `gsm` for the solution-length comparison. Check every annotated calculation with exact rational arithmetic and require the last result to equal the reference answer. If any check fails or the new solution would be longer, retain the original. This shortened 6,453 responses and reduced the assistant label count from 794,805 to 419,336. The two corpora share all questions. Adding the record counts would double-count them. Changing sequence length also changes batching and the number of updates at fixed epochs.
