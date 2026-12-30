@@ -12,7 +12,7 @@ import torch.nn.functional as F
 from climb.architecture import architecture
 from climb.fetch import ROOT, digest
 from climb.optim import OptimizerStep
-from climb.pretrain import masks, step_batch
+from climb.pretrain import masks, step_batch, training_execution
 from climb.runtime import Journal, experiment_config, revision, write_json
 from climb.varlen import packed_masks
 from train import _lr_multiplier, _set_lr, build_optimizers, load_checkpoint
@@ -39,14 +39,7 @@ def benchmark(a):
     device = torch.device("cuda:0")
     torch.set_float32_matmul_precision("high")
     model = architecture(cfg).to(device).train()
-    if a.route_kernel:
-        from climb.route_kernel import enable
-
-        enable(model)
-    if a.pack_projections:
-        from climb.projections import enable_packing
-
-        enable_packing(model)
+    training_execution(model, pack_projections=a.pack_projections, route_kernel=a.route_kernel)
     opts = build_optimizers(model, cfg)
     update = OptimizerStep(opts, a.graph_muon, a.dynamic_muon)
     ckpt = parent / "latest.pt"

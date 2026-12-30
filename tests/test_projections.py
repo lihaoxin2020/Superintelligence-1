@@ -74,3 +74,25 @@ def test_compiled_bf16_projections():
     grad = [torch.cat([p.grad.flatten() for p in m.parameters()]) for m in (model, trial)]
     assert ((a - b).float().norm() / a.float().norm()).item() < 0.03
     assert ((grad[1] - grad[0]).norm() / grad[0].norm()).item() < 0.05
+
+
+def test_training_and_replay_share_opt_in_paths():
+    from climb.pretrain import training_execution
+    from climb.route_kernel import TrainingRoute
+
+    base = make_model(0)
+    assert training_execution(base) is base
+    assert not any(getattr(m, "pack_projections", False) for m in base.modules())
+    with pytest.raises(ValueError, match="512-wide"):
+        training_execution(base, route_kernel=True)
+    model = Model(experiment_config(vocab_size=128, n_layers=2, attn_res_blocks=2)).eval()
+    tokens = torch.arange(16).reshape(2, -1)
+    with torch.no_grad():
+        logits = model(tokens)
+    params = {name: id(p) for name, p in model.named_parameters()}
+    training_execution(model, pack_projections=True, route_kernel=True)
+    assert isinstance(model.final_attn_res, TrainingRoute)
+    assert all(m.attn.pack_projections and m.mlp.pack_projections for m in model.layers)
+    assert params == {name: id(p) for name, p in model.named_parameters()}
+    with torch.no_grad():
+        torch.testing.assert_close(model(tokens), logits, atol=0, rtol=0)

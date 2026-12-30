@@ -83,6 +83,19 @@ def original_config(current, initial):
     return initial
 
 
+def training_execution(model, *, pack_projections=False, route_kernel=False):
+    """Opt into the same training-only paths used by independent checkpoint replays."""
+    if route_kernel:
+        from climb.route_kernel import enable
+
+        enable(model)
+    if pack_projections:
+        from climb.projections import enable_packing
+
+        enable_packing(model)
+    return model
+
+
 def train(args):
     seq = 2048
     if args.micro <= 0 or 64 % args.micro:
@@ -134,6 +147,7 @@ def train(args):
     assert len(buf) == args.tokens + 1 and buf.max() <= EOS and buf[-2] == EOS
     val = dev_data()
     model = architecture(cfg).to(device)
+    training_execution(model, pack_projections=args.pack_projections, route_kernel=args.route_kernel)
     size = nparams(model)
     if size >= 100_000_000 or (cfg.attn_res_blocks == 0 and size != 72_903_699):
         raise ValueError(f"Unexpected model size: {size}")
@@ -172,6 +186,10 @@ def train(args):
     )
     if args.dynamic_muon:
         info.update(dynamic_muon=True)
+    if args.pack_projections:
+        info.update(pack_projections=True)
+    if args.route_kernel:
+        info.update(route_kernel=True)
     if args.bigram:
         info.update(bigram=True, d_ff=cfg.d_ff, bigram_parameters=nparams(model.pair), bigram_scheme="linear-v2")
     if cfg.muon_lr != 0.0006 or cfg.cooldown_fraction != 0.1:
@@ -329,6 +347,8 @@ if __name__ == "__main__":
     parser.add_argument("--micro", type=int, default=8)
     parser.add_argument("--attn-res-blocks", type=int, default=0)
     parser.add_argument("--bigram", action="store_true")
+    parser.add_argument("--pack-projections", action="store_true")
+    parser.add_argument("--route-kernel", action="store_true")
     parser.add_argument("--lr", type=float, default=0.0006)
     parser.add_argument("--muon-lr", type=float, default=0.0006)
     parser.add_argument("--cooldown", type=float, default=0.1)

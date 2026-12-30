@@ -105,6 +105,8 @@ def curve(folder):
         recipe=cfg["recipe"],
         lr=cfg["lr"],
         muon_lr=cfg.get("muon_lr", 0.0006),
+        pack_projections=cfg.get("pack_projections", False),
+        route_kernel=cfg.get("route_kernel", False),
         cooldown=cfg.get("cooldown", 0.1),
         switch=None if cfg["recipe"].endswith("-shuffled") else int(cfg["tokens"] * 0.7),
         seed=cfg["seed"],

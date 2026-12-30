@@ -445,3 +445,14 @@ CUDA_VISIBLE_DEVICES="" python -m climb.verify_probes --online --paired snapshot
 To reproduce the second line, keep a snapshot at step 2,500 for each run, then use `climb.shift` on each snapshot. The checker regenerates the sampling offsets, checks the data and checkpoint hashes, counts eligible labels in each block and recomputes the unpaired change of mixture at fixed weights. For models with the same stream, position and sample, the optional paired comparison resamples 16,384-position blocks within each phase. It reports the difference between the models on the old mix and on the new mix, and the change in their gap. The two phases contain different windows and have independent bootstrap draws.
 
 For an intervention, the checker validates the original loss, holdouts, calibration positions if applicable, branch summaries and loss arithmetic. These are consistency checks on saved results. They do not rerun the model. The online option checks all scalar results against the W&B summary. See `$SI_ROOT/audit/probes` for the receipts.
+
+### Applying the replay results
+
+```bash
+python -m climb.bench --source snapshot-d01-attnres-73m-500m-0250 --name bench-d01-route16 --micro 16 --dynamic-muon --route-kernel
+CUDA_VISIBLE_DEVICES="" python -m climb.paired_replays bench-d01-route bench-d01-route16 --online
+```
+
+Both `climb.pretrain` and `climb.bench` accept `--pack-projections` and `--route-kernel`. The latter requires a 512-wide model with positive `--attn-res-blocks` of at most five. Enable them explicitly when starting a fresh run. They are off by default. Both changes affect training only and keep the same parameter objects. The optimizer still updates each projection separately. The pretraining logger records the flags when enabled and checks them on resume. The normal inference implementation loads the weights without either flag.
+
+On this GPU, the eight-sequence D replay using the fused residual reduction processed 124,749 positions/s versus 93,773 for the upstream version. Both used four warmups and the same 30 timed updates. Peak live memory fell from 18.83 to 10.07 GiB. Grouped projections on an ordinary-residual A checkpoint increased the rate from 148,031 to 156,351 positions/s in a separate 24-update cooldown comparison. Device, initial compile cost, tensor shapes and GPU load can affect the result. The benchmarks alone cannot certify long-run training quality.
