@@ -61,3 +61,30 @@ def test_one_source_and_one_hot_weights():
     record = distribution(torch.eye(2).view(2, 2, 1))
     assert record["peak"] == 1 and record["entropy"] == 0
     assert record["variation"] == 0.5
+
+
+def test_only_saved_and_evaluated_snapshots(tmp_path, monkeypatch):
+    import json
+    from climb import intervene
+
+    monkeypatch.setattr(intervene, "run_dir", lambda name: tmp_path / name)
+    folder = tmp_path / "snapshot-e01-0500"
+    folder.mkdir()
+    (folder / "training.json").write_text(json.dumps({"dataset": {"sha256": "src"}}))
+    state = dict(
+        stage="pretrain",
+        step=500,
+        tokens_seen=65536000,
+        complete=False,
+        metrics={"progress/tokens": 65536000, "sha256_data": "src", "val/mean_loss": 3.1},
+    )
+    torch.save(state, folder / "latest.pt")
+    assert intervene.snapshot_parent(folder.name, {"step": 500}) == state["metrics"]
+    with pytest.raises(ValueError, match="evaluated"):
+        intervene.snapshot_parent(folder.name, {"step": 1000})
+    state["metrics"].pop("val/mean_loss")
+    torch.save(state, folder / "latest.pt")
+    with pytest.raises(ValueError, match="evaluated"):
+        intervene.snapshot_parent(folder.name, {"step": 500})
+    with pytest.raises(ValueError, match="saved snapshot"):
+        intervene.snapshot_parent("e01", {"step": 500})

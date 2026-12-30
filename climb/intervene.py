@@ -130,14 +130,42 @@ def sample_training(source, device, seed):
     )
 
 
+def snapshot_parent(name, info):
+    """Limit intermediate probes to immutable, previously evaluated pretraining snapshots."""
+    folder = run_dir(name)
+    if not name.startswith("snapshot-") or (folder / "run.json").exists():
+        raise ValueError("requires a saved snapshot")
+    meta = json.loads((folder / "training.json").read_text())
+    state = torch.load(folder / "latest.pt", weights_only=True, mmap=True, map_location="cpu")
+    metrics = state["metrics"]
+    if (
+        state["complete"]
+        or state["stage"] != "pretrain"
+        or state["step"] != info["step"]
+        or state["tokens_seen"] != metrics["progress/tokens"]
+        or meta["dataset"]["sha256"] != metrics["sha256_data"]
+        or "val/mean_loss" not in metrics
+    ):
+        raise ValueError("not an evaluated pretraining snapshot")
+    return metrics
+
+
 @torch.inference_mode()
 def run(args):
-    model, info = load_model(args.source)
+    if args.snapshot and not args.source.startswith("snapshot-"):
+        raise ValueError("use a saved snapshot")
+    model, info = load_model(args.source, completed=not args.snapshot)
     data = dev_data()
-    ref = values(args.source)
+    if args.snapshot:
+        parent = snapshot_parent(args.source, info)
+        ref = position_costs(model, data)
+    else:
+        ref = values(args.source)
     mask = {k: np.zeros_like(v, dtype=bool) for k, v in data.items()}
     stats = {}
     config = dict(source=info, holdouts=dev_ids(), reps=10000, seed=417, commit=revision())
+    if args.snapshot:
+        config.update(snapshot=True, tokens=parent["progress/tokens"])
     if gates(model):
         inputs, cfg = sample_training(args.source, "cuda", 47319)
         stats = calibration(model, inputs)
@@ -159,6 +187,10 @@ def run(args):
             with context:
                 costs = position_costs(model, data)
                 item = compare(ref, costs, data, mask)
+                if args.snapshot and any(
+                    abs(v["reference"] - parent[f"val/{k}_loss"]) > 1e-4 for k, v in item.items()
+                ):
+                    raise ValueError("snapshot loss replay mismatch")
                 metrics = {f"{name}/{key}_delta": v["delta"] for key, v in item.items()}
                 if not all(math.isfinite(v) for v in metrics.values()):
                     raise ValueError("nonfinite ablation")
@@ -175,5 +207,6 @@ def run(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source")
+    parser.add_argument("--snapshot", action="store_true")
     parser.add_argument("--wandb", choices=("online", "offline", "disabled"), default="online")
     run(parser.parse_args())

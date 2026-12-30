@@ -459,10 +459,19 @@ On this GPU, the eight-sequence D replay using the fused residual reduction proc
 
 ### Magnitude of the learned pair contribution
 
-For E, keep checkpoints with both `--snapshot-step 500` and `--snapshot-step 2500`. These positions are fixed before the late mixture switch. The original 500 snapshot used a hard link to the periodic save. With the exposure groups from `climb.pair_usage` on disk, run
+For E, keep checkpoints with `--snapshot-step 500 --snapshot-step 1000 --snapshot-step 2500`. These positions all fall before the late mixture switch. The original step 500 and 1,000 snapshots used hard links to the periodic saves. With the exposure groups from `climb.pair_usage` on disk, run
 
 ```bash
-CUDA_VISIBLE_DEVICES="" python -m climb.pair_signal snapshot-e01-bigram-73m-500m-0500 snapshot-e01-bigram-73m-500m-2500 e01-bigram-73m-500m
+CUDA_VISIBLE_DEVICES="" python -m climb.pair_signal snapshot-e01-bigram-73m-500m-0500 snapshot-e01-bigram-73m-500m-1000 snapshot-e01-bigram-73m-500m-2500 e01-bigram-73m-500m
 ```
 
 This measures the FP32 norm of the projected pair vector divided by the norm of the token embedding at each eligible development position. It reads the same input sequences at every checkpoint and uses no future labels. The exposure bins remain fixed by the full 500M input file. At intermediate checkpoints those are eventual counts in the file, so they include positions still to come. A large norm does not tell us whether the feature helps prediction. The with-and-without inference check measures reliance on the feature. The comparison with B measures the net effect of the parameter trade.
+
+After the 131.072M evaluation, the early gap between E and B had closed. We added a retrospective check on how the pair feature was used at each stage of learning. Unlike the final training comparison, these checkpoints were chosen in response to the initial results. Use the saved snapshots only. The intervention first recomputes ordinary development loss on the snapshot, then scores the same labels with the projection set to zero on an in-memory copy.
+
+```bash
+python -m climb.intervene --snapshot snapshot-e01-bigram-73m-500m-0500
+python -m climb.intervene --snapshot snapshot-e01-bigram-73m-500m-1000
+python -m climb.intervene --snapshot snapshot-e01-bigram-73m-500m-2500
+CUDA_VISIBLE_DEVICES='' python -m climb.verify_probes --online snapshot-e01-bigram-73m-500m-0500-pathways snapshot-e01-bigram-73m-500m-1000-pathways snapshot-e01-bigram-73m-500m-2500-pathways
+```

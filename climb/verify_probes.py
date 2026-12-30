@@ -120,8 +120,14 @@ def audit(name, online=False):
         ensure(dataset["phases"][0]["tokens"] == cfg["boundary"], "boundary mismatch")
         metrics = frozen(data, cfg, np.memmap(path, dtype="<u2", mode="r"))
     else:
-        parent = read(snapshot / "complete.json")
-        ensure(parent["checkpoint_sha256"] == ref["sha256"], "source mismatch")
+        if cfg.get("snapshot"):
+            from climb.intervene import snapshot_parent
+
+            parent = snapshot_parent(ref["source"], ref)
+            ensure(cfg["tokens"] == parent["progress/tokens"], "snapshot tokens")
+        else:
+            parent = read(snapshot / "complete.json")
+            ensure(parent["checkpoint_sha256"] == ref["sha256"], "source mismatch")
         metrics = intervention(data, cfg, parent)
     history = {}
     for row in map(json.loads, (folder / "metrics.jsonl").read_text().splitlines()):
