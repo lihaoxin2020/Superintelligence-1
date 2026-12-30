@@ -1,0 +1,120 @@
+import copy
+
+import numpy as np
+import pytest
+import torch
+import torch.nn.functional as F
+
+from climb.policy import objective, refresh
+from climb.policy_data import archive, grade
+from climb.runtime import experiment_config
+from climb.verify_policy import check_steps
+from model import Model
+
+
+def small():
+    return Model(
+        experiment_config(
+            vocab_size=128,
+            d_model=64,
+            d_ff=128,
+            n_heads=4,
+            n_kv_heads=2,
+            n_layers=2,
+            sliding_window=4,
+            max_seq_len=32,
+        )
+    )
+
+
+def test_refresh_casts_without_replacing_captured_weights():
+    m = small()
+    s = copy.deepcopy(m).bfloat16()
+    ids = [p.data_ptr() for p in s.parameters()]
+    with torch.no_grad():
+        m.tok_emb.weight.add_(0.1)
+    refresh(s, m)
+    assert [p.data_ptr() for p in s.parameters()] == ids
+    assert torch.equal(m.tok_emb.weight.bfloat16(), s.tok_emb.weight)
+    assert s.tok_emb.weight is s.lm_head.weight
+    with pytest.raises(ValueError):
+        refresh(s, s)
+
+
+def test_matches_individual_completion_log_probs_and_gradients():
+    m = small()
+    ref = copy.deepcopy(m)
+    data = [(([2, 3, 4, 5, 6], 2), 1.0), (([2, 3, 7, 8, 9, 10, 11], 2), -1.0)]
+    total = objective(m, data, 256, fast=False)
+    total.backward()
+    expected = []
+    for (seq, pos), a in data:
+        values = torch.tensor(seq)
+        logits = ref(values[None, :-1])[0, pos - 1 :]
+        expected.append(F.cross_entropy(logits, values[pos:], reduction="sum") * a / 256)
+    baseline = sum(expected)
+    baseline.backward()
+    torch.testing.assert_close(total, baseline, atol=5e-8, rtol=1e-5)
+    for x, y in zip(m.parameters(), ref.parameters(), strict=True):
+        if x.grad is not None:
+            torch.testing.assert_close(x.grad, y.grad, atol=8e-7, rtol=3e-4)
+
+
+def test_regrade_archive_with_exact_cursors():
+    class Tok:
+        def decode(self, ids, skip_special_tokens=False):
+            return r"<think>x</think>\boxed{" + str(ids[0]) + "}"
+
+    tok = Tok()
+    task = [([22, 14], "7", "gsm", 2)]
+    samples = [[7, 32000], [6, 32007]]
+    matrix = archive(samples, 4)[None]
+    pairs, stats = grade(task, samples, tok, 2, 4)
+    assert len(pairs) == 2
+    cfg = dict(draws=2, width=1, steps=1, limit=4, lr=1e-6, batch_tokens=128)
+    initial = {
+        "progress/step": 1,
+        "progress/fraction": 1,
+        "progress/groups": 1,
+        "progress/generated": 4,
+        "progress/updates": 1,
+        "progress/tokens": 6,
+        "progress/labels": 4,
+        "optim/lr": 1e-6,
+        "train/chunks": 1,
+        "speed/step_s": 2.0,
+        "speed/rollout_s": 1.0,
+        "speed/learning_s": 0.5,
+        "time/loop_s": 2.0,
+        "speed/tokens_per_s": 3.0,
+        "speed/generated_per_s": 4.0,
+        "optim/grad_norm": 1.07,
+        "train/loss": -0.1,
+        **stats,
+    }
+    report = check_steps(cfg, [task], matrix, [initial], tok)
+    assert report["updates"] == report["rewarded"] == 1 and report["labels"] == 4
+    for key in ("progress/labels", "rollout/valid", "optim/lr", "speed/rollout_s", "speed/tokens_per_s"):
+        with pytest.raises(ValueError):
+            check_steps(cfg, [task], matrix, [{**initial, key: 0}], tok)
+    matrix[0, 1, 0] = 7
+    with pytest.raises(ValueError):
+        check_steps(cfg, [task], matrix, [initial], tok)
+    with pytest.raises(ValueError):
+        check_steps(cfg, [task], np.empty((0, 0, 0)), [initial], tok)
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA BF16 loss")
+def test_fast_sequence_policy_gradient():
+    m = small().cuda()
+    trial = copy.deepcopy(m)
+    pairs = [(([1, 2, 8, 9, 11, 19], 3), 1.0), (([1, 2, 8, 16, 7], 3), -1 / 3)]
+    with torch.autocast("cuda", dtype=torch.bfloat16):
+        base = objective(m, pairs, 256, fast=False)
+        fast = objective(trial, pairs, 256)
+    base.backward()
+    fast.backward()
+    torch.testing.assert_close(base, fast, atol=1e-5, rtol=2e-3)
+    for left, right in zip(m.parameters(), trial.parameters(), strict=True):
+        if left.grad is not None:
+            torch.testing.assert_close(left.grad, right.grad, atol=2e-4, rtol=0.02)

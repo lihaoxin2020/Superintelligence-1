@@ -93,6 +93,8 @@ def verify_server(run, rows):
     ensure(online.state == "finished", f"server state {online.state}")
     label_key = "train/labels" if "train/labels" in rows[-1] else "progress/labels"
     keys = ["progress/step", "progress/tokens", label_key, "optim/lr", "train/loss"]
+    if run["config"].get("method") == "rloo":
+        keys.extend(sorted(set(rows[-1]) - set(keys) - {"utc"}))
     if run["config"].get("profile_steps") is not None:
         keys.extend(
             [
@@ -163,6 +165,10 @@ def report(name, remote=False):
     folder = run_dir(name)
     run = read(folder / "run.json")
     info = run["config"]
+    if info.get("method") == "rloo":
+        from climb.verify_policy import verify_policy
+
+        return verify_policy(name, run, remote)
     if (folder / "fit-000000.json").exists():
         from climb.verify_fit import verify_fit
 

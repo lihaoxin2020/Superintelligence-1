@@ -111,6 +111,15 @@ def lineage(name, nodes, active=frozenset()):
                     labels=info["progress/labels"],
                     replay=info.get("progress/replay_positions", 0),
                 )
+                if cfg["method"] == "rloo":
+                    node.update(
+                        cache=cfg["cache"],
+                        generated=info["progress/generated"],
+                        groups=info["progress/groups"],
+                        updates=info["progress/updates"],
+                        actions=info["actions"],
+                        prompts=cfg["prompt_hash"],
+                    )
     ensure(0 < node["params"] < 100_000_000, "parameter limit")
     nodes[name] = node
     return node

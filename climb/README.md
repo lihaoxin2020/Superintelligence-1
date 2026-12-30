@@ -672,3 +672,17 @@ python -m climb.practice_build --verify
 The sampler orders normalized templates by seeded hash within each difficulty group. It keeps the first eligible occurrence of a template. It assigns 49,152 problems with one calculation, 98,304 with two and 114,688 with three through seven. Each problem is encoded twice with the same medium-effort prompt. One response contains just the intermediate calculations and final answer, the other includes short labels from variable names where possible. Both use the standard chat template.
 
 The verification pass recreates each example from its source row. It checks every expression with separate rational arithmetic, checks both sets of input and target tokens and verifies that the two versions share the identical prompt. It also compares the decoded prompts to protected questions and repeats the full-question token scan. The local receipt is `$SI_ROOT/audit/practice.json`. Use `tiny_plain` and `tiny_named` separately in a math fit. Adding the two pool sizes as distinct examples would double count all of the questions. A verified numerical expression can still be the wrong operation for a particular story.
+
+### Training on fresh samples
+
+The [online comparison](DOWNSTREAM.md#does-a-faster-cache-help-when-we-train-on-sampled-answers) uses the local instruction overlap audit, the released checkpoint and the same 8,192 training prompts. Each step samples 512 new completions. Cache precision is a generation setting. Evaluate the final checkpoints with the usual BF16 greedy math harness.
+
+```bash
+export PYTORCH_ALLOC_CONF=expandable_segments:True
+python -m climb.policy --name r-online-bf16 --source released --cache bf16
+python -m climb.policy --name r-online-fp8 --source released --cache fp8
+CUDA_VISIBLE_DEVICES="" python -m climb.verify --online r-online-bf16
+CUDA_VISIBLE_DEVICES="" python -m climb.verify --online r-online-fp8
+```
+
+Each update logs generation and learning time, cumulative tokens, number of groups with unequal rewards, exact numbers of stopped and valid completions, gradient norms and the loss. Positions and labels count the sequences with nonzero policy advantage. The generation count includes every draw, including zero-advantage groups and the sampled stop when present. The verifier regrades the archived actions, reconstructs the optimizer cursor, checks the state and matches every numeric journal entry against W&B. The local archive uses 65535 as out-of-vocabulary padding. No prompt or answer is sent to the tracker.

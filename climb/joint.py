@@ -43,6 +43,25 @@ def parent_key(ref):
     return "released" if ref["source"] == SOURCES["released"]["repo"] else ref["source"]
 
 
+def verified_chain(ref, base):
+    """All fitted checkpoints on the path back to the same parent must have online receipts."""
+    seen = set()
+    while ref["sha256"] != base["sha256"]:
+        name = parent_key(ref)
+        ensure(name != "released" and name not in seen, "wrong ancestor or cycle")
+        seen.add(name)
+        receipt = read(ROOT / "audit" / "runs" / (name + "-online.json"))
+        card = read(run_dir(name) / "complete.json")
+        ensure(
+            "source" in card and receipt["sha256"] == ref["sha256"] == card["checkpoint_sha256"],
+            "wrong specialist checkpoint",
+        )
+        ensure(receipt["source"] == parent_key(card["source"]), "wrong specialist source")
+        ref = card["source"]
+    ensure(parent_key(ref) == parent_key(base) and seen, "wrong specialist base")
+    return len(seen)
+
+
 def read_model(name):
     folder = run_dir(name)
     receipt = read(ROOT / "audit" / "blends" / (name + "-online.json"))
@@ -71,18 +90,20 @@ def read_model(name):
         ref = member["checkpoint"]
         source = ref["source"]
         check = read(ROOT / "audit" / "runs" / (source + "-online.json"))
-        ensure(check["source"] == base and check["sha256"] == ref["sha256"], "wrong specialist source")
+        depth = verified_chain(ref, cfg["base"])
         if ref["stage"] == "science":
             row.update(
                 science_source=source,
+                science_stages=depth,
                 weight=member["weight"],
                 original_science=development(source, check["sha256"], "-dev", "science/score"),
             )
         else:
-            ensure(ref["stage"] in {"math", "preference", "rejection"}, "unknown specialist")
+            ensure(ref["stage"] in {"math", "preference", "rejection", "rloo"}, "unknown specialist")
             ensure(member["weight"] == 1.0, "math scale")
             row.update(
                 math_source=source,
+                math_stages=depth,
                 original_proxy=development(source, check["sha256"], "-math-proxy", "openmath-proxy/pass1"),
                 original_gsm=development(source, check["sha256"], "-math-dev", "gsm8k-dev/pass1"),
             )

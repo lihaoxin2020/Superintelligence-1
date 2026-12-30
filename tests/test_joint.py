@@ -60,3 +60,32 @@ def test_enforce_same_branches_and_metrics(change):
     rows[1].update(change)
     with pytest.raises(ValueError):
         choose(rows)
+
+
+def test_every_stage_of_the_same_parent_has_a_receipt(tmp_path, monkeypatch):
+    import json
+    from climb import joint
+
+    monkeypatch.setattr(joint, "ROOT", tmp_path)
+    monkeypatch.setattr(joint, "run_dir", lambda k: tmp_path / k)
+    audit = tmp_path / "audit" / "runs"
+    audit.mkdir(parents=True)
+    base = dict(source="base", sha256="a")
+    first = dict(source="supervised", sha256="b")
+    second = dict(source="online", sha256="c")
+    for parent, child in [(base, first), (first, second)]:
+        folder = tmp_path / child["source"]
+        folder.mkdir()
+        (folder / "complete.json").write_text(
+            json.dumps(dict(source=parent, checkpoint_sha256=child["sha256"]))
+        )
+        (audit / (child["source"] + "-online.json")).write_text(
+            json.dumps(dict(source=parent["source"], sha256=child["sha256"]))
+        )
+    assert joint.verified_chain(second, base) == 2
+    assert joint.verified_chain(first, base) == 1
+    with pytest.raises(ValueError, match="base"):
+        joint.verified_chain(first, dict(source="other", sha256="a"))
+    (audit / "supervised-online.json").write_text(json.dumps(dict(source="base", sha256="changed")))
+    with pytest.raises(ValueError, match="checkpoint"):
+        joint.verified_chain(second, base)
