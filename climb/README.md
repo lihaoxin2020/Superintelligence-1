@@ -227,3 +227,13 @@ Each threshold produces a common mask for both models. Exclude each target insid
 ### Rebuilding from frozen inputs
 
 The file `climb/fingerprints.json` pins the 68 raw file hashes, four held-out text streams, three parent streams, the cleaned curated stream and the shuffled baseline. After fetching the raw files, use `python -m climb.reproduce --rebuild --workers 5` to build and check the verification copy in an isolated temporary directory. Allow about 9 GiB of additional temporary space. The copy is discarded on exit. To check the existing corpus instead, run `python -m climb.reproduce` after building the data comparisons and the document-order control.
+
+### Additional supervised data
+
+After preparing the math development proxy, optionally run `python -m climb.math_extra --fetch`. The separate source manifest pins four additional [OpenMathInstruct-2](https://huggingface.co/datasets/nvidia/OpenMathInstruct-2) shards and the [MetaMathQA](https://huggingface.co/datasets/meta-math/MetaMathQA) file by revision and SHA-256. The resulting pools are optional downstream interventions only.
+
+* `rephrased` contains at most four MetaMathQA rewrites per original GSM8K training question. The original question must be one of our permitted training items. Numeric mentions must match as a multiset. Both the intermediate final-answer marker and the final recorded answer must agree with the original label. This verifies consistency of those fields, not the meaning of every rewrite.
+* `agreed` keeps the shortest eligible solution for an augmented GSM problem when at least two distinct texts share the same final answer in the extra OpenMath shards. Rows may share the same generator and reference answer.
+* `supplement` has a single eligible solution per problem. It is kept separate. No prompt shape is shared between these three pools after replacing numbers and stripping punctuation.
+
+The simple equation filter rejects contradictions in a subset of explicit two-operand equations. It cannot establish correctness of all reasoning. We exclude the full original OpenMath and supervised shards by question shape. A holdout remains a development set even if some public model previously saw it.

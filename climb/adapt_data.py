@@ -96,29 +96,20 @@ class Science:
 
 def get_sources(method, spec):
     """Order matters for cross-source deduplication. Repetition is explicit."""
+    math_pools = {"gsm", "gsm_aug", "math_aug", "stories", "rephrased", "agreed", "supplement"}
+    science_pools = {*SCIENCE, "obqa", "qasc"}
+    allowed = {"math": math_pools, "science": science_pools}[method]
     weights = {}
     for part in spec.split(","):
         key, _, n = part.partition("*")
-        if key not in (
-            "gsm",
-            "gsm_aug",
-            "math_aug",
-            "stories",
-            "arc_easy",
-            "arc_challenge",
-            "sciq",
-            "obqa",
-            "qasc",
-        ):
-            raise ValueError(f"unknown source {key}")
+        if key not in allowed:
+            raise ValueError(f"unknown {method} source {key}")
         if key in weights:
             raise ValueError("use an explicit repetition count")
         weights[key] = int(n or "1")
         if not 1 <= weights[key] <= 12:
             raise ValueError("repetitions must be in 1..12")
     if method == "math":
-        if not set(weights).issubset({"gsm", "gsm_aug", "math_aug", "stories"}):
-            raise ValueError("expected math pools")
         return {k: Corpus(k) for k in weights}, weights
     blocked = holdout_questions()
     tok = Tokenizer.from_file(str(raw_path("released") / "tokenizer.json"))

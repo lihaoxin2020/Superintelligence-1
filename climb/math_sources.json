@@ -1,0 +1,28 @@
+{
+  "extra_math": {
+    "repo": "nvidia/OpenMathInstruct-2",
+    "rev": "469216e3f46f4dacf476b382e192485ea51a143e",
+    "files": [
+      "data/train-00002-of-00032.parquet",
+      "data/train-00014-of-00032.parquet",
+      "data/train-00022-of-00032.parquet",
+      "data/train-00029-of-00032.parquet"
+    ],
+    "hashes": [
+      "29bd4017239b71184dce1f0b0d2d00c220cc8a849e8c08e030770a78f064daca",
+      "9653648f9e6500d68618ffab88e754c56290aba0d6668aea894bd7aeebd5fa10",
+      "b546f1f094d8035dc548ee796b871ab8cf2abd665ef666ef1487eb0d421e59b7",
+      "93aee9bae8fe17be28e78c339563e6462dce8777d359f5be9cf1e08565788a39"
+    ]
+  },
+  "meta_math": {
+    "repo": "meta-math/MetaMathQA",
+    "rev": "aa4f34d3d2d3231299b5b03d9b3e5a20da45aa18",
+    "files": [
+      "MetaMathQA-395K.json"
+    ],
+    "hashes": [
+      "fb39a5d8c05c042ece92eae37dfd5ea414a5979df2bf3ad3b86411bef8205725"
+    ]
+  }
+}
