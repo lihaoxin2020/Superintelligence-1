@@ -4,6 +4,7 @@ import ast
 import re
 import warnings
 from dataclasses import dataclass
+from fractions import Fraction
 
 from climb.prepare import RESERVED, normalize
 
@@ -20,13 +21,13 @@ def need(condition, reason):
 @dataclass(frozen=True)
 class Trace:
     expression: str
-    result: int
+    result: int | str
     label: str = ""
 
 
 @dataclass(frozen=True)
 class Value:
-    n: int
+    n: int | Fraction
     constants: frozenset
     used: frozenset
 
@@ -58,7 +59,7 @@ def operation(a, b, op):
     raise Reject("operator")
 
 
-def program(code, question):
+def program(code, question, *, decimals=False):
     """Recognize assignments with no redefinition and a single return statement."""
     need(isinstance(code, str) and 0 < len(code) <= 3300, "size")
     try:
@@ -80,12 +81,18 @@ def program(code, question):
         "function",
     )
     need(normalize(ast.get_docstring(f) or "") == normalize(question), "different question")
+    if decimals:
+        from climb.decimals import number, format_number, calculate
+
     steps = []
     env = {}
 
     def read(node, label="", depth=0):
         need(depth <= 8, "depth")
         if isinstance(node, ast.Constant):
+            if decimals:
+                n = number(code, node)
+                return Value(n, frozenset([n]), frozenset())
             need(
                 isinstance(node.value, int)
                 and not isinstance(node.value, bool)
@@ -101,11 +108,18 @@ def program(code, question):
         need(isinstance(node, ast.BinOp), "expression")
         left = read(node.left, depth=depth + 1)
         right = read(node.right, depth=depth + 1)
-        result, symbol = operation(left.n, right.n, node.op)
+        result, symbol = (calculate if decimals else operation)(left.n, right.n, node.op)
         need(0 <= result < 1_000_000, "result")
         need(left.n > 0 and right.n > 0, "zero operand")
-        need(symbol not in "*/" or (right.n > 1 and (symbol == "/" or left.n > 1)), "identity")
-        steps.append(Trace(f"{left.n}{symbol}{right.n}", result, title(label)))
+        need(symbol not in "*/" or (right.n != 1 and (symbol == "/" or left.n != 1)), "identity")
+        if decimals:
+            expression = format_number(left.n) + symbol + format_number(right.n)
+            literal = format_number(result)
+            value = int(result) if result.denominator == 1 else literal
+        else:
+            expression = f"{left.n}{symbol}{right.n}"
+            value = result
+        steps.append(Trace(expression, value, title(label)))
         return Value(result, left.constants | right.constants, left.used | right.used)
 
     for stmt in f.body[1:-1]:
@@ -115,6 +129,8 @@ def program(code, question):
         env[key] = read(stmt.value, key)
     final = read(f.body[-1].value)
     need(final.used == env.keys(), "unused")
+    if decimals:
+        need(final.n.denominator == 1, "fractional final answer")
     need(1 <= len(steps) <= 7 and final.n > 0 and steps[-1].result == final.n, "answer")
     return steps, final.constants
 
@@ -141,7 +157,7 @@ def grounded(q, constants):
     need(constants <= allowed, "unexplained constant")
 
 
-def extract(q, code):
+def parse_question(q):
     need(isinstance(q, str) and 15 <= len(q.split()) <= 105, "question length")
     question = re.sub(r"^(?:Student|Problem|Question)\s*:\s*", "", " ".join(q.split()), flags=re.I)
     need(
@@ -155,6 +171,11 @@ def extract(q, code):
         "question wording",
     )
     need(not any(t in question for t in RESERVED), "special")
+    return question
+
+
+def extract(q, code):
+    question = parse_question(q)
     steps, constants = program(code, q)
     grounded(question, constants)
     return question, steps
