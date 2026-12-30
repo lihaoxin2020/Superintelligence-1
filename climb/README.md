@@ -291,3 +291,14 @@ CUDA_VISIBLE_DEVICES="" python -m climb.verify --online a01-science a01-math
 ```
 
 It reconstructs every minibatch from the pinned pools, plan and seed, verifies unpadded positions, labels, learning rates, checkpoint identity and parameter count, then compares the online per-step history with the local journal. The last few rows can take a minute to become searchable. Science labels count the scored tokens of all continuations. Preference labels count both responses, and assistant-only labels count just the completion. Those denominators have different meanings.
+
+### Optional attention replay
+
+The original three pretraining runs use FlexAttention. An optional replay uses [PyTorch variable-length attention](https://docs.pytorch.org/docs/2.14/nn.attention.varlen.html) with a separate segment per document fragment. The [FlashAttention window](https://github.com/Dao-AILab/flash-attention#how-to-use-flashattention) includes both endpoints. For a causal window of 1,024 tokens, use 1,023 positions on the left and zero on the right. RoPE positions still follow the original 2,048-token rows. The final token of a document attends to the same document.
+
+```bash
+python -m pytest -q tests/test_varlen.py
+python -m climb.bench --source snapshot-a01-3500 --name bench16flash --micro 16 --dynamic-muon --varlen 80 --measure 24
+```
+
+The argument rounds the number of segments up to the next multiple to stabilize compiled tensor shapes. Trailing empty segments add no training targets. The tests cover document boundaries, repeated EOS tokens, padding, the local window edge and BF16 forward and backward agreement with dense masked attention. Use CUDA for the numerical checks. The replay loads an existing checkpoint and saves only its own timing and loss journal.

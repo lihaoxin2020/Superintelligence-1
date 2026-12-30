@@ -170,7 +170,11 @@ class Attention(nn.Module):
         present_kv = (k, v) if use_cache else None
 
         drop_p = self.dropout if self.training else 0.0
-        if block_mask is not None and _HAS_FLEX_ATTENTION and drop_p == 0.0:
+        if block_mask is not None and hasattr(block_mask, "attend_documents"):
+            if drop_p != 0.0 or past_kv is not None:
+                raise ValueError("Packed document attention requires no dropout or KV cache")
+            y = block_mask.attend_documents(q, k, v)
+        elif block_mask is not None and _HAS_FLEX_ATTENTION and drop_p == 0.0:
             y = _flex_attention(q, k, v, block_mask=block_mask, enable_gqa=(self.n_rep > 1))
         else:
             k_attn, v_attn = k, v

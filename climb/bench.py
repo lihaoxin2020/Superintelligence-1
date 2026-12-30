@@ -14,6 +14,7 @@ from climb.fetch import ROOT, digest
 from climb.optim import OptimizerStep
 from climb.pretrain import masks, step_batch
 from climb.runtime import Journal, experiment_config, revision, write_json
+from climb.varlen import packed_masks
 from train import _lr_multiplier, _set_lr, build_optimizers, load_checkpoint
 
 
@@ -57,6 +58,7 @@ def benchmark(a):
         measure=a.measure,
         graph_muon=a.graph_muon,
         dynamic_muon=a.dynamic_muon,
+        varlen_capacity=a.varlen,
         gpu=torch.cuda.get_device_name(),
         commit=revision(),
     )
@@ -80,8 +82,12 @@ def benchmark(a):
                 opt.zero_grad(set_to_none=True)
             x, y, n, count = step_batch(buf, cursor, span, seq, a.micro, device)
             total = torch.zeros((), device=device)
-            for xb, yb in zip(x, y):
-                blocks = masks(xb, cfg.sliding_window)
+            blocks_for_step = (
+                packed_masks(buf, cursor, n, a.micro, seq, cfg.sliding_window, device, a.varlen)
+                if a.varlen is not None
+                else (masks(xb, cfg.sliding_window) for xb in x)
+            )
+            for xb, yb, blocks in zip(x, y, blocks_for_step, strict=True):
                 with torch.autocast("cuda", dtype=torch.bfloat16):
                     loss = compute(xb, yb, blocks) / count
                 loss.backward()
@@ -135,6 +141,7 @@ if __name__ == "__main__":
     capture = ap.add_mutually_exclusive_group()
     capture.add_argument("--graph-muon", action="store_true")
     capture.add_argument("--dynamic-muon", action="store_true")
+    ap.add_argument("--varlen", type=int, help="Pad the segment count to a multiple of this size")
     ap.add_argument("--warmup", type=int, default=4)
     ap.add_argument("--measure", type=int, default=30)
     ap.add_argument("--wandb", choices=("online", "offline", "disabled"), default="online")
