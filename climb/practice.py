@@ -20,12 +20,18 @@ from climb.verify import ensure, read
 DATA = ROOT / "practice"
 SPEC = read(Path(__file__).with_name("tinygsm.json"))
 LIMITS = {1: 49152, 2: 98304, 3: 114688}
+ADDITIONAL = read(Path(__file__).with_name("tinygsm_extra.json"))
+MORE = {k: 3 * v for k, v in LIMITS.items()}
 
 
-def raw(download=False):
-    SOURCES["tinygsm"] = SPEC
+def raw(download=False, *, extra=False):
+    spec = ADDITIONAL if extra else SPEC
+    if extra:
+        ensure(all(spec[k] == SPEC[k] for k in ("repo", "rev")), "changed dataset")
+        ensure(not set(spec["files"]).intersection(SPEC["files"]), "repeated shards")
+    SOURCES["tinygsm"] = spec
     files = paths("tinygsm")
-    for f, name, sha in zip(files, SPEC["files"], SPEC["hashes"], strict=True):
+    for f, name, sha in zip(files, spec["files"], spec["hashes"], strict=True):
         if download:
             fetch("tinygsm", name)
         ensure(digest(f) == sha, "changed TinyGSM file")
@@ -73,9 +79,9 @@ def candidates(path):
     return result
 
 
-def scan(workers, download=False):
+def scan(workers, download=False, *, extra=False):
     DATA.mkdir(exist_ok=True, parents=True)
-    files = raw(download)
+    files = raw(download, extra=extra)
     ensure(1 <= workers <= len(files), "worker count")
     with ProcessPoolExecutor(workers) as pool:
         scans = list(pool.map(candidates, files))
@@ -84,9 +90,9 @@ def scan(workers, download=False):
     )
 
 
-def pick(files, limits=None):
+def pick(files, limits=None, *, blocked=()):
     limits = limits or LIMITS
-    chosen = set()
+    chosen = set(blocked)
     bins = {k: [] for k in limits}
     before = Counter()
     for shard, path in enumerate(files):
@@ -122,10 +128,13 @@ def pick(files, limits=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("scan", "select"))
+    parser.add_argument("--extra", action="store_true", help="Scan the other thirteen shards")
     parser.add_argument("--fetch", action="store_true")
     parser.add_argument("--workers", type=int, default=2)
     args = parser.parse_args()
     if args.action == "scan":
-        scan(args.workers, args.fetch)
+        scan(args.workers, args.fetch, extra=args.extra)
+    elif args.extra:
+        parser.error("use climb.practice_build --extra for selection with prior template exclusions")
     else:
         print("selected", len(pick(raw())))

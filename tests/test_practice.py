@@ -26,6 +26,11 @@ def test_pick_keeps_one_question_per_template_and_matches_targets(tmp_path, monk
     assert picked[0, 2] == 3 and picked[1, 2] == 4
     with pytest.raises(ValueError, match="insufficient"):
         practice.pick(sources, {1: 2, 2: 1, 3: 1})
+    blocked = practice.pick(sources, {1: 1, 2: 1, 3: 1}, blocked=["10", "21"])
+    assert (0, 1) not in blocked and (1, 2) not in blocked
+    assert (1, 1) in blocked and (0, 2) in blocked
+    with pytest.raises(ValueError, match="insufficient"):
+        practice.pick(sources, {1: 1, 2: 2, 3: 2}, blocked=["common"])
     table.write_text("0\t1\tcommon\n")
     with pytest.raises(ValueError, match="source or scan"):
         practice.pick(sources)
@@ -78,3 +83,14 @@ def test_prompt_match_and_verified_replay(monkeypatch, tmp_path):
     data[1][0][-3] = 10
     with pytest.raises(ValueError, match="replay"):
         check_pair(tok, sources, 0, data, protected, set())
+
+
+def test_cohorts_share_no_input_files_and_have_identical_difficulty_weights():
+    from climb.practice_build import template
+
+    assert not set(practice.SPEC["files"]).intersection(practice.ADDITIONAL["files"])
+    assert not set(practice.SPEC["hashes"]).intersection(practice.ADDITIONAL["hashes"])
+    assert sum(practice.MORE.values()) + sum(practice.LIMITS.values()) == 2**20
+    assert all(practice.MORE[k] == 3 * v for k, v in practice.LIMITS.items())
+    assert template("They bought 32,000 apples at $8.") == template("THEY bought 800 apples at $7!")
+    assert template("They bought 32 apples.") != template("They sold 32 apples.")

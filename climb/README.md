@@ -703,3 +703,15 @@ CUDA_VISIBLE_DEVICES='' python -m climb.fit_profile profile-b01-flat-ref profile
 ```
 
 This setting applies only to math supervision with `--loss-kernel`. Use the original execution path for the initial matched comparison of the document and token recipes and the two ways of extending the training data.
+
+### Larger set of distinct arithmetic prompts
+
+With the verified first pair in place, run the following three commands. Each command uses only the CPU. The additional 13 files are pinned in [tinygsm_extra.json](tinygsm_extra.json).
+
+```bash
+CUDA_VISIBLE_DEVICES='' python -m climb.practice scan --extra --fetch --workers 2
+CUDA_VISIBLE_DEVICES='' python -m climb.practice_build --extra
+CUDA_VISIBLE_DEVICES='' python -m climb.practice_build --extra --verify
+```
+
+Each new pool contains only the additional 786,432 prompts. Use `tiny_plain,tiny_more_plain` or `tiny_named,tiny_more_named` to include the initial 262,144 as well. For four exposures to each of the original prompts, use `tiny_plain*4` or `tiny_named*4`. The check in `$SI_ROOT/audit/practice-extra.json` requires a million distinct templates across the two sets and rechecks the first receipt.

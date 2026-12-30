@@ -1,0 +1,34 @@
+{
+  "repo": "TinyGSM/TinyGSM",
+  "rev": "5049a7840fa546985eaae4c698d5daf6fdf7b47d",
+  "files": [
+    "data/train-00001-of-00017.parquet",
+    "data/train-00002-of-00017.parquet",
+    "data/train-00003-of-00017.parquet",
+    "data/train-00005-of-00017.parquet",
+    "data/train-00006-of-00017.parquet",
+    "data/train-00007-of-00017.parquet",
+    "data/train-00009-of-00017.parquet",
+    "data/train-00010-of-00017.parquet",
+    "data/train-00011-of-00017.parquet",
+    "data/train-00013-of-00017.parquet",
+    "data/train-00014-of-00017.parquet",
+    "data/train-00015-of-00017.parquet",
+    "data/train-00016-of-00017.parquet"
+  ],
+  "hashes": [
+    "45c0a71d5a07152c8c96e985b4d9723967b966ac586ed80fc5233d7b24ba15a1",
+    "7b9a1e286264ff922381db5a0a18d7fe5236e37704abb718eaa7f98b2adb4982",
+    "c4ffefcc03d7e19973b9d2cc70bc0a0ff4c255173237e54005544672600db461",
+    "0fc6e99bc5af0f6142b133992ee998fe70615903bfc5101faf329fd96f43cb8b",
+    "dc84d1920a6f6580a5a0fc93a45e05efae91c5741d01a6beaec002b0642c4d4c",
+    "5e65533ffe8ef1d737fe99ed86c123e920753ae4e8ce568f43b17b792ffae12b",
+    "dbe6db914ece8f98be447a9e6ffe2dc9767e98d1edd4333313e5faee1a893f5e",
+    "e37acf1fdbbeffdd5a3dbf8b21ba460f5427abc1beb190ce46047fdfbbeedf6f",
+    "a856e9a6d924ed66e2244adf1d5fd5bc82224fae22b4adf91172320fda2e0816",
+    "1a54f5e90de9465b838e4413d05ced81d7769d010e45e85325f2820232ae7fb8",
+    "09a82a1dc2006a692d49772bff8a9aa0d0c888445c69f288b32c89247df2e100",
+    "41f0f6c8db27f7a3d56d203c059f4e4f9123aa732c3ea02333a08709b1c56710",
+    "f81e2dd5697da4066496d14ea94f11f5787b623decc24e1a064f2c1471bda371"
+  ]
+}
