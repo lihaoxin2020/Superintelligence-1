@@ -50,9 +50,21 @@ def sample(rng, sep):
     return ids, r, c
 
 
+@pytest.fixture
+def deterministic_backward():
+    # Repeating even the eager fused attention backward can change individual BF16
+    # gradients. Isolate graph correctness without loosening the numerical check.
+    state = torch.get_deterministic_debug_mode()
+    try:
+        torch.use_deterministic_algorithms(True)
+        yield
+    finally:
+        torch.set_deterministic_debug_mode(state)
+
+
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA required for graph capture")
 @pytest.mark.parametrize("blocks", [0, 2])
-def test_replays_after_changing_inputs_weights_and_existing_gradients(blocks):
+def test_replays_after_changing_inputs_weights_and_existing_gradients(blocks, deterministic_backward):
     m, parent = models("cuda", blocks)
     candidate = copy.deepcopy(m)
     step = ReplayBackward(candidate, parent, 0.5)
