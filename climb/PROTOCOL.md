@@ -62,3 +62,11 @@ Before training C, a secondary full-token scan found four questions from our GSM
 After the matched comparisons, screen the peak rates on a 125M-position development pilot with 954 updates, 100 warmup steps and a 20% cooldown. Keep batch, seed, input stream and architecture fixed within the screen. Start with a two-by-two comparison using AdamW rates of 0.0006 and 0.0012 and Muon rates of 0.0006 and 0.0024. The low-low cell is a matched short-budget control. If a best result is still improving at a boundary, a further pilot may test that direction. Check gradients and all four development losses.
 
 Use final mean validation loss for this screen, then retest a selected setting at the full 500M budget. A shorter run changes the number of updates, the timing of the second phase and the relative length of warmup. A short pilot alone cannot establish that the full run will improve. Treat screening as exploratory and distinguish architecture, training-rate and data changes from one another.
+
+## Additional seed for two close data recipes
+
+Added after the first 393,216,000 positions of C. The development means of B and C were 0.0023 nats apart, with opposing effects on general text and math. Run a second initialization of A, B and C, using seed 7331 for the model and retaining the exact original input streams at data seed 1337. Use the 16 × 4 configuration with dynamic Muon replay throughout the second set. This removes the mid-run change of microbatch from the second A comparison.
+
+The architecture comparisons at seed 1337 use the data recipe with the lowest final 500M development mean at that seed. Use the two-seed average of the final 500M means to choose a recipe for the subsequent short optimizer screen. Keep the original requirement of 0.02 nats and improvement in at least three domains for a meaningful data claim. Ranking two near-tied means to choose a control does not make the gap meaningful.
+
+Report both final seeds and paired text intervals separately. A pair of model initializations is too small a sample to estimate the distribution across runs. The shuffled-baseline and architectural experiments are separate exploratory results.
