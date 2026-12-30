@@ -118,9 +118,16 @@ def compare_text(ref, model, seed, reps):
     return results
 
 
-def exclusions():
+def exclusions(suite):
     hits = {}
-    for recipe in ("baseline", "quota", "curated"):
+    if "gsm8k-dev" in suite or "openmath-proxy" in suite:
+        receipt = read(ROOT / "audit" / "proxy-overlap.json")
+        for source in receipt["receipts"].values():
+            for key, i in source["hits"]:
+                task = "openmath-proxy" if key == "proxy" else key
+                hits.setdefault((task, "dev"), set()).add(i)
+        return hits
+    for recipe in ("baseline", "quota", "curated-clean"):
         path = ROOT / "audit" / f"{recipe}-500000000-1337" / "matches.json"
         for task, split, i, n in read(path):
             hits.setdefault((task, split), set()).add(i)
@@ -148,10 +155,11 @@ def compare_items(left, right, suite, seed, reps, clean=False):
         if left_info.get(key) != right_info.get(key):
             raise ValueError(f"different comparison configuration for {key}")
     rng = np.random.default_rng(seed)
-    blocked = exclusions() if clean else {}
+    blocked = exclusions(suite) if clean else {}
     results, draws = {}, {}
     for task in suite:
-        split = left_info.get("splits", {}).get(task, "test")
+        default_split = "dev" if task in ("gsm8k-dev", "openmath-proxy") else "test"
+        split = left_info.get("splits", {}).get(task, default_split)
         ignored = blocked.get((task, split), set())
         records = [read(path / f"{task}.json") for path in (a, b)]
         if len(records[0]) != len(records[1]):

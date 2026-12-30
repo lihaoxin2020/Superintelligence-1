@@ -11,7 +11,9 @@ DOMAINS = ("mean", "wikitext", "fineweb_edu", "finemath", "stackv2_edu")
 FRIENDLY = {
     "baseline": "Document sampling",
     "quota": "Token quotas",
-    "curated": "Curated data",
+    "curated": "Curated parent",
+    "curated-clean": "Curated data",
+    "baseline-shuffled": "Shuffled baseline",
 }
 SOURCES = {
     "algebraic": "Algebraic Stack",

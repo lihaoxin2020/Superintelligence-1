@@ -10,7 +10,7 @@ import numpy as np
 from climb.fetch import ROOT, digest
 from climb.runtime import DEV, EOS, dev_data, dev_ids, write_json
 
-PILOTS = ("baseline-500000000-1337", "quota-500000000-1337", "curated-500000000-1337")
+PILOTS = ("baseline-500000000-1337", "quota-500000000-1337", "curated-clean-500000000-1337")
 AUDIT = ROOT / "audit" / "spans"
 
 

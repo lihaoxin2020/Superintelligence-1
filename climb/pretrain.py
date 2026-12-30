@@ -308,7 +308,15 @@ if __name__ == "__main__":
     parser.add_argument("--name", required=True)
     parser.add_argument(
         "--recipe",
-        choices=("baseline", "quota", "curated", "baseline-shuffled", "quota-shuffled", "curated-shuffled"),
+        choices=(
+            "baseline",
+            "quota",
+            "curated",
+            "curated-clean",
+            "baseline-shuffled",
+            "quota-shuffled",
+            "curated-shuffled",
+        ),
         default="baseline",
     )
     parser.add_argument("--tokens", type=int, default=500_000_000)

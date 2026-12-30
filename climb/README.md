@@ -60,9 +60,12 @@ python -m climb.prepare fineweb_extra
 python -m climb.mix quota
 python -m climb.prepare fineweb_dedup finemath4 cosmo2 openmath2 procedural
 python -m climb.mix curated
-python -m climb.pretrain --name b01-token-73m-500m --recipe quota
-python -m climb.pretrain --name c01-curated-73m-500m --recipe curated
+python -m climb.clean_c
+python -m climb.pretrain --name b01-token-73m-500m --recipe quota --micro 16 --dynamic-muon --snapshot-step 2500
+python -m climb.pretrain --name c01-curated-73m-500m --recipe curated-clean --micro 16 --dynamic-muon --snapshot-step 2500
 ```
+
+The curated parent contained four GSM8K development questions in one 32,616-token FineMath 4+ document. The clean_c command substitutes an unused document from the same pool, trimmed to exactly that length with one terminal EOS. This preserves every position outside the replaced span, plus the full label count, source totals, and ordering of the other documents. Use the cleaned stream for training. For a more conservative secondary analysis, retain the original four item exclusions across all models with `python -m climb.paired mathdev <left> <right> --clean` after the proxy scan.
 
 Quotas count input positions including EOS. The 24 exercise types use integer constructions with arithmetic checks. The generator excludes repeated question strings. Matching the final box to a dataset label in OpenMathInstruct-2 does not verify intermediate reasoning. The MATH-500 problems were already included in the protected MATH test sets. PIQA was added after preparation as a secondary check and was not included in the original overlap screen.
 
@@ -83,7 +86,7 @@ The first run paused after the 500th update, immediately following validation. R
 python -m climb.pretrain --name a01-si1-73m-500m --recipe baseline --resume --micro 16 --graph-muon
 ```
 
-W&B launch configuration remains the initial configuration. The per-update runtime metrics and restart JSON list later changes. Use `--micro 16 --graph-muon` for subsequent full runs on this machine. A smaller microbatch is appropriate if another display workload occupies memory.
+W&B launch configuration remains the initial configuration. The per-update runtime metrics and restart JSON list later changes. Use `--micro 16 --dynamic-muon` for subsequent runs with standard residuals on this machine. A smaller microbatch is appropriate if another display workload occupies memory.
 
 ### Optional hosted arithmetic data
 
@@ -94,7 +97,7 @@ The model supplies stories and brief step descriptions for 32 integer programs. 
 ### Downstream comparisons
 
 ```bash
-python -m climb.audit baseline quota curated
+python -m climb.audit baseline quota curated curated-clean
 python -m climb.choices --source released --suite dev
 python -m climb.choices --source a01-si1-73m-500m --suite dev
 ```
@@ -220,3 +223,7 @@ python -m climb.sensitivity released a01-si1-73m-500m
 ```
 
 Each threshold produces a common mask for both models. Exclude each target inside a contiguous matched passage of that length in any of the three pilot streams. Never match across EOS. Both the search and the mask are conservative about context boundaries within documents. A shared span can be boilerplate. This test says nothing about exposure in the original 20B-token run. Results and 8,192-position block bootstrap intervals are in `$SI_ROOT/audit/pairs`.
+
+### Rebuilding from frozen inputs
+
+The file `climb/fingerprints.json` pins the 68 raw file hashes, four held-out text streams, three parent streams, the cleaned curated stream and the shuffled baseline. After fetching the raw files, use `python -m climb.reproduce --rebuild --workers 5` to build and check the verification copy in an isolated temporary directory. Allow about 9 GiB of additional temporary space. The copy is discarded on exit. To check the existing corpus instead, run `python -m climb.reproduce` after building the data comparisons and the document-order control.

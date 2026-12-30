@@ -52,3 +52,7 @@ At 393,216,000 positions A had a slightly higher mean validation loss than at 32
 2. Uniformly permute the documents of A after packing and train another 500M model at the original settings. Check equality of the sorted multiset of document digests, retaining the truncations, multiplicities, EOS tokens and label count. This comparison includes changes in chunk boundaries, nearby documents and gradient order. It is exploratory, separate from the original A/B/C selection.
 
 For a controlled follow-up, keep the model seed and data seed fixed at 1337. Compare original and permuted streams on the final four-domain mean, the individual losses, and the development science score. A different development trajectory by itself is insufficient evidence of a final benefit.
+
+### C contamination amendment
+
+Before training C, a secondary full-token scan found four questions from our GSM8K training-split holdout in a single FineMath 4+ document. The original anchor guard covers official tests and text-development documents. The GSM8K development split was selected later. To preserve the validity of that comparison, remove the entire 32,616-position document. Replace it in place with a sufficiently long unused FineMath 4+ document, truncated to the exact same count. Preserve all other examples and every EOS position. The parent and corrected digests are frozen separately. No question labels or test performance informed the replacement. Also report a secondary development comparison excluding those four items from all models.

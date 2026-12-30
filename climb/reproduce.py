@@ -22,7 +22,7 @@ def verify(root):
     for name, sha in PRINTS["dev"].items():
         check(root / "corpus" / "dev" / name, sha)
     print("verified", len(PRINTS["dev"]), "validation streams", flush=True)
-    for name, sha in PRINTS["train"].items():
+    for name, sha in (PRINTS["train"] | PRINTS["derived"]).items():
         check(root / "corpus" / name / "train.u16", sha)
         print("verified", name, sha, flush=True)
 
@@ -50,6 +50,8 @@ def main(rebuild, workers):
                 env=environment,
                 check=True,
             )
+        subprocess.run([sys.executable, "-m", "climb.clean_c"], env=environment, check=True)
+        subprocess.run([sys.executable, "-m", "climb.order", "baseline"], env=environment, check=True)
         verify(local)
 
 
