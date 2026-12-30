@@ -90,3 +90,17 @@ W&B launch configuration remains the initial configuration. The per-update runti
 Only the data-generation jobs use a hosted LLM. They are unnecessary for A, B and C. On Bouchet, follow [YCRC's script guidance](https://docs.ycrc.yale.edu/ai/hosted-model-api/) and run with your own Slurm credentials. From a private working directory holding the two teacher files, submit `sbatch teacher.sbatch 48 6` for a pilot. Inspect the examples before increasing the count. The job resumes an existing examples.jsonl by ID. Keep different prompt versions in separate directories.
 
 The model supplies stories and brief step descriptions for 32 integer programs. Python samples all quantities, computes every result and constructs the equations. A structural filter rejects invalid placeholders. Separate solver calls see two different numeric instances without the intended solution. A third call checks coherence and units. All calls use the same hosted model and can share biases. A passing example can still be ambiguous. Keep outputs local, hash the accepted sample and report exclusions. The model behind the service can change. Exact regeneration is not guaranteed.
+
+### Downstream comparisons
+
+```bash
+python -m climb.audit baseline quota curated
+python -m climb.choices --source released --suite dev
+python -m climb.choices --source a01-si1-73m-500m --suite dev
+```
+
+The audit reconciles document counts, token totals and ignored labels on disk. It also searches for exact token sequences of whole evaluation prompts, including short strings that may coincide by chance. It writes local match IDs, not prompts. Partial matches, altered whitespace and paraphrases can escape this secondary scan.
+
+The default evaluation uses only development data. Use `--suite test` after selecting models, with the same settings for the released checkpoint and each contender. Results include the test splits of ARC-Easy, ARC-Challenge and SciQ plus the labeled validation splits of HellaSwag, WinoGrande and PIQA. PIQA is secondary. Each job writes answer IDs and scores locally and sends only aggregate metrics to W&B.
+
+The local scorer follows the zero-shot completion conventions of the [EleutherAI harness](https://github.com/EleutherAI/lm-evaluation-harness/tree/main/lm_eval/tasks). It is a separate implementation. It jointly tokenizes context plus continuation and projects only answer positions. Length normalization divides summed log likelihood by answer character count. SciQ includes the support passage. WinoGrande compares likelihoods of the same suffix given two ways to fill the blank. Scores use the first maximum on ties. GPU evaluations use BF16 model weights. Always compare models rerun by this scorer. The upstream JSON is a separate publication, not the source of local predictions.
