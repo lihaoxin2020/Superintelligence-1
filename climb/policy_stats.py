@@ -88,6 +88,7 @@ def verified():
                         url=run["url"],
                         parent=receipt["source"],
                         cache=cfg["cache"],
+                        minimum=cfg.get("minimum", cfg["width"] * cfg["draws"]),
                         seed=cfg["seed"],
                         width=cfg["width"],
                         draws=cfg["draws"],
@@ -116,12 +117,46 @@ def combine(seeds):
     )
 
 
+def first_batch(a, b):
+    """The first batch shares parent weights before any policy update."""
+    import numpy as np
+
+    runs = []
+    mats = []
+    for name in (a, b):
+        folder = ROOT / "runs" / name
+        run, _ = history(folder)
+        cfg = run["config"]
+        runs.append(cfg)
+        file = folder / "actions.u16"
+        proof = read(ROOT / "audit" / "runs" / (name + "-online.json"))
+        if digest(file) != proof["actions"]:
+            raise ValueError("altered trajectory file")
+        mats.append(
+            np.memmap(file, dtype="<u2", mode="r").reshape(
+                cfg["steps"], cfg["width"] * cfg["draws"], cfg["limit"]
+            )[0]
+        )
+    if runs[0]["cache"] != "bf16" or runs[1] != {**runs[0], "cache": "fp8"}:
+        raise ValueError("incompatible initial draws")
+    x, y = mats
+    prefix = np.cumprod((x == y) & (x != 65535), axis=1).sum(1)
+    return dict(
+        attempts=len(x),
+        first=int((x[:, 0] == y[:, 0]).sum()),
+        identical=int((x == y).all(1).sum()),
+        median_prefix=float(np.median(prefix)),
+        mean_prefix=float(np.mean(prefix)),
+    )
+
+
 def compare(bf16, fp8):
     if any(not name or Path(name).name != name or name in (".", "..") for name in (bf16, fp8)):
         raise ValueError("invalid experiment")
     (a, left), (b, right) = [history(ROOT / "runs" / k) for k in (bf16, fp8)]
     if a["config"]["cache"] != "bf16" or b["config"] != {**a["config"], "cache": "fp8"}:
         raise ValueError("cache comparison requires matched runs")
+    print("first batch", first_batch(bf16, fp8))
     for warmup in (0, 4):
         ref, trial = [summarize(v, warmup) for v in (left, right)]
         print("BF16", ref)

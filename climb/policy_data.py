@@ -76,7 +76,7 @@ def leave_one_out(scores):
     return (y * y.shape[1] - y.sum(1, keepdims=True)) / (y.shape[1] - 1)
 
 
-def grade(batch, outputs, tok, draws, limit):
+def grade(batch, outputs, tok, draws, limit, *, minimum=None):
     ensure(len(batch) * draws == len(outputs) > 0, "incomplete rollout batch")
     ratings = []
     generated = stopped = 0
@@ -105,11 +105,17 @@ def grade(batch, outputs, tok, draws, limit):
         pairs.append(((prefix + answer, len(prefix)), float(advantages.ravel()[i])))
         labels += len(answer)
         positions += len(prefix) + len(answer) - 1
-    # This decoder checks for a finished batch every 16 steps and keeps all rows in flight.
-    padded = min(limit, ((max(map(len, outputs)) + 15) // 16) * 16)
+    # Derive executed batch sizes from lengths alone. A finished row can still be padding.
+    if minimum is None:
+        work = min(limit, ((max(map(len, outputs)) + 15) // 16) * 16) * len(outputs)
+    else:
+        from climb.compact import slots
+
+        ensure(limit % 16 == 0, "partial compaction period")
+        work = slots(list(map(len, outputs)), minimum)
     stats = {
         "rollout/generated": generated,
-        "rollout/slots": padded * len(outputs),
+        "rollout/slots": work,
         "rollout/stopped": stopped,
         "rollout/rewarded": int(y.sum()),
         "rollout/valid": int(a[:, 1].sum()),

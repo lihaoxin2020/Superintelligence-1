@@ -53,6 +53,11 @@ def validate(a):
     ensure(a.count >= a.width and a.count % a.width == 0, "invalid prompt count")
     ensure(16 <= a.limit <= 448 and a.batch_tokens >= 512 and 0 < a.lr < 0.001, "invalid budget")
     ensure(a.cache in ("bf16", "fp8"), "cache")
+    if a.minimum is not None:
+        from climb.compact import widths
+
+        widths(a.draws * a.width, a.minimum)
+        ensure(a.limit % 16 == 0, "batch compaction requires a multiple of 16")
     ensure(a.source != a.name, "cannot modify parent")
 
 
@@ -75,9 +80,13 @@ def run(a):
     model.train()
     torch.manual_seed(a.seed)
     batch = a.width * a.draws
-    decoder = TrialDecoder(
-        sampler, batch, 512, temperature=1.0, stops=STOPS, graph=True, fp8=a.cache == "fp8"
-    )
+    decode_opts = dict(temperature=1.0, stops=STOPS, graph=True, fp8=a.cache == "fp8")
+    if a.minimum is None:
+        decoder = TrialDecoder(sampler, batch, 512, **decode_opts)
+    else:
+        from climb.compact import CompactDecoder
+
+        decoder = CompactDecoder(sampler, batch, 512, minimum=a.minimum, **decode_opts)
     optimizer = build_adamw(model, a.lr, weight_decay=0.0)
     cfg = dict(
         method="rloo",
@@ -105,6 +114,7 @@ def run(a):
         optimizer="fused AdamW",
         precision="BF16 sampler and autocast, FP32 optimizer",
         commit=revision(),
+        **({} if a.minimum is None else dict(minimum=a.minimum)),
         **source,
     )
     log = Journal(folder, cfg, "policy", group="online-math", mode=a.wandb)
@@ -129,7 +139,7 @@ def run(a):
                 actions = decoder.generate(repeated, a.limit, include_stop=True)
                 torch.cuda.synchronize()
                 sampled = time.perf_counter()
-                pairs, metrics = grade(task, actions, tok, a.draws, a.limit)
+                pairs, metrics = grade(task, actions, tok, a.draws, a.limit, minimum=a.minimum)
                 ensure(metrics["rollout/slots"] == decoder.last_slots, "generation slot count")
                 archive(actions, a.limit).tofile(fp)
                 loss = torch.zeros((), device="cuda")
@@ -216,6 +226,7 @@ if __name__ == "__main__":
     parser.add_argument("--width", type=int, default=128)
     parser.add_argument("--draws", type=int, default=4)
     parser.add_argument("--count", type=int, default=8192)
+    parser.add_argument("--minimum", type=int, help="Shrink the rollout batch down to this many rows")
     parser.add_argument("--limit", type=int, default=320)
     parser.add_argument("--seed", type=int, default=1337)
     parser.add_argument("--lr", type=float, default=0.000002)

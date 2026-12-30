@@ -68,3 +68,22 @@ def test_slot_count_includes_finished_rows_and_periodic_check():
         _, stats = grade(prompts, [seq, [32000]], Tok(), 2, limit)
         assert stats["rollout/generated"] == longest + 1
         assert stats["rollout/slots"] == expected * 2
+
+
+def test_compaction_recounts_adaptive_rows_without_changing_the_loss_data():
+    class Tok:
+        def decode(self, values, skip_special_tokens):
+            return r"<think>x</think> \boxed{" + str(values[0]) + "}"
+
+    prompts = [([1, 2], "5", "test", 0), ([1, 3], "7", "test", 1)]
+    counts = [17, 4, 32, 8, 2, 3, 33, 5]
+    rows = [[id] * (n - 1) + [32007] for n, id in zip(counts, [5, 6, 5, 6, 7, 7, 7, 5], strict=True)]
+    fixed, a = grade(prompts, rows, Tok(), 4, 64)
+    adaptive, b = grade(prompts, rows, Tok(), 4, 64, minimum=2)
+    assert a["rollout/slots"] == 8 * 48
+    assert b["rollout/slots"] == (8 + 4 + 2) * 16
+    assert a == {**b, "rollout/slots": 8 * 48} and adaptive == fixed
+    with pytest.raises(ValueError):
+        grade(prompts, rows, Tok(), 4, 47, minimum=2)
+    with pytest.raises(ValueError):
+        grade(prompts, rows, Tok(), 4, 64, minimum=3)

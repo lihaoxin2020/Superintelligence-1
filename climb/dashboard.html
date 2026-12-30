@@ -80,8 +80,12 @@ footer{margin-top:44px;border-top:1px solid var(--border);padding-top:13px}
 <div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>Split</th><th>Questions</th><th>Correct</th><th>Invalid</th><th>Accuracy</th></tr></thead><tbody id="mathrows"></tbody></table></div></section>
 <section id="policies" hidden><h2>Cache precision in online RL</h2>
 <p>Four attempts per question. The learner updates after each fresh batch. Only groups with differing rewards contribute gradients. These scores refer to training prompts.</p>
-<div class="scroll"><table><thead><tr><th>Policy · W&amp;B</th><th>Cache</th><th>Responses</th><th>Tokens per response</th><th>Rewarded</th><th>Mixed groups</th><th>Decoding tokens/s</th><th>Generation min</th><th>Updates min</th><th>Loop min</th><th>Peak tensor GiB</th></tr></thead><tbody id="policyrows"></tbody></table></div>
+<div class="scroll"><table><thead><tr><th>Policy · W&amp;B</th><th>Cache</th><th>Minimum rows</th><th>Responses</th><th>Tokens per response</th><th>Rewarded</th><th>Mixed groups</th><th>Useful slots</th><th>Decoding tokens/s</th><th>Generation min</th><th>Updates min</th><th>Loop min</th><th>Peak tensor GiB</th></tr></thead><tbody id="policyrows"></tbody></table></div>
 <p class="fine">Decoding speed includes prefill and sampling. Loop time includes grading, weight synchronization, local archiving and logging between batches. It excludes initial setup and final checkpointing. <a href="data/policies.csv">Full totals and measurements after warmup</a></p></section>
+<section id="compaction" hidden><h2>What if we drop completed answers?</h2>
+<p>We replayed the same 512 answers in each batch with the published model. Every 16 tokens we could keep all the rows or move the unfinished ones into a smaller batch. Both methods include the cost of sampling and replacing every draw with the saved token.</p>
+<div class="scroll"><table><thead><tr><th>Replay · W&amp;B</th><th>Cache</th><th>Fixed tokens/s</th><th>Smaller batches /s</th><th>Gain</th><th>Faster batches</th><th>Useful slots before</th><th>Useful slots after</th><th>Tokens replayed</th></tr></thead><tbody id="compactrows"></tbody></table></div>
+<p class="fine">Only real response tokens count toward speed. Four warmup batches precede the measurements. The frozen replay excludes learning. <a href="data/compaction.csv" download>Timing summary</a> · <a href="data/occupancy.csv" download>Active rows by position</a></p></section>
 <section id="near" hidden><h2>How similar were the math questions?</h2>
 <p>After normalizing numbers and punctuation, we looked for identical questions or at least 50% overlap in sets of three-word phrases. For the latter, both questions must have at least ten distinct phrases. We count each protected question once across all prepared math pools.</p>
 <div class="scroll"><table><thead><tr><th>Split</th><th>Questions</th><th>Flagged</th><th>Flagged share</th><th>Remaining</th></tr></thead><tbody id="nearrows"></tbody></table></div>
@@ -432,7 +436,14 @@ for(const s of (report.seed_pairs||[]).filter(x=>x.metric==='science')){
 }
 for(const r of (report.policies||[]).filter(x=>x.warmup===0)){
  el('policies').hidden=false;
- el('policyrows').insertAdjacentHTML('beforeend',tr([link(r.url,r.name),esc(r.cache.toUpperCase()),fmt(r.attempts),fmt(r.mean_length,1),pct(r.success),fmt(r.mixed),fmt(r.generated_per_s),fmt(r.rollout_s/60,2),fmt(r.learn_s/60,2),fmt(r.loop_s/60,2),fmt(r.peak_live_gib,2)]));
+ el('policyrows').insertAdjacentHTML('beforeend',tr([link(r.url,r.name),esc(r.cache.toUpperCase()),fmt(r.minimum),fmt(r.attempts),fmt(r.mean_length,1),pct(r.success),fmt(r.mixed),pct(r.useful_fraction),fmt(r.generated_per_s),fmt(r.rollout_s/60,2),fmt(r.learn_s/60,2),fmt(r.loop_s/60,2),fmt(r.peak_live_gib,2)]));
+}
+for(const r of report.compaction||[]){
+ el('compaction').hidden=false;
+ for(const c of ['bf16','fp8']){
+  const metric=(style,key)=>r[c+'_'+style+'/'+key];
+  el('compactrows').insertAdjacentHTML('beforeend',tr([link(r.url,r.name),c.toUpperCase(),fmt(metric('fixed','tps')),fmt(metric('shrink','tps')),pct(r[c+'/gain']),fmt(r[c+'/wins'])+' / '+r.rounds,pct(metric('fixed','useful')),pct(metric('shrink','useful')),fmt(r['total/tokens'])]));
+ }
 }
 for(const r of (report.near_questions||[]).filter(x=>x.source==='all')){
  el('near').hidden=false;

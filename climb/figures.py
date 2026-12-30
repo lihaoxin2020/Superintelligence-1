@@ -546,9 +546,53 @@ def rates(data, out):
     f.save(out / "rates.svg")
 
 
+def compact_curve(rows, out):
+    if not rows:
+        return
+    f = Figure(
+        586,
+        "How long did we need all 512 rows?",
+        "Mean occupied rows in each 16-token interval of a batch. The model could produce up to 320 tokens.",
+    )
+
+    def x(i):
+        return 108 + i * 46
+
+    def y(v):
+        return 476 - v * (292 / 512)
+
+    for i, (label, c) in enumerate(
+        (("Answer still running", COLORS[0]), ("Shrinking batch", COLORS[2]), ("Original batch", COLORS[1]))
+    ):
+        p = [94, 425, 732][i]
+        f.line(p, 132, p + 34, 132, c, 10)
+        f.text(p + 45, 138, label, 18, INK, 600)
+    for level in (0, 128, 256, 384, 512):
+        f.line(85, y(level), 1007, y(level))
+        f.text(72, y(level) + 5, level, 16, GRAY, 400, "end")
+    for i, r in enumerate(rows):
+        f.line(x(i), y(0), x(i), y(r["active"]), COLORS[0], 34)
+    for key, c in (("fixed", COLORS[1]), ("shrink", COLORS[2])):
+        for i, r in enumerate(rows):
+            f.line(x(i) - 23, y(r[key]), x(i) + 23, y(r[key]), c, 3)
+            if i:
+                f.line(x(i) - 23, y(rows[i - 1][key]), x(i) - 23, y(r[key]), c, 3)
+    for i in range(0, 21, 4):
+        f.text(x(i) - 23, 502, 16 * i, 16, GRAY, 400, "middle")
+    f.text(544, 533, "Generated tokens per row", 18, INK, 600, "middle")
+    f.text(
+        42,
+        568,
+        "The decoder can switch to 256, 128, 64 or 32 rows every 16 steps. Remaining rows move with their caches.",
+        16,
+    )
+    f.save(out / "compact.svg")
+
+
 def export(out):
     out.mkdir(parents=True, exist_ok=True)
     data = assemble()
+    compact_curve(data["occupancy"][:20], out)
     for chart in (
         shares,
         throughput,

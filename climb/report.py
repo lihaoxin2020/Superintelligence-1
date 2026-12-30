@@ -167,11 +167,19 @@ def near_questions():
             counts = {k: set(v.get(task, [])) for k, v in meta["hits"].items()}
             matched = set().union(*counts.values())
             union.update(matched)
-            rows.append(dict(task=task, source=key, total=total, matched=len(matched),
-                             records=meta["records"], **{k:len(v) for k,v in counts.items()}))
+            rows.append(
+                dict(
+                    task=task,
+                    source=key,
+                    total=total,
+                    matched=len(matched),
+                    records=meta["records"],
+                    **{k: len(v) for k, v in counts.items()},
+                )
+            )
         if union != set(receipt["excluded"][task]) or not union <= set(range(total)):
             raise ValueError("inconsistent prompt exclusions")
-        rows.append(dict(task=task, source="all", total=total, matched=len(union), kept=total-len(union)))
+        rows.append(dict(task=task, source="all", total=total, matched=len(union), kept=total - len(union)))
     return rows
 
 
@@ -692,10 +700,57 @@ def pooled_decode(records):
     return sorted(result, key=lambda x: (x["capacity"], x["batch"]))
 
 
+def replay_profile():
+    """Read only the measured part of the verified compaction comparison."""
+    import math
+    import numpy as np
+    from climb.fetch import digest
+
+    result = []
+    series = []
+    for p in sorted((ROOT / "audit" / "compact").glob("*-online.json")):
+        r = read(p)
+        path = ROOT / "runs" / r["name"] / "metrics.jsonl"
+        if digest(path) != r["metrics"] or r["matched"] != r["config"]["rounds"]:
+            raise ValueError("unverified compaction comparison")
+        cfg = r["config"]
+        src = ROOT / "runs" / cfg["source"] / "actions.u16"
+        if digest(src) != cfg["actions"]:
+            raise ValueError("changed replay source")
+        begin = cfg["warmup"]
+        values = np.memmap(src, dtype="<u2", mode="r").reshape(-1, cfg["batch"], cfg["limit"])
+        sizes = (values[begin : begin + cfg["rounds"]] != 65535).sum(-1)
+        slot_total = 0
+        for start in range(0, cfg["limit"], 16):
+            useful = np.clip(sizes - start, 0, 16).sum(axis=1) / 16
+            live = (sizes > start).sum(axis=1)
+            active = np.where(live > 0, cfg["batch"], 0)
+            width = np.where(live > 0, np.maximum(cfg["minimum"], 2 ** np.ceil(np.log2(live.clip(1)))), 0)
+            slot_total += int(width.sum()) * 16
+            series.append(
+                dict(
+                    name=r["name"],
+                    start=start,
+                    active=float(useful.mean()),
+                    fixed=float(active.mean()),
+                    shrink=float(width.mean()),
+                )
+            )
+        if sizes.sum() != r["summary"]["total/tokens"] or not math.isclose(
+            sizes.sum() / slot_total, r["summary"]["bf16_shrink/useful"]
+        ):
+            raise ValueError("activation counts changed")
+        result.append(
+            dict(name=r["name"], url=r["url"], source=cfg["source"], rounds=cfg["rounds"], **r["summary"])
+        )
+    return result, series
+
+
 def assemble():
     from climb.ledger import completed
     from climb.policy_stats import verified as policies
 
+    compaction, occupancy = replay_profile()
     rate_pilots, rate_effects, rate_gradients = rate_study()
     arithmetic, arithmetic_effects = last_equations()
     support, support_effects = science_support()
@@ -843,6 +898,8 @@ def assemble():
         generated=datetime.now(timezone.utc).isoformat(),
         devices=devices,
         ledger=completed(ROOT),
+        compaction=compaction,
+        occupancy=occupancy,
         seed_pairs=data_seed_pairs(),
         rate_pilots=rate_pilots,
         rate_effects=rate_effects,
@@ -917,6 +974,8 @@ def export(out):
         "cooldown",
         "devices",
         "ledger",
+        "compaction",
+        "occupancy",
         "seed_pairs",
         "rate_pilots",
         "rate_effects",

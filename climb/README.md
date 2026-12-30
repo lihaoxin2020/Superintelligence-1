@@ -735,3 +735,16 @@ PYTORCH_ALLOC_CONF=expandable_segments:True python -m climb.policy --name r-onli
 CUDA_VISIBLE_DEVICES='' python -m climb.verify --online r-online-fp8-7331 r-online-bf16-7331
 CUDA_VISIBLE_DEVICES='' python -m climb.policy_stats r-online-bf16 r-online-fp8 --repeat r-online-bf16-7331 r-online-fp8-7331
 ```
+
+### Replay the same generation workload at four settings
+
+After verifying the original BF16 online policy run, use its saved actions in a controlled experiment on both cache formats. The replay computes fresh logits and samples, then replaces the next input with the archived action. The smaller batches use separate, preallocated caches for each width. This exchanges additional GPU memory for fewer unnecessary decode steps. The four cases share one process, so the process peak also includes buffers for the other cases.
+
+```bash
+PYTORCH_ALLOC_CONF=expandable_segments:True python -m climb.compact_bench replay-actions
+CUDA_VISIBLE_DEVICES='' python -m climb.compact_bench replay-actions --verify --online
+```
+
+The raw local journal is under `$SI_ROOT/runs/replay-actions`. The verified timings are under `$SI_ROOT/audit/compact`. The verification checks the archived action digest, prompt order, stopping times, measurements and online history.
+
+For fresh training samples the policy command accepts `--minimum 32`. The initial batch and this limit must be powers of two, and the generation limit must be a multiple of 16. This path uses ordinary random draws from the live sampler. Moving requests can change their subsequent random numbers. Only the forced replay guarantees identical token histories. After training, the standard policy verifier reconstructs the number of slots used in each batch from the stopping positions. Leaving out the option keeps the original fixed batch size.

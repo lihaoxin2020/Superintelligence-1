@@ -22,7 +22,7 @@ def check_steps(cfg, tasks, actions, rows, tok):
     gen = positions = labels = updates = 0
     previous = 0
     for step, (task, log, matrix) in enumerate(zip(tasks, rows, actions, strict=True), 1):
-        pairs, stats = grade(task, unpack(matrix), tok, draws, cfg["limit"])
+        pairs, stats = grade(task, unpack(matrix), tok, draws, cfg["limit"], minimum=cfg.get("minimum"))
         gen += stats["rollout/generated"]
         positions += stats["train/positions"]
         labels += stats["train/response_tokens"]
