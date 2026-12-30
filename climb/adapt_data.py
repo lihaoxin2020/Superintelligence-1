@@ -96,7 +96,7 @@ class Science:
 
 def get_sources(method, spec):
     """Order matters for cross-source deduplication. Repetition is explicit."""
-    math_pools = {"gsm", "gsm_aug", "math_aug", "stories", "rephrased", "agreed", "supplement"}
+    math_pools = {"orca", "gsm", "gsm_aug", "math_aug", "stories", "rephrased", "agreed", "supplement"}
     science_pools = {*SCIENCE, "obqa", "qasc"}
     allowed = {"math": math_pools, "science": science_pools}[method]
     weights = {}

@@ -21,7 +21,7 @@ from climb.math_extra import easy_checks
 from climb.runtime import Journal, revision, write_json
 from grpo import _has_think_format, extract_answer
 
-ALLOWED = {"gsm", "gsm_aug", "stories", "agreed", "supplement", "rephrased"}
+ALLOWED = {"orca", "gsm", "gsm_aug", "stories", "agreed", "supplement", "rephrased"}
 
 
 def label_samples(outputs, expected, tokenizer, budget):

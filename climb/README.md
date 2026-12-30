@@ -313,3 +313,9 @@ python -m climb.reproduce --screen
 ```
 
 Use only the corrected `curated-clean` file for training. The 125M versions of B and C use fresh two-phase packings rather than prefixes of the 500M files.
+
+### Additional grade-school word problems
+
+For an optional, separately tracked supervised pool, run `python -m climb.orca --fetch` and rerun `python -m climb.check_math` after preparing the data guards and proxy above. This uses [Microsoft's Orca-Math release](https://huggingface.co/datasets/microsoft/orca-math-word-problems-200k/tree/29255d1770cc4eac66e5e7fa378cba542c026350), described in the [Orca-Math paper](https://arxiv.org/abs/2402.14830). The file is pinned by revision and SHA-256. The pool name is `orca`.
+
+The public answers are free-form. Require one positive integer in an explicit conclusion, agreement with the right side of the last equation and at least one calculation that the simple two-operand checker accepts. Reject detected contradictions and common ambiguous formats. Exclude original GSM8K and OpenMath prompt variants by number-normalized question shape and scan for protected anchors. The filter retained 3,941 of 200,035 rows on the pinned data. The model that wrote the answer also wrote the equation, so these checks do not give independent evidence that the answer is right. Keep the pool optional and test it against an unchanged control.
