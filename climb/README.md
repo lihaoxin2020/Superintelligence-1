@@ -1,0 +1,52 @@
+# Climbing below 100M
+
+A single-GPU pretraining experiment built on [Superintelligence-1 at cd0e9bb](https://github.com/CyberTofue/Superintelligence-1/tree/cd0e9bb6bffad345aae6ae4706d60a5a46ff9880). The original entry points are preserved. Use this directory's module commands for the 500M pilot. The upstream main.py launches the larger multi-stage pipeline.
+
+## Target
+
+Match the 72,903,699-parameter released v1.1.0 architecture, including tied Phi-3 embeddings and ordinary residuals (attn_res_blocks=0). Train fresh weights with 500,000,000 input positions on one CUDA GPU. Compare development loss at fixed parameter and token counts. The 20B-token post-trained release is a separate reference. Training and evaluation examples stay local.
+
+| Setting | Pilot |
+|---|---|
+| Context | 2,048 tokens |
+| Batch | 8 sequences × 8 gradient accumulation steps |
+| Updates | 3,814 full, then 91,392 real positions in one partial update |
+| Optimizers | Upstream NorMuon / Polar Switch and fused AdamW |
+| Learning rate | 0.0006, 100 warmup updates, 10% cooldown, floor 0.00006 |
+| Precision | BF16 autocast, FP32 master parameters |
+| Sampling | 350M / 150M across two phases |
+| Validation | WikiText-103 validation and withheld FineWeb-Edu, FineMath and Stack V2 Edu samples |
+| Telemetry | Local JSONL plus W&B, separate run IDs |
+
+A training position counts once even when the input is an end-of-document token. Labels across boundaries and all final padding are ignored. The loss is averaged over valid labels across the entire update. The data loader keeps the exact position for restart. CUDA reductions can introduce small numerical differences.
+
+## Reproduction
+
+Use Linux or WSL2, Python 3.12, a CUDA 13 capable NVIDIA driver and uv. Run the commands from the repository root. Keep the cache on a local Linux filesystem. Allow at least 35 GiB free for downloads, the environment, tokenized pools and checkpoints. The environment variable SI_ROOT defaults to the directory below. Set WANDB_ENTITY to select a team if needed.
+
+```bash
+export SI_ROOT="$HOME/si1-climb"
+export OMP_NUM_THREADS=2 TORCHINDUCTOR_COMPILE_THREADS=4
+export CUDA_VISIBLE_DEVICES=0 TOKENIZERS_PARALLELISM=false
+uv venv "$SI_ROOT/venv" --python 3.12
+source "$SI_ROOT/venv/bin/activate"
+uv pip install --index https://download.pytorch.org/whl/cu130 -r climb/requirements.lock
+python -m pytest -q tests
+wandb login
+python -m climb.fetch
+python -m climb.prepare fineweb_edu finemath stackv2_edu cosmopedia arxiv pes2o algebraic code_reasoning nemotron_math nemotron_code nemotron_science wiki stackexchange openwebmath natural_reasoning
+python -m climb.mix baseline
+python -m climb.runtime
+python -m climb.pretrain --name a01-si1-73m-500m --recipe baseline
+```
+
+Use a unique name for each run. Add `--resume` to restore the latest step from its own directory. An interrupt requests a checkpoint after the current optimizer update. The default save interval is 250 updates. If memory is tight use `--micro 4` for a new run. Check the W&B run URL printed at startup. The reference module logs a distinct evaluation run. The pretraining command stops after pretraining.
+
+## Interpreting the comparison
+
+* This is a scaled independent baseline. It follows the source-level document probabilities in data.py using pinned files and deduplicated bounded pools. It cannot recover the original data order or the private training history.
+* Dataset revisions, files and optional byte limits are recorded in sources.json. Each source retains its own license. Large JSON data are read in bounded prefixes, so ordering in those files can bias small pilots.
+* The overlap screen uses normalized, non-overlapping 13-word anchors from reserved documents and benchmark prompts plus their trailing anchors. Short questions of at least 24 characters are matched as a whole. This is conservative around boilerplate and cannot catch all paraphrases.
+* Only one immutable input stream is read by a training job. The data manifest records source counts by phase and a digest. A source running out is an error. The training command rejects a changed stream on resume.
+* Every validation point uses the same first 128 packed 2,048-token windows per domain. The primary metric is the arithmetic mean of the four per-domain natural-log losses. It is a development diagnostic. Reference checkpoint exposure to these sources during its original training is unknown.
+* Checkpoint files stay in SI_ROOT/runs, outside Git. W&B receives configuration, scalar metrics and system statistics. No weights, tokens, or source code are uploaded by the logger.

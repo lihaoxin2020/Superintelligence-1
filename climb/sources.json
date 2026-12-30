@@ -1,0 +1,244 @@
+{
+  "phi": {
+    "repo": "microsoft/Phi-3-mini-4k-instruct",
+    "rev": "f39ac1d28e925b323eae81227eaba4464caced4e",
+    "files": [
+      "added_tokens.json",
+      "config.json",
+      "special_tokens_map.json",
+      "tokenizer.json",
+      "tokenizer.model",
+      "tokenizer_config.json"
+    ],
+    "model": true
+  },
+  "released": {
+    "repo": "plasmova/Superintelligence-1",
+    "rev": "ba4ae3a5e9423f31fd2fe5d1c654ce124374acce",
+    "files": [
+      "benchmarks/v1.1.0_results.json",
+      "chat_template.jinja",
+      "config.json",
+      "model.safetensors",
+      "tokenizer.json",
+      "tokenizer_config.json"
+    ],
+    "model": true
+  },
+  "wikitext": {
+    "repo": "Salesforce/wikitext",
+    "rev": "b08601e04326c79dfdd32d625aee71d232d685c3",
+    "files": [
+      "wikitext-103-raw-v1/validation-00000-of-00001.parquet"
+    ]
+  },
+  "gsm8k": {
+    "repo": "openai/gsm8k",
+    "rev": "740312add88f781978c0658806c59bc2815b9866",
+    "files": [
+      "main/test-00000-of-00001.parquet",
+      "main/train-00000-of-00001.parquet"
+    ]
+  },
+  "arc": {
+    "repo": "allenai/ai2_arc",
+    "rev": "210d026faf9955653af8916fad021475a3f00453",
+    "files": [
+      "ARC-Challenge/test-00000-of-00001.parquet",
+      "ARC-Challenge/train-00000-of-00001.parquet",
+      "ARC-Challenge/validation-00000-of-00001.parquet",
+      "ARC-Easy/test-00000-of-00001.parquet",
+      "ARC-Easy/train-00000-of-00001.parquet",
+      "ARC-Easy/validation-00000-of-00001.parquet"
+    ]
+  },
+  "math": {
+    "repo": "EleutherAI/hendrycks_math",
+    "rev": "21a5633873b6a120296cce3e2df9d5550074f4a3",
+    "files": [
+      "algebra/test-00000-of-00001.parquet",
+      "algebra/train-00000-of-00001.parquet",
+      "counting_and_probability/test-00000-of-00001.parquet",
+      "counting_and_probability/train-00000-of-00001.parquet",
+      "geometry/test-00000-of-00001.parquet",
+      "geometry/train-00000-of-00001.parquet",
+      "intermediate_algebra/test-00000-of-00001.parquet",
+      "intermediate_algebra/train-00000-of-00001.parquet",
+      "number_theory/test-00000-of-00001.parquet",
+      "number_theory/train-00000-of-00001.parquet",
+      "prealgebra/test-00000-of-00001.parquet",
+      "prealgebra/train-00000-of-00001.parquet",
+      "precalculus/test-00000-of-00001.parquet",
+      "precalculus/train-00000-of-00001.parquet"
+    ]
+  },
+  "sciq": {
+    "repo": "allenai/sciq",
+    "rev": "2c94ad3e1aafab77146f384e23536f97a4849815",
+    "files": [
+      "data/test-00000-of-00001.parquet",
+      "data/train-00000-of-00001.parquet",
+      "data/validation-00000-of-00001.parquet"
+    ]
+  },
+  "hellaswag": {
+    "repo": "Rowan/hellaswag",
+    "rev": "218ec52e09a7e7462a5400043bb9a69a41d06b76",
+    "files": [
+      "data/validation-00000-of-00001.parquet"
+    ]
+  },
+  "winogrande": {
+    "repo": "allenai/winogrande",
+    "rev": "01e74176c63542e6b0bcb004dcdea22d94fb67b5",
+    "files": [
+      "winogrande_xl/validation-00000-of-00001.parquet"
+    ]
+  },
+  "fineweb_edu": {
+    "repo": "HuggingFaceFW/fineweb-edu",
+    "rev": "87f09149ef4734204d70ed1d046ddc9ca3f2b8f9",
+    "files": [
+      "sample/100BT/010_00008.parquet",
+      "sample/100BT/005_00002.parquet"
+    ]
+  },
+  "stackv2_edu": {
+    "repo": "common-pile/stackv2_edu_filtered",
+    "rev": "c354dbe88469a1153e97c6a63ac50591849654de",
+    "files": [
+      "stack-edu-0035.json.gz"
+    ],
+    "max_mib": 240
+  },
+  "openwebmath": {
+    "repo": "open-web-math/open-web-math",
+    "rev": "fde8ef8de2300f5e778f56261843dab89f230815",
+    "files": [
+      "data/train-00082-of-00114-5f74aaa3f0e5e23d.parquet"
+    ]
+  },
+  "code_reasoning": {
+    "repo": "nvidia/OpenCodeReasoning",
+    "rev": "20a1ca19c0d050fe9057fc08339d6b370ec1c67a",
+    "files": [
+      "split_0/train-00002-of-00030.parquet"
+    ]
+  },
+  "arxiv": {
+    "repo": "common-pile/arxiv_papers_filtered",
+    "rev": "033cf7f53f9b348deec868c1a5a48484f3ee9e52",
+    "files": [
+      "arxiv-papers-0001.json.gz"
+    ],
+    "max_mib": 160
+  },
+  "wiki": {
+    "repo": "allenai/dolmino-mix-1124",
+    "rev": "0712510b8ad35d5ee5995ed0109f32da75dbcf72",
+    "files": [
+      "data/wiki/wiki-0000.json.gz"
+    ],
+    "max_mib": 140
+  },
+  "stackexchange": {
+    "repo": "allenai/dolmino-mix-1124",
+    "rev": "0712510b8ad35d5ee5995ed0109f32da75dbcf72",
+    "files": [
+      "data/stackexchange/stackexchange-0002.json.gz"
+    ],
+    "max_mib": 100
+  },
+  "pes2o": {
+    "repo": "allenai/dolmino-mix-1124",
+    "rev": "0712510b8ad35d5ee5995ed0109f32da75dbcf72",
+    "files": [
+      "data/pes2o/pes2o-0019.json.gz"
+    ],
+    "max_mib": 100
+  },
+  "algebraic": {
+    "repo": "typeof/algebraic-stack",
+    "rev": "260231ddd1c6382ad1454112b1e756d1ec33ed3e",
+    "files": [
+      "train/python0023.parquet",
+      "train/python0008.parquet"
+    ]
+  },
+  "finemath": {
+    "repo": "HuggingFaceTB/finemath",
+    "rev": "e92b25a616738fe95dc186b64dfb19f9c8525594",
+    "files": [
+      "finemath-3plus/train-00023-of-00128.parquet"
+    ]
+  },
+  "natural_reasoning": {
+    "repo": "facebook/natural_reasoning",
+    "rev": "99eea5dc6bfa45a925eb42600e81dc90377ba237",
+    "files": [
+      "full.jsonl"
+    ],
+    "max_mib": 144
+  },
+  "cosmopedia": {
+    "repo": "HuggingFaceTB/cosmopedia",
+    "rev": "0ae6ec63f91742bd2d1eaef4f02232c55d719385",
+    "files": [
+      "data/web_samples_v2/train-00004-of-00118.parquet"
+    ]
+  },
+  "nemotron_math": {
+    "repo": "nvidia/Llama-Nemotron-Post-Training-Dataset",
+    "rev": "ab2a40d258a6a4d9d4c277d702aeea445081766c",
+    "files": [
+      "SFT/math/math_v1.jsonl"
+    ],
+    "max_mib": 160
+  },
+  "nemotron_code": {
+    "repo": "nvidia/Llama-Nemotron-Post-Training-Dataset",
+    "rev": "ab2a40d258a6a4d9d4c277d702aeea445081766c",
+    "files": [
+      "SFT/code/code_v1.1.jsonl"
+    ],
+    "max_mib": 160
+  },
+  "nemotron_science": {
+    "repo": "nvidia/Llama-Nemotron-Post-Training-Dataset",
+    "rev": "ab2a40d258a6a4d9d4c277d702aeea445081766c",
+    "files": [
+      "SFT/science/science.jsonl"
+    ],
+    "max_mib": 160
+  },
+  "fineweb_dedup": {
+    "repo": "HuggingFaceTB/smollm-corpus",
+    "rev": "3ba9d605774198c5868892d7a8deda78031a781f",
+    "files": [
+      "fineweb-edu-dedup/train-00064-of-00234.parquet",
+      "fineweb-edu-dedup/train-00004-of-00234.parquet"
+    ]
+  },
+  "finemath4": {
+    "repo": "HuggingFaceTB/finemath",
+    "rev": "e92b25a616738fe95dc186b64dfb19f9c8525594",
+    "files": [
+      "finemath-4plus/train-00036-of-00064.parquet",
+      "finemath-4plus/train-00010-of-00064.parquet"
+    ]
+  },
+  "cosmo2": {
+    "repo": "HuggingFaceTB/smollm-corpus",
+    "rev": "3ba9d605774198c5868892d7a8deda78031a781f",
+    "files": [
+      "cosmopedia-v2/train-00045-of-00104.parquet"
+    ]
+  },
+  "openmath2": {
+    "repo": "nvidia/OpenMathInstruct-2",
+    "rev": "469216e3f46f4dacf476b382e192485ea51a143e",
+    "files": [
+      "data/train-00008-of-00032.parquet"
+    ]
+  }
+}
