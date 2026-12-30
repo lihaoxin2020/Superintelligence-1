@@ -13,6 +13,7 @@ import torch.nn.functional as F
 from torch.nn.attention.flex_attention import create_block_mask
 
 from climb.architecture import PAIR_SCHEME, architecture
+from climb.continued import initialize
 from climb.fetch import ROOT, digest
 from climb.optim import OptimizerStep
 from climb.row_order import plan as row_plan, positions, shuffled_batch
@@ -148,6 +149,7 @@ def train(args):
     assert len(buf) == args.tokens + 1 and buf.max() <= EOS and buf[-2] == EOS
     val = dev_data()
     model = architecture(cfg).to(device)
+    initial = initialize(vars(args), vars(cfg), metadata, model)
     training_execution(model, pack_projections=args.pack_projections, route_kernel=args.route_kernel)
     size = nparams(model)
     if size >= 100_000_000 or (cfg.attn_res_blocks == 0 and size != 72_903_699):
@@ -185,6 +187,8 @@ def train(args):
         compile=args.compile,
         precision="bf16 autocast",
     )
+    if initial:
+        info.update(initial=initial, layout=metadata["layout"], reset_optimizers=True)
     order = None
     if args.transpose_rows:
         order, info["row_order"] = row_plan(vars(cfg))
@@ -324,6 +328,7 @@ def train(args):
                         "commit": description["commit"],
                         "sha256_data": data_hash,
                         "checkpoint_sha256": digest(checkpoint),
+                        **({"source": initial} if initial else {}),
                     },
                 )
             if stop:
@@ -345,12 +350,15 @@ if __name__ == "__main__":
             "curated",
             "curated-clean",
             "extended",
+            "repeat",
+            "fresh",
             "baseline-shuffled",
             "quota-shuffled",
             "curated-shuffled",
         ),
         default="baseline",
     )
+    parser.add_argument("--start-from", help="Completed extended parent for a matched 500M continuation")
     parser.add_argument("--tokens", type=int, default=500_000_000)
     parser.add_argument("--seed", type=int, default=1337)
     parser.add_argument("--data-seed", type=int, default=1337)

@@ -804,3 +804,23 @@ CUDA_VISIBLE_DEVICES="" python -m climb.row_study compare
 ```
 
 The last command needs both pretraining and development histories verified online, including the ordinary G08 control. It compares the initial 100 updates, the two groups containing the largest earlier spikes, all 3,264 rearranged updates and the final scores. This data-order experiment does not affect the longer model selection.
+
+### One more 500M positions from a trained model
+
+The optional J experiments require verified extended pools and the H01 token file. The first command finds whole documents of exactly the same length and source. A subset-sum calculation completes each quota without trimming a document. The second verifies the identity of every matched pair against the parent stream, checks all document boundaries and runs the evaluation-overlap audit. The third samples corresponding 64-token windows and checks them against H01, including a control for which every window must occur.
+
+```bash
+CUDA_VISIBLE_DEVICES="" python -m climb.matched_streams
+CUDA_VISIBLE_DEVICES="" python -m climb.matched_streams --verify
+CUDA_VISIBLE_DEVICES="" python -m climb.new_passages
+CUDA_VISIBLE_DEVICES="" python -m climb.spans --widths 16 32 64 --streams repeat-500000000-1337 fresh-500000000-1337
+```
+
+Continue only from a verified extended pretraining checkpoint. `--start-from` takes the weights and resets both optimizers and their schedule. `--resume` recovers the optimizer state within an interrupted experiment. Both J runs read 500M positions in addition to H01's 2.5B. Keep the original H01 execution options and use a quarter of its peak rates. For example, if H01 used five residual blocks, fused routing, combined projections, AdamW at 0.0048 and Muon at 0.0024, use the following commands.
+
+```bash
+python -m climb.pretrain --name j01-repeat-73m-500m --recipe repeat --group continuation --start-from h01-mix-73m-2500m --micro 16 --dynamic-muon --pack-projections --lr 0.0012 --muon-lr 0.0006 --cooldown 0.4 --attn-res-blocks 5 --route-kernel
+python -m climb.pretrain --name j02-fresh-73m-500m --recipe fresh --group continuation --start-from h01-mix-73m-2500m --micro 16 --dynamic-muon --pack-projections --lr 0.0012 --muon-lr 0.0006 --cooldown 0.4 --attn-res-blocks 5 --route-kernel
+```
+
+For an ordinary H01 remove both `--attn-res-blocks 5` and `--route-kernel`. The script checks the parent receipt, schedule, data digests, exact paired layout and execution flags. Run the same text and development comparisons as above. When filtering exact overlaps, include `extended-2500000000-1337`, `repeat-500000000-1337` and `fresh-500000000-1337` on **both sides** of each comparison, plus the original three pilots. Use one `--extra-stream` per additional stream on the paired choice evaluator or give the full list to `--streams` on the text sensitivity check. These controls and the selection rule are in [the study plan](PROTOCOL.md#learning-from-500m-familiar-or-fresh-positions).

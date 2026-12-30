@@ -95,7 +95,22 @@ def lineage(name, nodes, active=frozenset()):
 
             source, base = follow(info["source"])
             node.update(parent=source, base=base)
-            if "components" in info:
+            if cfg.get("recipe") in ("repeat", "fresh"):
+                ensure(
+                    nodes[source]["kind"] == "pretrain"
+                    and nodes[source]["tokens"] == info["source"]["tokens"],
+                    "unexpected continuation parent",
+                )
+                ensure(cfg["initial"] == info["source"] and cfg["reset_optimizers"], "continuation origin")
+                node.update(
+                    kind="continuation",
+                    stream=cfg["data_hash"],
+                    recipe=cfg["recipe"],
+                    layout=cfg["layout"],
+                    tokens=nodes[source]["tokens"] + info["progress/tokens"],
+                    positions=info["progress/tokens"],
+                )
+            elif "components" in info:
                 components = {}
                 for item in info["components"]:
                     key, origin = follow(item["checkpoint"])

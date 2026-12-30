@@ -79,7 +79,7 @@ std::vector<std::uint8_t> find_shared(const std::vector<Token>& dev,
 // Each row is an independent, fixed-width sample with no EOS. Find its earliest
 // occurrence in a packed file. Keep just the sample and one chunk of the file in RAM.
 void first_occurrences(const char* sample_path, const char* stream_path,
-                       const char* output_path, int width) {
+                       const char* output_path, int width, bool require_all) {
     if (width < 1 || width > 4096) throw std::runtime_error("invalid width");
     const auto samples = read_tokens(sample_path);
     if (samples.size() % width || std::find(samples.begin(), samples.end(), eos) != samples.end()) {
@@ -91,7 +91,7 @@ void first_occurrences(const char* sample_path, const char* stream_path,
     while (buckets < 4 * rows) buckets *= 2;
     auto slot = [buckets](Index code) { return (code^(code>>32)) & (buckets-1); };
     std::vector<int> head(buckets, -1), next(rows, -1);
-    std::vector<Index> first(rows), codes(rows);
+    std::vector<Index> first(rows, static_cast<Index>(-1)), codes(rows);
     for (std::size_t i = 0; i < rows; ++i) {
         Index code = 0;
         for (int j = 0; j < width; ++j) code = code*base + samples[i*width+j];
@@ -133,7 +133,7 @@ void first_occurrences(const char* sample_path, const char* stream_path,
         origin += part.size() - carry;
         std::memmove(part.data(), part.data()+part.size()-carry, carry*sizeof(Token));
     }
-    if (remaining) throw std::runtime_error("sample missing from supplied stream");
+    if (require_all && remaining) throw std::runtime_error("sample missing from supplied stream");
     std::ofstream output(output_path, std::ios::binary);
     if (!output.write(reinterpret_cast<const char*>(first.data()), first.size()*sizeof(Index))) {
         throw std::runtime_error("failed writing first positions");
@@ -143,8 +143,8 @@ void first_occurrences(const char* sample_path, const char* stream_path,
 
 int main(int argc, char** argv) {
     try {
-        if (argc == 6 && std::string(argv[1]) == "--first") {
-            first_occurrences(argv[2], argv[3], argv[5], std::stoi(argv[4]));
+        if (argc == 6 && (std::string(argv[1]) == "--first" || std::string(argv[1]) == "--lookup")) {
+            first_occurrences(argv[2], argv[3], argv[5], std::stoi(argv[4]), std::string(argv[1]) == "--first");
             return 0;
         }
         if (argc != 5) throw std::runtime_error("usage: spans DEV TRAIN WIDTH MASK");

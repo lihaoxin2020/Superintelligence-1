@@ -215,6 +215,18 @@ def report(name, remote=False):
     path = ROOT / "corpus" / f"{data['recipe']}-{data['total_tokens']}-{seed}" / "train.u16"
     ensure(digest(path) == data["sha256"] == end["sha256_data"] == info["data_hash"], "data digest")
     stream = np.memmap(path, mode="r", dtype="<u2")
+    from climb.continued import initialize
+
+    starter = initialize(setup["args"], cfg, data)
+    ensure(starter == info.get("initial") == end.get("source"), "pretraining lineage")
+    if starter:
+        ensure(info["layout"] == data["layout"] and info["reset_optimizers"], "continuation metadata")
+        ensure(
+            all(
+                seg["args"]["start_from"] == starter["source"] and seg["config"] == cfg for seg in segments
+            ),
+            "different continuation at restart",
+        )
     order = info.get("row_order")
     ensure(
         all(bool(seg["args"].get("transpose_rows")) == (order is not None) for seg in segments),
@@ -269,6 +281,12 @@ def report(name, remote=False):
             for s in segments
         ],
     )
+    if starter:
+        result.update(
+            source=starter["source"],
+            prior_positions=starter["tokens"],
+            lifetime_tokens=starter["tokens"] + state["tokens_seen"],
+        )
     if remote:
         result["wandb"] = verify_server(run, rows)
     out = ROOT / "audit" / "runs"
