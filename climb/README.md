@@ -302,3 +302,14 @@ python -m climb.bench --source snapshot-a01-3500 --name bench16flash --micro 16 
 ```
 
 The argument rounds the number of segments up to the next multiple to stabilize compiled tensor shapes. Trailing empty segments add no training targets. The tests cover document boundaries, repeated EOS tokens, padding, the local window edge and BF16 forward and backward agreement with dense masked attention. Use CUDA for the numerical checks. The replay loads an existing checkpoint and saves only its own timing and loss journal.
+
+For the 125M version of the curated mix, build its parent and apply the same document replacement rule used for C. The original FineMath document is at a different offset in this stream. Its replacement must come from outside that specific parent. Verify using the pinned screen digests.
+
+```bash
+python -m climb.mix curated --tokens 125000000
+python -m climb.clean_c --tokens 125000000
+python -m climb.long_mix --check-only curated-clean --tokens 125000000
+python -m climb.reproduce --screen
+```
+
+Use only the corrected `curated-clean` file for training. The 125M versions of B and C use fresh two-phase packings rather than prefixes of the 500M files.

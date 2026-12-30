@@ -18,21 +18,24 @@ def check(path, expected):
         raise ValueError(f"{path.name}: expected {expected}, got {actual}")
 
 
-def verify(root):
+def verify(root, screen=False):
     for name, sha in PRINTS["dev"].items():
         check(root / "corpus" / "dev" / name, sha)
     print("verified", len(PRINTS["dev"]), "validation streams", flush=True)
-    for name, sha in (PRINTS["train"] | PRINTS["derived"]).items():
+    targets = PRINTS["train"] | PRINTS["derived"]
+    if screen:
+        targets.update(PRINTS["screen"])
+    for name, sha in targets.items():
         check(root / "corpus" / name / "train.u16", sha)
         print("verified", name, sha, flush=True)
 
 
-def main(rebuild, workers):
+def main(rebuild, workers, screen=False):
     for name, sha in PRINTS["raw"].items():
         check(ROOT / "raw" / name, sha)
     print("verified", len(PRINTS["raw"]), "raw files", flush=True)
     if not rebuild:
-        verify(ROOT)
+        verify(ROOT, screen)
         return
     with TemporaryDirectory(dir=ROOT, prefix="verify-build-") as temp:
         local = Path(temp)
@@ -43,7 +46,10 @@ def main(rebuild, workers):
         subprocess.run(
             [sys.executable, "-m", "climb.prepare", "--workers", str(workers)], env=environment, check=True
         )
-        for name in PRINTS["train"]:
+        streams = list(PRINTS["train"])
+        if screen:
+            streams.extend(name for name in PRINTS["screen"] if not name.startswith("curated-clean-"))
+        for name in streams:
             recipe, tokens, seed = name.rsplit("-", 2)
             subprocess.run(
                 [sys.executable, "-m", "climb.mix", recipe, "--tokens", tokens, "--seed", seed],
@@ -52,12 +58,19 @@ def main(rebuild, workers):
             )
         subprocess.run([sys.executable, "-m", "climb.clean_c"], env=environment, check=True)
         subprocess.run([sys.executable, "-m", "climb.order", "baseline"], env=environment, check=True)
-        verify(local)
+        if screen:
+            subprocess.run(
+                [sys.executable, "-m", "climb.clean_c", "--tokens", "125000000"],
+                env=environment,
+                check=True,
+            )
+        verify(local, screen)
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--rebuild", action="store_true")
     ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--screen", action="store_true")
     args = ap.parse_args()
-    main(args.rebuild, args.workers)
+    main(args.rebuild, args.workers, args.screen)

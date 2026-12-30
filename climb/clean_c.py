@@ -3,6 +3,7 @@
 Keep other examples, positions, source totals, phase boundary and valid label count
 unchanged. Retain the original stream as a reproducible parent, never fit on it.
 """
+import argparse
 import hashlib
 import json
 import mmap
@@ -18,7 +19,6 @@ from climb.mix import DATA, EOS, Pool
 from climb.prepare import tokenizer
 from climb.runtime import write_json
 
-PARENT = "curated-500000000-1337"
 ROW = 2198
 SEED = 1337
 
@@ -40,11 +40,13 @@ def replace_one(path, start, before, after):
         f.write(EOS.to_bytes(2, "little"))
 
 
-def build():
-    parent = DATA / PARENT
+def build(tokens=500_000_000):
+    name = f"curated-{tokens}-{SEED}"
+    parent = DATA / name
     train = parent / "train.u16"
     meta = json.loads((parent / "manifest.json").read_text())
-    expected = json.loads(Path(__file__).with_name("fingerprints.json").read_text())["train"][PARENT]
+    hashes = json.loads(Path(__file__).with_name("fingerprints.json").read_text())
+    expected = (hashes["train"] | hashes["screen"])[name]
     if digest(train) != expected or meta["sha256"] != expected:
         raise ValueError("unexpected parent stream")
     pool = Pool("finemath4", DATA, SEED)
@@ -82,7 +84,7 @@ def build():
             break
         else:
             raise ValueError("no eligible replacement")
-    out = DATA / "curated-clean-500000000-1337"
+    out = DATA / f"curated-clean-{tokens}-{SEED}"
     out.mkdir(exist_ok=True)
     temp = out / "train.u16.partial"
     shutil.copyfile(train, temp)
@@ -124,4 +126,6 @@ def build():
 
 
 if __name__ == "__main__":
-    build()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--tokens", type=int, default=500_000_000, choices=[125_000_000, 500_000_000])
+    build(parser.parse_args().tokens)
