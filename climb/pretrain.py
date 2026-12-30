@@ -2,6 +2,7 @@
 import argparse
 import json
 import math
+import os
 import signal
 import time
 from pathlib import Path
@@ -259,7 +260,7 @@ def train(args):
                 metrics.update(last_eval)
                 metrics["eval/seconds"] = time.monotonic() - eval_start
             stop = exiting or step == args.stop_after
-            if step % args.save_every == 0 or step == steps or stop:
+            if step % args.save_every == 0 or step == steps or stop or step == args.snapshot_step:
                 ckpt_start = time.monotonic()
                 save_checkpoint(
                     str(checkpoint),
@@ -271,6 +272,13 @@ def train(args):
                     complete=step == steps,
                     metrics={**metrics, "sha256_data": data_hash},
                 )
+                if step == args.snapshot_step:
+                    # Upstream saves by atomic replacement. Linking the current inode preserves
+                    # this frozen step while later checkpoints replace their own latest.pt.
+                    frozen = folder.parent / f"snapshot-{args.name}-{step:04d}"
+                    frozen.mkdir(exist_ok=False)
+                    os.link(checkpoint, frozen / "latest.pt")
+                    os.link(folder / "training.json", frozen / "training.json")
                 metrics["time/checkpoint_s"] = time.monotonic() - ckpt_start
             tracker.log(metrics)
             if step == steps:
@@ -309,6 +317,7 @@ if __name__ == "__main__":
     parser.add_argument("--save-every", type=int, default=250)
     parser.add_argument("--eval-every", type=int, default=500)
     parser.add_argument("--stop-after", type=int, default=None)
+    parser.add_argument("--snapshot-step", type=int, default=None)
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--graph-muon", action="store_true")
     parser.add_argument("--compile", action=argparse.BooleanOptionalAction, default=True)

@@ -41,3 +41,19 @@ def test_expected_share_and_whole_document_simulator():
     samples = [draws(rng, parts, names, [np.full(1000, 2), np.full(1000, 6)]) for _ in range(80)]
     assert np.allclose(np.mean(samples, axis=0), expected, atol=0.02)
     assert draws(rng, parts, names, [np.array([1]), np.array([1])]) is None
+
+
+def test_phase_score_is_frozen_before_both_unseen_regions():
+    from climb.shift import sample_offsets, summarize
+
+    before, after = sample_offsets(350_000_000, 327_680_000, 500_000_000)
+    assert len(before) == len(after) == 64
+    assert before.min() >= 327_680_000
+    assert before.max() + 8 * 2048 < 350_000_000 <= after.min()
+    assert after.max() + 8 * 2048 <= 500_000_000
+    assert (np.diff(before) >= 8 * 2048).all()
+    assert (np.diff(after) >= 8 * 2048).all()
+    with pytest.raises(ValueError):
+        sample_offsets(350_000_000, 349_800_000, 500_000_000)
+    result = summarize([np.array([[12.0, 4], [9.0, 3]]), np.array([[8.0, 4], [6.0, 3]])])
+    assert result["shift/delta"] == result["shift/lower"] == result["shift/upper"] == -1

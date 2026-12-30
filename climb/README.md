@@ -146,3 +146,7 @@ python -m climb.figures --out ../Climb-Notes/figures
 Run comparisons after both models have been evaluated. The clean comparison uses the union of prompt IDs matched in all three 500M-token streams by the audit command. Deltas are candidate minus reference. Paired 95% bootstrap intervals resample contiguous 8,192-position blocks within each text domain or whole questions within each task. This measures sample uncertainty, not run-to-run variation. The sampler simulation uses random permutations of the observed lengths, ignores the handful of cross-source duplicates, and reports any exhausted replicates.
 
 The report reads the local pretraining and evaluation journals. It creates progress.html with embedded data plus CSV exports. W&B URLs are included, so review these local files before sharing.
+
+### Isolating the curriculum change
+
+Pass `--snapshot-step 2500` during pretraining to preserve that checkpoint for the 500M pilot. For example, run `python -m climb.shift snapshot-b01-token-73m-500m-2500` after training. The snapshot uses hard links on the same Linux filesystem. Later saves replace the active checkpoint atomically. Frozen scoring samples 64 nonoverlapping blocks of 8 contexts per side from equal-width regions adjacent to the transition. Neither region has reached the model as of that snapshot. Both regions are training data. This diagnostic estimates a change in loss from changing inputs, separately from progress on fixed validation text.
