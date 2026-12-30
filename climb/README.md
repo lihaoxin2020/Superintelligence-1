@@ -515,3 +515,16 @@ CUDA_VISIBLE_DEVICES="" python -m climb.order_audit
 This recovers the document sampler’s source draws, checks per-phase document and token totals, then hashes the original fragments in the permuted order to recover the second training stream exactly. It counts the tokens each prediction can attend to directly, including the current input. The first input in a document or 2,048-token row can see only itself. The last word still predicts EOS. An input of EOS has no loss. Other layers can carry information farther than a single local attention window.
 
 See `data/visibility.csv` for the same prediction in each file, aggregated by source and attention window. The file `data/order_sources.csv` records source positions over each interval between validation points and at the 350M mixture boundary. These two files use different units. The first counts supervised labels. The second counts all positions including EOS.
+
+### Does the supporting passage matter?
+
+These are development diagnostics. Each source needs a completed science validation run. The first command reuses its saved option scores. The second uses the GPU to remove and permute passages on the same 1,000 SciQ validation questions. The two verification commands recompute choices and paired changes, checking W&B summaries.
+
+```bash
+CUDA_VISIBLE_DEVICES='' python -m climb.evidence literal a01-si1-73m-500m a01-science
+python -m climb.evidence score a01-si1-73m-500m a01-science released r01-science
+CUDA_VISIBLE_DEVICES='' python -m climb.evidence verify --online a01-si1-73m-500m a01-science
+CUDA_VISIBLE_DEVICES='' python -m climb.evidence verify --online released r01-science
+```
+
+An option matches when its normalized words occur contiguously in the passage. The simple rule assigns equal probability to every match, or one quarter to each option if nothing matches. Its score is an expectation. Replacement preserves the multiset of nonempty passages. Original blank passages remain blank. The paired difference in gains is the gain from supervision with the original support minus that gain under the modified prompt. Confidence intervals resample questions while keeping all four decisions for each question together. A single permutation cannot describe variability over replacement passages.
