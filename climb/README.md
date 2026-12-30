@@ -391,3 +391,15 @@ python -m climb.intervene e01-bigram-73m-500m
 ```
 
 The routing probe computes per-layer means on eight training windows. It measures held-out loss with those fixed means and with uniform weights. The bigram probe measures the change after disabling the new input projection. The per-domain and paired results are in the respective `-pathways/complete.json` files. The protocol describes what these checks can establish.
+
+### Experimental residual reduction
+
+An optional benchmark uses a Triton implementation of the residual attention computation and its backward pass. It operates on 512-dimensional activations with two through six sources. The singleton case, evaluation and inference retain the upstream implementation. Its wrapper keeps the original parameters, names and state dictionary. The first 500M attention-residual comparison uses the regular upstream routing code throughout.
+
+```bash
+CUDA_VISIBLE_DEVICES="" TRITON_INTERPRET=1 python -m pytest -q tests/test_route_kernel.py
+python -m pytest -q -s tests/test_route_kernel.py
+python -m climb.bench --source snapshot-d01-attnres-73m-500m-0250 --name bench-d01-route --micro 8 --dynamic-muon --route-kernel
+```
+
+Use the CUDA tests for BF16. The full-precision interpreter checks the formula, including all input gradients. CUDA tests also compare the low-precision contractions and compiled execution. Use the same 30 timed updates from `bench-d01-m8` as the speed reference for this kernel. Keep the batch, optimizer path and device fixed between the two replays.

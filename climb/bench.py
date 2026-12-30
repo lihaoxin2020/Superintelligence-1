@@ -39,6 +39,10 @@ def benchmark(a):
     device = torch.device("cuda:0")
     torch.set_float32_matmul_precision("high")
     model = architecture(cfg).to(device).train()
+    if a.route_kernel:
+        from climb.route_kernel import enable
+
+        enable(model)
     opts = build_optimizers(model, cfg)
     update = OptimizerStep(opts, a.graph_muon, a.dynamic_muon)
     ckpt = parent / "latest.pt"
@@ -59,6 +63,7 @@ def benchmark(a):
         graph_muon=a.graph_muon,
         dynamic_muon=a.dynamic_muon,
         varlen_capacity=a.varlen,
+        route_kernel=a.route_kernel,
         gpu=torch.cuda.get_device_name(),
         commit=revision(),
     )
@@ -141,6 +146,9 @@ if __name__ == "__main__":
     capture = ap.add_mutually_exclusive_group()
     capture.add_argument("--graph-muon", action="store_true")
     capture.add_argument("--dynamic-muon", action="store_true")
+    ap.add_argument(
+        "--route-kernel", action="store_true", help="Use the experimental fused residual reduction"
+    )
     ap.add_argument("--varlen", type=int, help="Pad the segment count to a multiple of this size")
     ap.add_argument("--warmup", type=int, default=4)
     ap.add_argument("--measure", type=int, default=30)

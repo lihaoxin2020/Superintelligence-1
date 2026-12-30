@@ -243,7 +243,11 @@ def microbatch_replays():
     for file in sorted((ROOT / "audit" / "replays").glob("*.json")):
         record = read(file)
         base, trial = record["reference"], record["replay"]
-        if base["micro"] == trial["micro"] or trial.get("varlen_capacity") is not None:
+        if (
+            base["micro"] == trial["micro"]
+            or trial.get("varlen_capacity") is not None
+            or trial.get("route_kernel")
+        ):
             continue
         setup = read(ROOT / "runs" / base["name"] / "training.json")["args"]
         if not (
