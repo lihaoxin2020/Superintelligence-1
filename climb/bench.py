@@ -65,11 +65,19 @@ def benchmark(a):
         gpu=torch.cuda.get_device_name(),
         commit=revision(),
     )
+    if a.schedule_steps is not None:
+        if a.warmup != 0 or not step + a.measure <= a.schedule_steps <= steps or a.measure < 1:
+            raise ValueError("schedule replay needs zero discarded updates and a valid endpoint")
+        from climb.runtime import dev_ids
+
+        config.update(schedule_steps=a.schedule_steps, original_steps=steps, holdouts=dev_ids())
+        steps = a.schedule_steps
     if a.loss_kernel:
         from climb.capped_loss import capped_loss
 
         config["loss_kernel"] = True
-    log = Journal(folder, config, "benchmark", a.wandb, group="throughput")
+    group = "throughput" if a.schedule_steps is None else "cooldown"
+    log = Journal(folder, config, "benchmark", a.wandb, group=group)
 
     def loss_sum(ids, labels, blocks):
         if a.loss_kernel:
@@ -125,6 +133,23 @@ def benchmark(a):
                 "profile/peak_gib": torch.cuda.max_memory_allocated() / 2**30,
                 "profile/reserved_gib": torch.cuda.max_memory_reserved() / 2**30,
             }
+            if a.schedule_steps is not None:
+                # Each update in a learning-rate replay is part of the experiment.
+                row.update(
+                    {
+                        "progress/step": step,
+                        "train/loss": total.item(),
+                        "train/labels": int(count),
+                        "optim/lr": opts[1].param_groups[0]["lr"],
+                        "optim/muon_lr": opts[0].param_groups[0]["lr"],
+                    }
+                )
+                if i == a.measure - 1:
+                    from climb.horizon import score
+
+                    score(folder, model, row, config)
+                log.log(row)
+                continue
             if i >= a.warmup:
                 row["profile/tokens_per_s"] = span / elapsed
             if i == a.warmup + a.measure - 1:
@@ -160,5 +185,6 @@ if __name__ == "__main__":
     ap.add_argument("--varlen", type=int, help="Pad the segment count to a multiple of this size")
     ap.add_argument("--warmup", type=int, default=4)
     ap.add_argument("--measure", type=int, default=30)
+    ap.add_argument("--schedule-steps", type=int, help="Replay a schedule and score the final prefix")
     ap.add_argument("--wandb", choices=("online", "offline", "disabled"), default="online")
     benchmark(ap.parse_args())

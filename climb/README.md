@@ -942,3 +942,16 @@ python -m climb.pretrain --name k01-mix-73m-500m --tokens 500000000 --recipe ext
 ```
 
 The matched verification includes the checks in `--extended`. With `--rebuild` it also repacks the 500M file in the isolated build. Use both extended streams in addition to the three pilot streams when checking K01's paired sensitivity. For example, use `--clean --extra-stream extended-2500000000-1337 --extra-stream extended-500000000-1337` for the development questions. Use `--streams baseline-500000000-1337 quota-500000000-1337 curated-clean-500000000-1337 extended-2500000000-1337 extended-500000000-1337` for text loss. [The plan](PROTOCOL.md#matching-the-extended-recipe-at-500m) specifies the development comparisons with G09 and H01.
+
+### Isolating the effect of cooldown
+
+For the [prefix experiment](PROTOCOL.md#how-much-is-the-first-long-run-checkpoint-missing-from-cooldown), preserve the completed step 3,500 checkpoint while it is still the latest saved file. The first command checks the optimizer state and journal, then creates hard links on the same filesystem. It refuses a different step. After the long run finishes, replay from those links with the original horizon, then with the shorter one. The benchmark processes exit without saving replacement model weights.
+
+```bash
+CUDA_VISIBLE_DEVICES='' python -m climb.horizon pin h01-mix-73m-2500m 3500
+python -m climb.bench --source prefix-h01-mix-73m-2500m-3500 --micro 16 --dynamic-muon --route-kernel --pack-projections --warmup 0 --measure 500 --name prefix-control --schedule-steps 19074
+python -m climb.bench --source prefix-h01-mix-73m-2500m-3500 --micro 16 --dynamic-muon --route-kernel --pack-projections --warmup 0 --measure 500 --name prefix-cooldown --schedule-steps 4000
+CUDA_VISIBLE_DEVICES='' python -m climb.horizon compare h01-mix-73m-2500m prefix-control prefix-cooldown --online
+```
+
+The final check reads each logged learning rate, compares label counts and positions to the original journal, checks W&B and bootstraps paired validation windows. The reported loss difference is the shortened schedule minus the original schedule. The two replays each include 65,536,000 input positions already seen by the longer run. Count this compute separately from the training of any contender.

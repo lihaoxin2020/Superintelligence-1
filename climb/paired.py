@@ -74,7 +74,15 @@ def windows(name):
         return obj["losses"]
     m, info = load_model(name)
     targets = read(run_dir(name) / "complete.json") if name != "released" else None
-    data = dev_data()
+    losses = text_blocks(m, dev_data(), targets)
+    path.parent.mkdir(exist_ok=True, parents=True)
+    write_json(path, dict(model=info, holdouts=dev_ids(), losses=losses))
+    return losses
+
+
+@torch.inference_mode()
+def text_blocks(m, data, targets=None):
+    """Per-window losses, also usable on disposable in-memory models."""
     losses = {}
     seq = m.cfg.max_seq_len
     for k, x in data.items():
@@ -97,8 +105,6 @@ def windows(name):
         ):
             raise ValueError(f"checkpoint replay mismatch for {k}")
         losses[k] = stats
-    path.parent.mkdir(exist_ok=True, parents=True)
-    write_json(path, dict(model=info, holdouts=dev_ids(), losses=losses))
     return losses
 
 
@@ -109,8 +115,10 @@ def average(results, draws, keys):
 
 
 def compare_text(ref, model, seed, reps):
-    a = windows(ref)
-    b = windows(model)
+    return compare_blocks(windows(ref), windows(model), seed, reps)
+
+
+def compare_blocks(a, b, seed, reps):
     results, draws = {}, {}
     rng = np.random.default_rng(seed)
     for k in DEV:
