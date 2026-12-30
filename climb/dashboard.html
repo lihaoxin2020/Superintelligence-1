@@ -19,7 +19,7 @@ p{max-width:745px;color:var(--muted);margin:9px 0 16px}a{color:var(--blue);text-
 .kpi span{display:block;color:var(--muted);font-size:12px} .kpi strong{font-size:clamp(22px,3.1vw,33px);font-weight:580;font-variant-numeric:tabular-nums;letter-spacing:-.055em}
 svg{display:block;width:100%;height:auto;max-height:430px;overflow:visible}svg text{font-family:system-ui,sans-serif;fill:var(--muted);font-size:13px}
 select,button{border:1px solid #adbdba;color:var(--text);padding:8px 11px;background:white;border-radius:5px;font-size:14px}
-select{max-width:100%}button{cursor:pointer}button:hover{background:var(--panel)}
+select{max-width:100%;min-width:0;text-overflow:ellipsis} .good{color:#08735a;font-weight:650}.bad{color:#a03f1b;font-weight:650} .muted{color:#516870}button{cursor:pointer}button:hover{background:var(--panel)}
 .scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 th,td{padding:10px 12px;white-space:nowrap;text-align:right;border-bottom:1px solid var(--border)}
 th{color:var(--muted);vertical-align:bottom}td{font-size:14px}td:first-child,th:first-child{text-align:left;padding-left:0}
@@ -52,18 +52,28 @@ footer{margin-top:44px;border-top:1px solid var(--border);padding-top:13px}
 <div id="reading" aria-live="polite"></div>
 <div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>Tokens</th><th>Steps</th><th>Mean loss</th><th>Speed</th><th>Peak GiB</th><th>Seed</th></tr></thead><tbody id="runs"></tbody></table></div>
 <p class="fine">Each row links to the original training log. Speed is the median over the last 100 updates, excluding evaluation and checkpoint writes. Memory is peak PyTorch tensor allocation. This snapshot works offline.</p>
+<section id="effects" hidden><div class="info"><h2>Paired comparisons</h2><select id="compare" aria-label="Choose a paired result"></select></div>
+<p id="units"></p>
+<div class="scroll"><table><thead><tr><th>Measure</th><th>Reference</th><th>Candidate</th><th>Change</th><th>95% interval</th></tr></thead><tbody id="effectrows"></tbody></table></div>
+<p class="fine">Each interval comes from 10,000 paired resamples of the same questions or text blocks. Intervals quantify sampling variation in the evaluation set. They exclude variation from initialization and model selection.</p></section>
 <section id="science" hidden><div class="info"><h2>Science questions</h2><select aria-label="Data split" id="split"><option value="dev">Development</option><option value="test">Final test</option></select></div>
 <p>Each model scores one answer at a time. The science score averages raw ARC-Easy accuracy, length-normalized ARC-Challenge accuracy and raw SciQ accuracy.</p>
 <div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>ARC-Easy</th><th>ARC-Challenge</th><th>SciQ</th><th>Mean</th></tr></thead><tbody id="scorerows"></tbody></table></div></section>
-<section id="arithmetic" hidden><h2>Greedy math accuracy</h2><p>One generated answer per question, up to 512 new tokens. Missing or invalid answers count as errors. The development holdout comes from the GSM8K training split and may be familiar to the release.</p>
+<section id="arithmetic" hidden><h2>Greedy math accuracy</h2><p>One generated answer per question, up to 512 new tokens. Missing or invalid answers count as errors. The development holdout comes from the GSM8K training split and may be familiar to the release. The proxy consists of 1,024 separate numeric problems from OpenMathInstruct-2.</p>
 <div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>Split</th><th>Questions</th><th>Correct</th><th>Invalid</th><th>Accuracy</th></tr></thead><tbody id="mathrows"></tbody></table></div></section>
+<section id="fits" hidden><h2>Post-training</h2>
+<p>Runs that start from the public checkpoint include the work already invested in that model. Positions below are additional post-training inputs.</p>
+<div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>Parent</th><th>Objective</th><th>Positions</th><th>Steps</th><th>Peak LR</th></tr></thead><tbody id="fitrows"></tbody></table></div></section>
+<section id="shifts" hidden><h2>Changing the data at fixed weights</h2>
+<p>Each row uses a frozen model to score unseen text from both phases. Negative values indicate an easier second mix for those weights.</p>
+<div class="scroll"><table><thead><tr><th>Data · W&amp;B</th><th>Phase 1</th><th>Phase 2</th><th>Change</th><th>95% interval</th></tr></thead><tbody id="shiftrows"></tbody></table></div></section>
 <section id="data"><div class="info"><h2>Where 500M tokens went</h2><button id="toggle">Show all 15 sources</button></div>
 <p>The source sampler chooses whole documents. A long paper therefore consumes more of the budget than a short lesson. The bars show realized token shares in the first run. The marks show the nominal document shares, weighted by each phase’s token budget.</p>
 <div id="bars"></div><p class="fine">Hover over a source to see its mean length and the middle 95% of simulated token shares across 256 shuffled draws from these pools.</p></section>
 <section id="gpu"><h2>Faster updates on the 4090</h2>
 <p id="gpuintro"></p>
 <div class="scroll"><table><thead><tr><th>Microbatch × accumulation</th><th>Muon update</th><th>Tokens/s</th><th>Change</th><th>Peak GiB</th></tr></thead><tbody id="gpur"></tbody></table></div>
-<p class="fine">The benchmark replays checkpoint 500. Four warmup updates precede 30 timed updates per setting. All variants process 131,072 positions per update, including the same data, loss masks and optimizer work.</p></section>
+<p class="fine">The benchmark replays checkpoint 500. Four warmup updates precede 30 timed updates per setting. All variants process 131,072 positions per update, including the same data, loss masks and optimizer work.</p><p id="coolnote"></p></section>
 <footer><p class="fine">Training budgets count input positions. Scoring ignores padding and labels following a document boundary. Development loss is the arithmetic mean of four domain losses. A win on one diagnostic does not establish a general ranking.</p>
 <p class="fine"><a href="https://github.com/lihaoxin2020/Superintelligence-1/tree/climb/73m-pilot/climb">Code and protocol</a> &nbsp; · &nbsp; <a href="https://huggingface.co/plasmova/Superintelligence-1">Reference model</a></p></footer>
 </main>
@@ -78,11 +88,11 @@ const C=['#21599b','#bc4a21','#07755c','#7443ab','#126d84','#a03760','#80571d','
 const runs=report.experiments;
 const marked=new Set(runs.slice(0,4).map(r=>r.name));
 const stamp=runs.map(x=>x.updated).sort().at(-1);
-el('stamp').textContent='Snapshot · '+stamp.slice(0,16).replace('T',' ')+' UTC';
+el('stamp').textContent='Snapshot · '+(stamp||'').slice(0,16).replace('T',' ')+' UTC';
 const complete=runs.filter(x=>x.complete);
-const best=complete.map(x=>x.val.at(-1).mean);
+const best=complete.filter(x=>x.budget===500000000 && x.val.length).map(x=>x.val.at(-1).mean);
 const total=runs.reduce((t,r)=>t+r.tokens,0);
-el('kpis').innerHTML=[[fmt(total/1e6,1)+'M','Pretraining tokens'],[complete.length+' / '+runs.length,'Runs finished'],[best.length?fmt(Math.min(...best),3):'In progress','Best full-run mean'],[fmt(report.reference.mean,3),'Released model mean']].map(([v,l])=>'<div class="kpi"><strong>'+v+'</strong><span>'+l+'</span></div>').join('');
+el('kpis').innerHTML=[[fmt(total/1e6,1)+'M','Pretraining tokens'],[complete.length+' / '+runs.length,'Runs finished'],[best.length?fmt(Math.min(...best),3):'In progress','Best 500M loss'],[fmt(report.reference.mean,3),'Released model mean']].map(([v,l])=>'<div class="kpi"><strong>'+v+'</strong><span>'+l+'</span></div>').join('');
 runs.forEach((r,i)=>{
  const label=document.createElement('label'), b=document.createElement('input');b.type='checkbox';b.checked=marked.has(r.name);b.style.accentColor=C[i%C.length];
  b.onchange=()=>{if(b.checked)marked.add(r.name);else marked.delete(r.name);curve()};label.append(b,document.createTextNode(r.name.split('-')[0].toUpperCase()+' · '+r.label));el('legend').append(label);
@@ -92,7 +102,7 @@ function curve(){
  const svg=el('chart'), key=el('metric').value, ref=report.reference[key];
  const W=Math.max(315,Math.round(svg.parentElement.clientWidth)), H=W>610?343:280;
  const m={l:44,r:16,t:22,b:49};
- const series=runs.map((r,i)=>({id:r.name.split('-')[0].toUpperCase(),name:r.name,series:key==='train'?r.train:r.val.map(x=>[x.tokens,x[key]]),color:C[i%C.length],budget:r.budget})).filter(x=>marked.has(x.name)&&x.series.length);
+ const series=runs.map((r,i)=>({id:r.name.split('-')[0].toUpperCase(),name:r.name,series:key==='train'?r.train:r.val.map(x=>[x.tokens,x[key]]),color:C[i%C.length],budget:r.budget,switch:r.switch})).filter(x=>marked.has(x.name)&&x.series.length);
  svg.setAttribute('viewBox','0 0 '+W+' '+H);svg.replaceChildren();svg.onpointermove=null;
  const add=(t,attrs,text)=>{const n=document.createElementNS('http://www.w3.org/2000/svg',t);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);if(text!==undefined)n.textContent=text;svg.append(n);return n};
  if(!series.length){el('reading').textContent='Choose a run with recorded metrics.';return}
@@ -110,9 +120,10 @@ function curve(){
   line(m.l,Y(ref),W-m.r,Y(ref),'#546770','5 5');
   add('text',{x:m.l+5,y:Y(ref)-7,style:'font-size:12px;paint-order:stroke;stroke:#fcfcf8;stroke-width:4px'},'Release '+fmt(ref,3));
  }
- const phase=xmax*.7;
+ const phase=series[0].switch;
+ if(phase&&series.every(s=>s.switch===phase)){
  line(X(phase),m.t,X(phase),H-m.b,'#adbdba','3 4');
- if(W>430)add('text',{x:X(phase)+5,y:m.t-7,style:'font-size:11px'},'Phase 2');
+ if(W>430)add('text',{x:X(phase)+5,y:m.t-7,style:'font-size:11px'},'Phase 2');}
  series.forEach(s=>{
   add('polyline',{fill:'none',stroke:s.color,'stroke-width':2.7,points:s.series.map(([t,v])=>X(t)+','+Y(v)).join(' '),'stroke-linejoin':'round','stroke-linecap':'round'});
   if(key!=='train') for(const [t,v] of s.series) add('circle',{cx:X(t),cy:Y(v),r:4.5,fill:s.color,stroke:'#fcfcf8','stroke-width':1.5});
@@ -141,6 +152,37 @@ if(report.benches.length){
  el('gpuintro').textContent='The fastest observed configuration gained '+fmt(100*(max/base-1),1)+'% in throughput. Capturing the existing Muon optimizer in a CUDA graph accounted for nearly all the difference.';
  for(const x of report.benches) el('gpur').insertAdjacentHTML('beforeend',tr([link(x.url,x.micro+' × '+x.accumulated),x.captured?'CUDA graph':'Standard',fmt(x.tps),x.tps===base?'Baseline':'+'+pct(x.tps/base-1),fmt(x.gib,2)]));
 }else el('gpu').hidden=true;
+const interval=(x,m=1,d=4)=>fmt(x.low*m,d)+' to '+fmt(x.high*m,d);
+const effects=new Map();
+for(const record of report.effects){
+ const id=record.candidate+' vs '+record.reference+' · '+record.measure+(record.clean?' · filtered':'');
+ if(!effects.has(id)) effects.set(id,[]);
+ effects.get(id).push(record);
+}
+function comparison(){
+ const selection=effects.get(el('compare').value);
+ if(!selection)return;
+ const loss=selection[0].measure==='text',f=loss?1:100, decimals=loss?4:2;
+ el('units').textContent=loss?'Negative changes indicate lower loss, in nats per valid target.':'Positive changes indicate higher accuracy. Accuracy is shown as a percentage. Changes are in percentage points.';
+ el('effectrows').replaceChildren();
+ for(const r of selection){
+  const good=loss?r.high<0:r.low>0, bad=loss?r.low>0:r.high<0;
+  const change='<span class="'+(good?'good':bad?'bad':'muted')+'">'+(r.delta>0?'+':'')+fmt(r.delta*f,decimals)+'</span>';
+  const label=esc(r.metric.replaceAll('_',' '));
+  el('effectrows').insertAdjacentHTML('beforeend',tr([label,fmt(r.base*f,decimals),fmt(r.value*f,decimals),change,interval(r,f,decimals)]));
+ }
+}
+for(const name of effects.keys())el('compare').append(new Option(name,name));
+el('effects').hidden=!effects.size;
+if(effects.size){el('compare').onchange=comparison;comparison()}
+el('fits').hidden=!report.fits.length;
+for(const r of report.fits)el('fitrows').insertAdjacentHTML('beforeend',tr([link(r.url,r.name),esc(r.source),esc(r.method),fmt(r.positions),fmt(r.steps),r.lr.toExponential(1)]));
+el('shifts').hidden=!report.shifts.length;
+for(const r of report.shifts)el('shiftrows').insertAdjacentHTML('beforeend',tr([link(r.url,r.recipe),fmt(r['shift/phase1_loss'],4),fmt(r['shift/phase2_loss'],4),fmt(r['shift/delta'],4),interval({low:r['shift/lower'],high:r['shift/upper']})]));
+if(report.cooldown.length===2){
+ const [before,after]=report.cooldown;
+ el('coolnote').innerHTML='At checkpoint '+fmt(before.step)+', a second replay measured '+link(before.url,fmt(before.tps))+' tokens/s during cooldown. Keeping just the rate-dependent part of Muon outside the graph reached '+link(after.url,fmt(after.tps))+' tokens/s over '+after.steps+' timed steps. That is a '+pct(after.tps/before.tps-1)+' change during cooldown.';
+}
 const science=report.evaluations.filter(x=>x.metrics['science/score']!==undefined);
 el('science').hidden=!science.length;
 function scores(){
@@ -150,7 +192,7 @@ function scores(){
 }
 if(science.some(x=>x.suite==='test'))el('split').value='test';el('split').onchange=scores;scores();
 for(const x of report.evaluations){
- for(const task of ['gsm8k-dev','gsm8k','math500']){
+ for(const task of ['gsm8k-dev','openmath-proxy','gsm8k','math500']){
   const get=k=>x.metrics[task+'/'+k];if(get('n')===undefined) continue;
   el('arithmetic').hidden=false;
   el('mathrows').insertAdjacentHTML('beforeend',tr([link(x.url,x.name),esc(task.toUpperCase()),fmt(get('n')),fmt(get('correct')),fmt(get('invalid')),pct(get('pass1'))]));

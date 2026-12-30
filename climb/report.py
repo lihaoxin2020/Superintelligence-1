@@ -84,6 +84,10 @@ def curve(folder):
         label=label,
         parameters=cfg["parameters"],
         recipe=cfg["recipe"],
+        lr=cfg["lr"],
+        muon_lr=cfg.get("muon_lr", 0.0006),
+        cooldown=cfg.get("cooldown", 0.1),
+        switch=None if cfg["recipe"].endswith("-shuffled") else int(cfg["tokens"] * 0.7),
         seed=cfg["seed"],
         url=info["url"],
         train=train,
@@ -102,10 +106,39 @@ def curve(folder):
     )
 
 
+def pair_records():
+    effects = []
+    for file in sorted((ROOT / "audit" / "pairs").glob("*.json")):
+        row = read(file)
+        if "measure" not in row:
+            continue
+        for metric, results in row["results"].items():
+            effects.append(
+                dict(
+                    reference=row["reference"],
+                    candidate=row["candidate"],
+                    measure=row["measure"],
+                    clean=row.get("clean", False),
+                    metric=metric,
+                    bootstrap=row["reps"],
+                    base=results["reference"],
+                    value=results["candidate"],
+                    delta=results["delta"],
+                    low=results["low"],
+                    high=results["high"],
+                    questions=results.get("n"),
+                    labels=results.get("labels"),
+                )
+            )
+    return effects
+
+
 def assemble():
     directory = ROOT / "runs"
     experiments = []
     evaluations = []
+    fits = []
+    shifts = []
     for folder in sorted(directory.iterdir()):
         if not (folder / "run.json").exists():
             continue
@@ -115,6 +148,35 @@ def assemble():
                 experiments.append(run)
         elif (folder / "complete.json").exists():
             data = read(folder / "complete.json")
+            if "metrics" in data and "shift/delta" in data["metrics"]:
+                settings = read(folder / "run.json")
+                shifts.append(
+                    dict(
+                        name=folder.name,
+                        recipe=settings["config"]["recipe"],
+                        url=settings["url"],
+                        **data["metrics"],
+                    )
+                )
+            if "checkpoint_sha256" in data and "source" in data and "train/loss" in data:
+                settings = read(folder / "run.json")
+                config = settings["config"]
+                fits.append(
+                    dict(
+                        name=folder.name,
+                        url=settings["url"],
+                        source=data["source"]["source"],
+                        method=config["method"],
+                        lr=config["lr"],
+                        pools=config["pools"],
+                        epochs=config["epochs"],
+                        parameters=config["parameters"],
+                        steps=data["progress/step"],
+                        positions=data["progress/tokens"],
+                        labels=data["progress/labels"],
+                        checkpoint=data["checkpoint_sha256"],
+                    )
+                )
             if "evaluator" in data:
                 evaluations.append(
                     dict(
@@ -149,8 +211,27 @@ def assemble():
         for source, values in read(sample)["sources"].items():
             shares.append(dict(source=SOURCES.get(source, source), key=source, **values))
         shares.sort(key=lambda s: -abs(s["observed"] - s["target"]))
+    cooldown = []
+    for name in ("bench16cool", "bench16dynamic"):
+        bench = directory / name
+        if (bench / "complete.json").exists():
+            d = read(bench / "complete.json")
+            cooldown.append(
+                dict(
+                    name=name,
+                    url=read(bench / "run.json")["url"],
+                    tps=d["result/aggregate_tps"],
+                    gib=d["profile/peak_gib"],
+                    steps=d["measure"],
+                    step=d["step"],
+                )
+            )
     return dict(
         experiments=experiments,
+        effects=pair_records(),
+        fits=fits,
+        shifts=shifts,
+        cooldown=cooldown,
         reference=reference,
         benches=benches,
         shares=shares,
@@ -169,6 +250,12 @@ def export(out):
         folder / "validation.csv",
         [dict(name=r["name"], **v) for r in data["experiments"] for v in r["val"]],
     )
+    csv_file(
+        folder / "pretraining.csv",
+        [{k: v for k, v in run.items() if k not in ("train", "val")} for run in data["experiments"]],
+    )
+    for key in ("effects", "fits", "shifts", "cooldown"):
+        csv_file(folder / (key + ".csv"), data[key])
     csv_file(folder / "gpu.csv", data["benches"])
     csv_file(folder / "sampling.csv", data["shares"])
     csv_file(
