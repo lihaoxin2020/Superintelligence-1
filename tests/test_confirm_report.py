@@ -136,3 +136,61 @@ def test_report_html_has_unique_ids():
     template = Path(report.__file__).with_name("dashboard.html").read_text()
     ids = re.findall(r'\bid="([A-Za-z0-9_-]+)"', template)
     assert len(ids) > 40 and len(ids) == len(set(ids))
+
+
+def test_row_report_requires_exact_fragment_counts_and_logs(tmp_path, monkeypatch):
+    monkeypatch.setattr(report, "ROOT", tmp_path)
+    assert report.interleaved_rows() == ([], [])
+    folder = tmp_path / "audit" / "spike-probe"
+    examples = [
+        dict(step=k, first=k, last=k + 63, fragment_labels=128, labels_by_step=[2] * 64) for k in (1, 65)
+    ]
+    put(folder / "row-plan.json", dict(sha256="input", examples=examples))
+    jobs = []
+    for i, name in enumerate(["g", "i"]):
+        run = tmp_path / "runs" / name
+        put(
+            run / "complete.json",
+            dict(checkpoint_sha256=name, sha256_data="input", **{"val/mean_loss": 2.6}),
+        )
+        put(run.parent / (name + "-dev") / "complete.json", dict(metrics={"science/score": 0.5}))
+        record = {"train/labels": 256, "optim/grad_norm": 0.2, "train/loss": 1.9}
+        (run / "metrics.jsonl").write_text((json.dumps(record) + "\n") * 128)
+        traces = []
+        for ex in examples:
+            for k in range(64):
+                n = 2 if i else 128 * (k == 0)
+                traces.append(
+                    dict(
+                        original_step=ex["step"],
+                        step=ex["first"] + k,
+                        document_labels=n,
+                        labels=256,
+                        fraction=n / 256,
+                        loss=1.9,
+                        norm=0.2,
+                    )
+                )
+        jobs.append(
+            dict(
+                name=name,
+                interleaved=bool(i),
+                checkpoint=name,
+                loss=2.6,
+                science=0.5,
+                groups={key: {} for key in ("1", "65", "all_changed")},
+                history=digest(run / "metrics.jsonl"),
+                traces=traces,
+            )
+        )
+    target = folder / "row-effect.json"
+    data = dict(inputs=digest(folder / "row-plan.json"), runs=jobs)
+    put(target, data)
+    groups, detail = report.interleaved_rows()
+    assert len(groups) == 6 and len(detail) == 256
+    figures.row_figure(dict(row_traces=detail), tmp_path)
+    assert ET.parse(tmp_path / "spread.svg").getroot().tag.endswith("svg")
+    jobs[1]["traces"][63]["document_labels"] = 8
+    put(target, data)
+    with pytest.raises(ValueError, match="fragment"):
+        report.interleaved_rows()

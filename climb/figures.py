@@ -658,6 +658,87 @@ def rate_confirmation(data, out):
     f.save(out / "confirmation.svg")
 
 
+def row_figure(data, out):
+    rows = data.get("row_traces", [])
+    if not rows:
+        return
+    groups = sorted({r["original_step"] for r in rows})
+    if len(groups) != 2:
+        raise ValueError("expected two groups")
+    top = max(2, math.ceil(max(r["norm"] for r in rows)))
+    f = Figure(
+        690,
+        "What happens when a long document spans more updates?",
+        "Each panel shows gradient norms over 64 updates. Colored strips mark batches containing the selected fragment.",
+    )
+    for j, original in enumerate(groups):
+        xx = 103 + j * 505
+        f.text(
+            xx - 16,
+            139,
+            f"{'Wikipedia' if j==0 else 'OpenWebMath'} · original step {original:,}",
+            21,
+            INK,
+            650,
+        )
+        for variant in (False, True):
+            block = [r for r in rows if r["original_step"] == original and r["interleaved"] == variant]
+            if len(block) != 64 or any(r["step"] != block[0]["step"] + k for k, r in enumerate(block)):
+                raise ValueError("missing updates in row chart")
+            y0 = 324 + int(variant) * 238
+            color = COLORS[int(variant)]
+            hi = max(block, key=lambda x: x["norm"])
+            concentration = max(r["fraction"] for r in block)
+            f.text(xx - 16, y0 - 145, "Interleaved" if variant else "Original order", 18, color, 650)
+            f.text(
+                xx + 408,
+                y0 - 145,
+                f"Peak {hi['norm']:.2f}  ·  Max share {concentration:.2%}",
+                16,
+                INK,
+                550,
+                "end",
+            )
+            grid = sorted({0, 1, top})
+            for threshold in grid:
+                gy = y0 - 122 * threshold / top
+                f.line(
+                    xx - 3,
+                    gy,
+                    xx + 408,
+                    gy,
+                    GRAY if threshold == 1 else LINE,
+                    1.5,
+                    "6 4" if threshold == 1 else "",
+                )
+                f.text(xx - 12, gy + 5, threshold, 15, anchor="end")
+            for k, item in enumerate(block):
+                x = xx + 6.375 * k
+                y = y0 - 122 * item["norm"] / top
+                if item["document_labels"]:
+                    f.line(x - 3.2, y0 + 11, x + 3.2, y0 + 11, color, 7)
+                if k:
+                    f.line(x - 6.375, y0 - 122 * block[k - 1]["norm"] / top, x, y, color, 2)
+                if item is hi:
+                    f.dot(x, y, color, 4)
+            for k in (0, 32, 63):
+                f.text(xx + 6.375 * k, y0 + 38, f"{block[k]['step']:,}", 15, anchor="middle")
+    f.line(42, 622, 1035, 622)
+    f.text(
+        42,
+        650,
+        "The dashed line marks clipping at 1. Max share is the largest fraction of one batch’s labels from this fragment.",
+        16,
+    )
+    f.text(
+        42,
+        674,
+        "Each sequence retains its original inputs and labels. The order of the optimizer updates changes.",
+        16,
+    )
+    f.save(out / "spread.svg")
+
+
 def spike_figure(data, out):
     rows = data.get("attributions", [])
     original = [r for r in rows if r["weights"] == 750]
@@ -798,6 +879,7 @@ def export(out):
         rates,
         rate_confirmation,
         spike_figure,
+        row_figure,
         final_intervals,
     ):
         chart(data, out)

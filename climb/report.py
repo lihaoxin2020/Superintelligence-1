@@ -379,6 +379,71 @@ def rate_confirmation():
     return table["arms"], effects
 
 
+def interleaved_rows():
+    """Keep the matched 64-step windows, original journal values and input proof together."""
+    from climb.fetch import digest
+
+    folder = ROOT / "audit" / "spike-probe"
+    if not (folder / "row-effect.json").is_file():
+        return [], []
+    record = read(folder / "row-effect.json")
+    source = read(folder / "row-plan.json")
+    jobs = record["runs"]
+    if (
+        record["inputs"] != digest(folder / "row-plan.json")
+        or [r["interleaved"] for r in jobs] != [False, True]
+        or len({r["name"] for r in jobs}) != 2
+    ):
+        raise ValueError("changed input or wrong arms in the row comparison")
+    stats, traces = [], []
+    groups = {str(e["step"]): e for e in source["examples"]}
+    for job in jobs:
+        run = ROOT / "runs" / job["name"]
+        final = read(run / "complete.json")
+        dev = read(run.parent / (run.name + "-dev") / "complete.json")
+        if (
+            final["checkpoint_sha256"] != job["checkpoint"]
+            or final["sha256_data"] != source["sha256"]
+            or final["val/mean_loss"] != job["loss"]
+            or dev["metrics"]["science/score"] != job["science"]
+            or digest(run / "metrics.jsonl") != job["history"]
+            or set(job["groups"]) != {*groups, "all_changed"}
+        ):
+            raise ValueError("stale row comparison")
+        raw = journal(run)
+        common = {k: v for k, v in job.items() if k not in ("traces", "groups")}
+        for key, values in job["groups"].items():
+            stats.append(dict(**common, group=key, **values))
+        index = 0
+        for key, g in groups.items():
+            block = job["traces"][index : index + len(g["labels_by_step"])]
+            if len(block) != g["last"] - g["first"] + 1:
+                raise ValueError("incomplete block")
+            for i, r in enumerate(block):
+                step = g["first"] + i
+                saved = raw[step - 1]
+                n = (
+                    g["labels_by_step"][i]
+                    if job["interleaved"]
+                    else g["fragment_labels"] * (step == g["step"])
+                )
+                if (
+                    r["step"] != step
+                    or str(r["original_step"]) != key
+                    or r["document_labels"] != n
+                    or r["norm"] != saved["optim/grad_norm"]
+                    or r["loss"] != saved["train/loss"]
+                    or r["labels"] != saved["train/labels"]
+                    or r["fraction"] != n / saved["train/labels"]
+                ):
+                    raise ValueError("stale fragment trace")
+                traces.append(dict(name=job["name"], interleaved=job["interleaved"], **r))
+            index += len(block)
+        if index != len(job["traces"]):
+            raise ValueError("extra steps in trace")
+    return stats, traces
+
+
 def spike_rows():
     from climb.fetch import digest
 
@@ -946,6 +1011,7 @@ def assemble():
     rate_pilots, rate_effects, rate_gradients = rate_study()
     confirmed, confirmation_effects = rate_confirmation()
     spikes, attributions = spike_rows()
+    row_groups, row_traces = interleaved_rows()
     arithmetic, arithmetic_effects = last_equations()
     support, support_effects = science_support()
     recipes = recipe_data()
@@ -1099,6 +1165,8 @@ def assemble():
         confirmation_effects=confirmation_effects,
         spikes=spikes,
         attributions=attributions,
+        row_groups=row_groups,
+        row_traces=row_traces,
         rate_pilots=rate_pilots,
         rate_effects=rate_effects,
         rate_gradients=rate_gradients,
@@ -1183,6 +1251,8 @@ def export(out):
         "confirmation_effects",
         "spikes",
         "attributions",
+        "row_groups",
+        "row_traces",
         "rate_pilots",
         "rate_effects",
         "rate_gradients",

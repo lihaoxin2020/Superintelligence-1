@@ -75,3 +75,34 @@ def test_bad_shape_and_no_complete_block():
     assert gradient_summary([1, 0.2, 2])["above_clip"] == 1
     with pytest.raises(ValueError, match="gradient"):
         gradient_summary([1, float("nan")])
+
+
+def test_trace_follows_the_labels_and_original_fragment():
+    from climb.row_study import trace
+
+    group = dict(
+        step=3,
+        first=2,
+        last=4,
+        fragment_labels=8,
+        peak_labels=4,
+        updates=3,
+        labels_by_step=[2, 4, 2],
+        before_fraction=0.8,
+        peak_fraction=0.4,
+    )
+    rows = [
+        {"progress/step": k + 1, "optim/grad_norm": v, "train/labels": 10, "train/loss": 0.6}
+        for k, v in enumerate([0.1, 0.2, 3.1, 0.5])
+    ]
+    left = trace(rows, group, False)
+    right = trace(rows, group, True)
+    assert [r["document_labels"] for r in left] == [0, 8, 0]
+    assert [r["fraction"] for r in right] == [0.2, 0.4, 0.2]
+    assert [r["norm"] for r in right] == [0.2, 3.1, 0.5]
+    assert [r["step"] for r in right] == [2, 3, 4]
+    with pytest.raises(ValueError, match="fragment"):
+        trace(rows, dict(group, labels_by_step=[1, 2, 3]), True)
+    rows[2]["train/labels"] = 9
+    with pytest.raises(ValueError, match="fraction"):
+        trace(rows, group, True)

@@ -85,6 +85,10 @@ footer{margin-top:44px;border-top:1px solid var(--border);padding-top:13px}
 <div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>Training loss</th><th>Gradient norm</th><th>Median norm</th><th>Multiple</th><th>Rank by norm</th></tr></thead><tbody id="batchrows"></tbody></table></div>
 <div class="scroll" id="gradienttable"><table><thead><tr><th>Replay · W&amp;B</th><th>Weights at step</th><th>Labels in document</th><th>Full norm</th><th>Document</th><th>Others</th><th>Others rescaled</th><th>Sum error</th></tr></thead><tbody id="gradientrows"></tbody></table></div>
 <p class="fine">Ranks and medians use 3,315 updates after step 500, before gradient clipping. We flagged 821 and 1,206 in four runs, then checked the two new runs. Other steps provide context. The replay assigns labels to the largest document or to the rest, keeping every input unchanged. Rescaling uses the remaining label count. Error measures how far the vector sum is from the full gradient relative to its norm. <a href="data/spikes.csv" download>Training batches</a> <span id="attributionlink">· <a href="data/attributions.csv" download>Replays</a></span></p></section>
+<section id="rowstudy" hidden><div class="info"><h2>Can we lower spikes by moving sequences?</h2><select id="rowpick" aria-label="Select a group of updates"></select></div>
+<p id="rowintro"></p>
+<div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>Updates</th><th>Median</th><th>99th percentile</th><th>Peak</th><th>Clipped</th><th>Final loss</th><th>Science dev</th><th>Minutes</th></tr></thead><tbody id="roweffects"></tbody></table></div>
+<p class="fine">Gradient norms are measured before clipping at 1. Loss, development accuracy and elapsed minutes refer to each complete 500M run. <a href="data/row_groups.csv" download>Group statistics</a> · <a href="data/row_traces.csv" download>Every update in the two groups</a></p></section>
 <section id="specialists" hidden><div class="info"><h2>Choosing two specialists from one parent</h2><select aria-label="Parent model" id="branchbase"></select></div>
 <p>Each row starts from the same parent. Science selection favors less text loss within one point of the best accuracy. Math selection uses OpenMath, with GSM8K development as a tiebreaker. Timing and replication runs remain visible.</p>
 <div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>Science</th><th>GSM8K dev</th><th>OpenMath</th><th>Text change</th><th>Extra input</th><th>Labels</th><th>Minutes</th><th>Use</th></tr></thead><tbody id="specialistrows"></tbody></table></div>
@@ -414,6 +418,26 @@ if(report.spikes?.length){
  };
  pick.onchange=drawBatch;
  drawBatch();
+}
+if(report.row_groups?.length){
+ el('rowstudy').hidden=false;
+ const pick=el('rowpick');
+ pick.add(new Option('All changed updates','all_changed'));
+ for(const group of [...new Set(report.row_traces.map(r=>r.original_step))])pick.add(new Option('Group around step '+fmt(group),String(group)));
+ const drawGroup=()=>{
+  const subset=report.row_groups.filter(r=>r.group===pick.value);
+  let message='Each new batch takes one sequence from each of 64 original batches. Every sequence keeps its original context, prediction targets and learning rate.';
+  if(pick.value!=='all_changed'){
+   const traces=report.row_traces.filter(r=>String(r.original_step)===pick.value);
+   const moved=traces.filter(r=>r.interleaved && r.document_labels>0);
+   const initial=traces.find(r=>!r.interleaved && r.document_labels>0);
+   message='The largest fragment at step '+fmt(initial.step)+' supplied '+fmt(initial.document_labels)+' labels ('+pct(initial.fraction)+'). After interleaving, these span '+fmt(moved.length)+' batches and contribute at most '+pct(Math.max(...moved.map(r=>r.fraction)))+' of any batch.';
+  }
+  el('rowintro').textContent=message;
+  el('roweffects').innerHTML=subset.map(r=>tr([link(r.url,r.interleaved?'Interleaved':'Original order'),fmt(r.updates),fmt(r.median,3),fmt(r.p99,3),fmt(r.peak,3),fmt(r.above_clip),fmt(r.loss,4),pct(r.science),fmt(r.loop_s/60,1)])).join('');
+ };
+ pick.onchange=drawGroup;
+ drawGroup();
 }
 if(report.repetition?.length){
  el('repeats').hidden=false;

@@ -319,6 +319,8 @@ CUDA_VISIBLE_DEVICES="" python -m climb.gradient g09 --verify
 
 Each replay keeps the original document mask and shifts only the loss mask. The two parts use the same denominator as the complete batch. The `remaining_mean_norm` column rescales the remaining gradient by the number of its own labels. Only G09 replays from the weights immediately before each update. All five G08 batches share one frozen state.
 
+The gradient probes write to `g08-gradient-f64` and `g09-gradient-f64`. The CPU code converts blocks of the FP32 gradients to double precision before taking inner products. A first probe using independent FP32 norm and dot reductions over nearly 73 million coordinates violated the projection bound on three batches. We excluded that probe and replayed the same frozen weights. The report accepts only the updated probes. Training and clipping run separately on the GPU.
+
 The longer run uses the separate extended pools. The two percentage tables in [long_mix.py](long_mix.py) allocate exactly 70% and 30% of training positions. This is a new mixture, so the difference from a 500M run will include both more data and changes in the data sources. The script verifies the packed file, scans all benchmark prompts, then independently scans the full math prompts and versions without their first token. Inspect the local summary and the short matches before training. Shared text can occur even after these checks.
 
 ```bash

@@ -97,6 +97,7 @@ def verify_inputs():
                 first=first,
                 last=first + batch - 1,
                 fragment_labels=int(series.sum()),
+                labels_by_step=values.tolist(),
                 peak_labels=int(values.max()),
                 updates=int((series > 0).sum()),
                 before_fraction=int(values.sum()) / row["labels"],
@@ -126,6 +127,43 @@ def gradient_summary(values):
         p99=float(np.quantile(v, 0.99)),
         peak=float(v.max()),
     )
+
+
+def trace(rows, example, interleaved):
+    """Positions of the *original fragment*, including valid lookahead predictions."""
+    first, last, step = (example[k] for k in ("first", "last", "step"))
+    ensure(1 <= first <= step <= last <= len(rows), "missing steps")
+    labels = list(example["labels_by_step"])
+    total = example["fragment_labels"]
+    ensure(
+        len(labels) == last - first + 1
+        and sum(labels) == total
+        and min(labels) >= 0
+        and max(labels) == example["peak_labels"]
+        and sum(v > 0 for v in labels) == example["updates"],
+        "wrong document fragment",
+    )
+    out = []
+    for offset, size in enumerate(labels):
+        current = first + offset
+        r = rows[current - 1]
+        seen = size if interleaved else total * (current == step)
+        valid = r["train/labels"]
+        ensure(current == r["progress/step"] and seen <= valid, "trace alignment")
+        out.append(
+            dict(
+                original_step=step,
+                step=current,
+                document_labels=seen,
+                labels=valid,
+                fraction=seen / valid,
+                norm=r["optim/grad_norm"],
+                loss=r["train/loss"],
+            )
+        )
+    target = example["peak_fraction" if interleaved else "before_fraction"]
+    ensure(abs(max(x["fraction"] for x in out) - target) < 1e-12, "wrong document fraction")
+    return out
 
 
 def compare():
@@ -179,9 +217,12 @@ def compare():
                 max_prefix_loss_delta=float(warmup[0]),
                 max_prefix_norm_delta=float(warmup[1]),
                 groups={k: gradient_summary(norms[s]) for k, s in series.items()},
+                history=proof["metrics"],
+                interleaved=bool(i),
+                traces=[r for example in source["examples"] for r in trace(rows, example, bool(i))],
             )
         )
-        print(runs[-1])
+        print({k: v for k, v in runs[-1].items() if k != "traces"})
     write_json(AUDIT / "row-effect.json", dict(inputs=digest(RECEIPT), runs=runs))
 
 
