@@ -148,3 +148,31 @@ def test_exact_batched_sequence_and_template_alignment():
     new = fingerprint(trial, reps, 40, 1337)
     assert new["positions"] == baseline["positions"] and new["labels"] == baseline["labels"]
     assert new["batches"] != baseline["batches"]
+
+
+def test_pair_metrics_do_not_count_equal_parse_failures():
+    from climb.number_eval import flags, metrics, paired
+
+    def rows(values):
+        return [
+            dict(id=i, prediction=v, valid=int(v is not None), correct=int(v == str(i % 2 + 1)))
+            for i, v in enumerate(values)
+        ]
+
+    a = rows(["1", "2", "1", "1", None, None, "1", None])
+    m = metrics(a)
+    assert m["pairs/n"] == 4 and m["pairs/original"] == 0.75 and m["pairs/variant"] == 0.25
+    assert m["pairs/both"] == 0.25 and m["pairs/same"] == 0.5
+    assert m["pairs/parseable_n"] == 2 and m["pairs/same_n"] == 1
+    rnd = flags(rows(["1", "2", "1", "1", None, None, "1", None] * 32))
+    perfect = flags(rows(["1", "2"] * 128))
+    assert all(v["delta"] == v["low"] == v["high"] == 0 for v in paired(rnd, rnd, reps=200).values())
+    effect = paired(rnd, perfect, reps=1000)
+    assert effect["same"]["delta"] == -0.5 and effect["both"]["delta"] == 0.75
+    assert 0 < effect["both"]["low"] < 0.75 < effect["both"]["high"] < 1
+    with pytest.raises(ValueError, match="paired"):
+        flags(a[:-1])
+    with pytest.raises(ValueError, match="order"):
+        flags(list(reversed(a)))
+    with pytest.raises(ValueError, match="valid"):
+        metrics(rows([None, None]))

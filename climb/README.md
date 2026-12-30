@@ -840,3 +840,41 @@ Run `CUDA_VISIBLE_DEVICES="" python -m climb.shortlist released` or replace `rel
 For joint use, retain the science model with the least text loss increase among those within one percentage point of the top science mean. The highest-scoring science model is also identified separately. On math, sort by OpenMath development correct answers and then by GSM8K development correct answers. Lower text loss and a stable name order break exact ties. Add `--save` to write the verified choices to `$SI_ROOT/audit/shortlist` for use with `climb.blend` and `climb.joint`. It records extra positions, labels, generation and replay through all fitted stages, excluding the common parent.
 
 The shortlist is separate from the official evaluation. Use a single `climb.selection freeze` receipt covering the final roles after all development comparisons.
+
+### Change the quantities in a familiar problem
+
+Prepare both styles after the first 262,144 practice questions. The build uses the same pinned sources, four-operator grammar and order. Every additional pool is aligned to the original one, including its prompt boundaries, labels and sequence lengths. An ineligible question keeps its original version. Check the verified fraction of distinct substitutions against the threshold in [the plan](DOWNSTREAM.md#changing-only-the-numbers-in-practice-problems).
+
+```bash
+CUDA_VISIBLE_DEVICES='' python -m climb.number_build
+CUDA_VISIBLE_DEVICES='' python -m climb.number_build --verify
+CUDA_VISIBLE_DEVICES='' python -m climb.number_match plain
+CUDA_VISIBLE_DEVICES='' python -m climb.number_match named
+```
+
+All three training arms use the common prefix `equations*8,agreed*4,rephrased_equations*4`. For the plain style, append the following pools in order. Substitute `named` for `plain` throughout if the development comparison prefers labels.
+
+| Run | Additional pools |
+|---|---|
+| h-tiny-repeat | `tiny_plain*4` |
+| h-tiny-numbers | `tiny_plain,tiny_number1_plain,tiny_number2_plain,tiny_number3_plain` |
+| h-tiny-fresh | `tiny_plain,tiny_more_plain` |
+
+Prepare the unused problem pairs after the extended training files and the integer and decimal practice pools. Keep all questions and completions local. The two checks repeat selection, compare both prompts to protected items and check the actual pretraining files for exact matches.
+
+```bash
+CUDA_VISIBLE_DEVICES='' python -m climb.number_pairs
+CUDA_VISIBLE_DEVICES='' python -m climb.number_pairs --verify
+```
+
+After verifying the three math fits online, check the matched training plans with the chosen style. The diagnostic uses 1,024 pairs and a greedy budget of 512 per question. Allow time for the W&B summaries to appear before the final CPU check.
+
+```bash
+CUDA_VISIBLE_DEVICES='' python -m climb.number_match plain --completed
+python -m climb.number_eval h-tiny-repeat
+python -m climb.number_eval h-tiny-numbers
+python -m climb.number_eval h-tiny-fresh
+CUDA_VISIBLE_DEVICES='' python -m climb.number_eval compare
+```
+
+Each paired draw samples entire problems, preserving the original and changed question together across both models. The unchanged answer rate is conditional on two parseable answers. The other accuracy rates count missing answers as wrong. None of these diagnostic scores enter selection.
