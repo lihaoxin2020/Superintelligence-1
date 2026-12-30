@@ -118,3 +118,32 @@ def test_fast_sequence_policy_gradient():
     for left, right in zip(m.parameters(), trial.parameters(), strict=True):
         if left.grad is not None:
             torch.testing.assert_close(left.grad, right.grad, atol=2e-4, rtol=0.02)
+
+
+def test_speed_includes_every_draw_and_uses_elapsed_batch_time():
+    from climb.policy_stats import summarize
+
+    row = {
+        "speed/rollout_s": 2,
+        "speed/learning_s": 1,
+        "rollout/batch": 16,
+        "rollout/generated": 60,
+        "rollout/rewarded": 3,
+        "rollout/valid": 11,
+        "rollout/mixed": 1,
+        "train/positions": 20,
+        "train/response_tokens": 12,
+        "speed/peak_allocated_gib": 5,
+        "speed/peak_reserved_gib": 7,
+        "time/loop_s": 3.5,
+    }
+    records = [row, {**row, "time/loop_s": 8, "rollout/generated": 120, "speed/rollout_s": 3}]
+    assert summarize(records)["generated_per_s"] == 180 / 5
+    assert summarize(records)["attempts_per_s"] == 32 / 8
+    later = summarize(records, 1)
+    assert later["generated_per_s"] == 40
+    assert later["loop_s"] == 4.5
+    with pytest.raises(ValueError):
+        summarize(records, 2)
+    with pytest.raises(ValueError):
+        summarize([{**row, "time/loop_s": 2.1}])

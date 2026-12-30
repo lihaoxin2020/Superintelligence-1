@@ -693,6 +693,8 @@ def pooled_decode(records):
 
 
 def assemble():
+    from climb.policy_stats import verified as policies
+
     rate_pilots, rate_effects, rate_gradients = rate_study()
     arithmetic, arithmetic_effects = last_equations()
     support, support_effects = science_support()
@@ -859,6 +861,7 @@ def assemble():
         evidence=support,
         evidence_effects=support_effects,
         rollouts=sampled_math(),
+        policies=policies(),
         decode=decode,
         pooled_decode=pooled_decode(decode),
         shifts=shifts,
@@ -899,6 +902,7 @@ def export(out):
         "evidence",
         "evidence_effects",
         "rollouts",
+        "policies",
         "decode",
         "pooled_decode",
         "shifts",

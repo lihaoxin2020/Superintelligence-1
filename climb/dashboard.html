@@ -77,6 +77,10 @@ footer{margin-top:44px;border-top:1px solid var(--border);padding-top:13px}
 <div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>ARC-Easy</th><th>ARC-Challenge</th><th>SciQ</th><th>Mean</th></tr></thead><tbody id="scorerows"></tbody></table></div></section>
 <section id="arithmetic" hidden><h2>Greedy math accuracy</h2><p>One generated answer per question, up to 512 new tokens. Missing or invalid answers count as errors. The development holdout comes from the GSM8K training split and may be familiar to the release. The proxy consists of 1,024 separate numeric problems from OpenMathInstruct-2.</p>
 <div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>Split</th><th>Questions</th><th>Correct</th><th>Invalid</th><th>Accuracy</th></tr></thead><tbody id="mathrows"></tbody></table></div></section>
+<section id="policies" hidden><h2>Cache precision in online RL</h2>
+<p>Four attempts per question. The learner updates after each fresh batch. Only groups with differing rewards contribute gradients. These scores refer to training prompts.</p>
+<div class="scroll"><table><thead><tr><th>Policy · W&amp;B</th><th>Cache</th><th>Responses</th><th>Tokens per response</th><th>Rewarded</th><th>Mixed groups</th><th>Decoding tokens/s</th><th>Generation min</th><th>Updates min</th><th>Loop min</th><th>Peak tensor GiB</th></tr></thead><tbody id="policyrows"></tbody></table></div>
+<p class="fine">Decoding speed includes prefill and sampling. Loop time includes grading, weight synchronization, local archiving and logging between batches. It excludes initial setup and final checkpointing. <a href="data/policies.csv">Full totals and measurements after warmup</a></p></section>
 <section id="near" hidden><h2>How similar were the math questions?</h2>
 <p>After normalizing numbers and punctuation, we looked for identical questions or at least 50% overlap in sets of three-word phrases. For the latter, both questions must have at least ten distinct phrases. We count each protected question once across all prepared math pools.</p>
 <div class="scroll"><table><thead><tr><th>Split</th><th>Questions</th><th>Flagged</th><th>Flagged share</th><th>Remaining</th></tr></thead><tbody id="nearrows"></tbody></table></div>
@@ -418,6 +422,10 @@ for(const s of (report.seed_pairs||[]).filter(x=>x.metric==='science')){
  const count=k=>fmt(subset.reduce((n,r)=>n+(r[k]||0),0));
  const ci=(r,m,p)=>'['+fmt(m*r.low,p)+', '+fmt(m*r.high,p)+']';
  el('seedrows').insertAdjacentHTML('beforeend',tr([esc((s.reference_arm+' → '+s.candidate_arm).toUpperCase()),fmt(t.delta,4),ci(t,1,4),fmt(s.delta*100,2),ci(s,100,2),...['gain_both','loss_both','opposite','one_flip','neither'].map(count)]));
+}
+for(const r of (report.policies||[]).filter(x=>x.warmup===0)){
+ el('policies').hidden=false;
+ el('policyrows').insertAdjacentHTML('beforeend',tr([link(r.url,r.name),esc(r.cache.toUpperCase()),fmt(r.attempts),fmt(r.mean_length,1),pct(r.success),fmt(r.mixed),fmt(r.generated_per_s),fmt(r.rollout_s/60,2),fmt(r.learn_s/60,2),fmt(r.loop_s/60,2),fmt(r.peak_live_gib,2)]));
 }
 for(const r of (report.near_questions||[]).filter(x=>x.source==='all')){
  el('near').hidden=false;
