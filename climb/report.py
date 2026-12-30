@@ -5,7 +5,7 @@ import json
 import statistics
 from pathlib import Path
 
-from climb.fetch import ROOT
+from climb.fetch import ROOT, SOURCES as CATALOG
 
 DOMAINS = ("mean", "wikitext", "fineweb_edu", "finemath", "stackv2_edu")
 FRIENDLY = {
@@ -21,7 +21,12 @@ SOURCES = {
     "arxiv": "arXiv",
     "code_reasoning": "OpenCodeReasoning",
     "cosmopedia": "Cosmopedia",
-    "finemath": "FineMath",
+    "cosmo2": "Cosmopedia v2 textbooks",
+    "fineweb_dedup": "FineWeb-Edu dedup",
+    "finemath": "FineMath 3+",
+    "finemath4": "FineMath 4+",
+    "openmath2": "OpenMathInstruct-2",
+    "procedural": "Generated exercises",
     "fineweb_edu": "FineWeb-Edu",
     "natural_reasoning": "NaturalReasoning",
     "nemotron_code": "Nemotron Code",
@@ -162,6 +167,63 @@ def pair_records():
     return effects
 
 
+def recipe_data():
+    # Use the audited, realized counts. Keep unused inputs and the uncorrected
+    # curated parent out of the comparison table.
+    records = []
+    for recipe, budget in [
+        ("baseline", 500_000_000),
+        ("quota", 500_000_000),
+        ("curated-clean", 500_000_000),
+        ("extended", 2_500_000_000),
+        ("quota", 125_000_000),
+        ("curated-clean", 125_000_000),
+    ]:
+        stream = f"{recipe}-{budget}-1337"
+        folder = ROOT / "audit" / stream
+        if not (folder / "summary.json").exists():
+            continue
+        summary = read(folder / "summary.json")
+        meta = read(ROOT / "corpus" / stream / "manifest.json")
+        if summary["sha256"] != meta["sha256"] or budget != summary["tokens"]:
+            raise ValueError(f"stale source audit for {stream}")
+        a, b = meta["phases"]
+        with (folder / "shares.csv").open() as handle:
+            source_rows = list(csv.DictReader(handle))
+        names = sorted(source_rows, key=lambda x: -int(x["tokens"]))
+        if sum(int(x["tokens"]) for x in names) != budget:
+            raise ValueError(f"incorrect source total for {stream}")
+        for row in names:
+            key = row["source"]
+            ref = CATALOG.get(key)
+            url = (
+                f"https://huggingface.co/datasets/{ref['repo']}/tree/{ref['rev']}"
+                if ref
+                else "https://github.com/lihaoxin2020/Superintelligence-1/blob/climb/73m-pilot/climb/exercises.py"
+            )
+            n1, n2 = int(row["phase1"]), int(row["phase2"])
+            if (n1, n2) != (a["realized"].get(key, 0), b["realized"].get(key, 0)):
+                raise ValueError(f"source budget mismatch in {stream}")
+            records.append(
+                dict(
+                    stream=stream,
+                    label=f"{FRIENDLY[recipe]} · {budget // 1_000_000:,}M",
+                    source=key,
+                    dataset=SOURCES.get(key, key),
+                    url=url,
+                    documents=int(row["documents"]),
+                    tokens=n1 + n2,
+                    phase1=n1,
+                    phase2=n2,
+                    phase1_pct=100 * n1 / a["tokens"],
+                    phase2_pct=100 * n2 / b["tokens"],
+                    total_pct=100 * (n1 + n2) / budget,
+                    sha256=meta["sha256"],
+                )
+            )
+    return records
+
+
 def assemble():
     directory = ROOT / "runs"
     experiments = []
@@ -265,6 +327,7 @@ def assemble():
                 devices.append(dict(name=exp["name"], **stats))
     return dict(
         devices=devices,
+        recipes=recipe_data(),
         experiments=experiments,
         effects=pair_records(),
         fits=fits,
@@ -292,7 +355,7 @@ def export(out):
         folder / "pretraining.csv",
         [{k: v for k, v in run.items() if k not in ("train", "val")} for run in data["experiments"]],
     )
-    for key in ("effects", "fits", "shifts", "cooldown", "devices"):
+    for key in ("effects", "fits", "shifts", "cooldown", "devices", "recipes"):
         csv_file(folder / (key + ".csv"), data[key])
     csv_file(folder / "gpu.csv", data["benches"])
     csv_file(folder / "sampling.csv", data["shares"])

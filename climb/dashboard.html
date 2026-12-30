@@ -70,6 +70,11 @@ footer{margin-top:44px;border-top:1px solid var(--border);padding-top:13px}
 <section id="data"><div class="info"><h2>Where 500M tokens went</h2><button id="toggle">Show all 15 sources</button></div>
 <p>The source sampler chooses whole documents. A long paper therefore consumes more of the budget than a short lesson. The bars show realized token shares in the first run. The marks show the nominal document shares, weighted by each phase’s token budget.</p>
 <div id="bars"></div><p class="fine">Hover over a source to see its mean length and the middle 95% of simulated token shares across 256 shuffled draws from these pools.</p></section>
+<section id="recipes" hidden><div class="info"><h2>Training data by source</h2>
+<select aria-label="Choose a training stream" id="recipe"></select></div>
+<p>Each column shows the fraction of input positions in that phase or in the full stream. The first phase covers 70% of positions. Dataset links open the pinned source. A prepared stream may still be waiting for training.</p>
+<div class="scroll"><table><thead><tr><th>Source</th><th>Phase 1</th><th>Phase 2</th><th>Overall</th><th>Positions</th><th>Documents</th></tr></thead><tbody id="mixrows"></tbody></table></div>
+<p class="fine">The document-order control retains the baseline total for every source. <a href="data/recipes.csv" download>Download phase counts and stream digests</a></p></section>
 <section id="gpu"><h2>Faster updates on the 4090</h2>
 <p id="gpuintro"></p>
 <div class="scroll"><table><thead><tr><th>Microbatch × accumulation</th><th>Muon update</th><th>Tokens/s</th><th>Change</th><th>Peak GiB</th></tr></thead><tbody id="gpur"></tbody></table></div>
@@ -151,6 +156,18 @@ function bars(){
  el('toggle').textContent=expanded?'Show largest changes':'Show all 15 sources';
 }
 el('toggle').onclick=()=>{expanded=!expanded;bars()};bars();el('data').hidden=!report.shares.length;
+if(report.recipes?.length){
+ el('recipes').hidden=false;
+ const choices=new Map(report.recipes.map(r=>[r.stream,r.label]));
+ for(const [stream,title] of choices)el('recipe').append(new Option(title,stream));
+ function sourceTable(){
+  const rows=report.recipes.filter(r=>r.stream===el('recipe').value);
+  el('mixrows').replaceChildren();
+  for(const x of rows)el('mixrows').insertAdjacentHTML('beforeend',tr([link(x.url,x.dataset),...['phase1_pct','phase2_pct','total_pct'].map(k=>fmt(x[k],2)+'%'),fmt(x.tokens),fmt(x.documents)]));
+ }
+ el('recipe').onchange=sourceTable;
+ sourceTable();
+}
 if(report.benches.length){
  const base=report.benches[0].tps,max=Math.max(...report.benches.map(x=>x.tps));
  el('gpuintro').textContent='The fastest observed configuration gained '+fmt(100*(max/base-1),1)+'% in throughput. Capturing the existing Muon optimizer in a CUDA graph accounted for nearly all the difference.';
