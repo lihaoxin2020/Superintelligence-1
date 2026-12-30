@@ -89,3 +89,56 @@ def test_paired_blocks_keep_all_validation_labels():
     b[next(iter(DEV))][0][1] = 4
     with pytest.raises(ValueError, match="incompatible"):
         compare_blocks(a, b, seed=417, reps=200)
+
+
+def test_prefix_plot_only_reads_verified_cursors(tmp_path, monkeypatch):
+    from xml.etree import ElementTree as ET
+    from climb import report
+    from climb.figures import horizon_figure
+    from climb.fetch import digest
+
+    monkeypatch.setattr(report, "ROOT", tmp_path)
+    assert report.prefix_schedule() == ([], [])
+    dest = tmp_path / "audit" / "cooldown"
+    dest.mkdir(parents=True)
+    scores = compare_blocks({k: [[20, 10]] for k in DEV}, {k: [[19, 10]] for k in DEV}, seed=417, reps=10)
+    runs = []
+    for name, end in (("base", 19074), ("cool", 4000)):
+        folder = tmp_path / "runs" / name
+        folder.mkdir(parents=True)
+        (folder / "run.json").write_text(json.dumps(dict(id=name, url="local")))
+        (folder / "complete.json").write_text("{}")
+        rows = replay(end)[0]
+        with (folder / "metrics.jsonl").open("w") as out:
+            for row in rows:
+                row["profile/step_s"] = 1.0
+                out.write(json.dumps(row) + "\n")
+        runs.append(
+            dict(
+                id=name,
+                matched=len(rows),
+                journal=digest(folder / "metrics.jsonl"),
+                results=digest(folder / "complete.json"),
+            )
+        )
+    receipt = dict(
+        control="base",
+        candidate="cool",
+        runs=runs,
+        span=131072,
+        start=3500,
+        end=4000,
+        stable_updates=100,
+        control_minus_original=dict.fromkeys(scores, 0.0),
+        effects=scores,
+    )
+    (dest / "prefix-cooldown-online.json").write_text(json.dumps(receipt))
+    rates, effects = report.prefix_schedule()
+    assert len(rates) == 1000 and effects[0]["domain"] == "mean"
+    horizon_figure(dict(prefix_rates=rates, prefix_effects=effects), tmp_path)
+    svg = ET.parse(tmp_path / "cooldown.svg")
+    assert len(svg.findall(".//{*}polyline")) == 2
+    assert "524,288,000" in "".join(svg.getroot().itertext())
+    (tmp_path / "runs" / "base" / "metrics.jsonl").write_text("")
+    with pytest.raises(ValueError, match="unverified"):
+        report.prefix_schedule()

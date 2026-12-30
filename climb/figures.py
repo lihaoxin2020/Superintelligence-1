@@ -658,6 +658,78 @@ def rate_confirmation(data, out):
     f.save(out / "confirmation.svg")
 
 
+def horizon_figure(data, out):
+    effects = data.get("prefix_effects", [])
+    if not effects:
+        return
+    records = data["prefix_rates"]
+    first, last, stable = (effects[0][k] for k in ("first", "last", "stable_end"))
+    final = next(v["tokens"] for v in records if v["step"] == last)
+    figure = Figure(
+        565,
+        "What if we had stopped at the first checkpoint?",
+        f"Same weights and optimizers at step {first-1:,}. Both replays finish at {final:,} positions.",
+    )
+    figure.text(42, 142, "Rate as a share of the peak", 20, INK, 650)
+    figure.text(526, 142, "Loss change after early cooldown", 20, INK, 650)
+    figure.text(526, 172, "Nats per label, with paired 95% intervals", 17)
+    for x0, label, color in ((42, "Original", COLORS[0]), (208, "Early cooldown", COLORS[1])):
+        figure.line(x0, 167, x0 + 27, 167, color, 4)
+        figure.text(x0 + 36, 173, label, 17, color, 600)
+
+    def x(step):
+        return 103 + 341 * (step - first + 1) / (last - first + 1)
+
+    def y(rate):
+        return 444 - rate * 218
+
+    for rate in (0, 0.25, 0.5, 0.75, 1):
+        figure.line(103, y(rate), 444, y(rate))
+        figure.text(90, y(rate) + 5, f"{rate:.0%}", 16, anchor="end")
+    for step in (first - 1, stable, last):
+        figure.line(x(step), 210, x(step), 444, LINE, 1, "4 3")
+        figure.text(x(step), 472, f"{step:,}", 16, anchor="middle")
+    figure.text(272, 502, "Update", 17, INK, 550, "middle")
+    for role, color in (("control", COLORS[0]), ("candidate", COLORS[1])):
+        rows = [v for v in records if v["role"] == role]
+        peak = max(v["lr"] for v in rows)
+        points = " ".join(f'{x(v["step"]):.2f},{y(v["lr"]/peak):.2f}' for v in rows)
+        figure.out.append(f'<polyline points="{points}" fill="none" stroke="{color}" stroke-width="3"/>')
+        figure.dot(x(last), y(rows[-1]["lr"] / peak), color)
+    figure.line(486, 126, 486, 506)
+    low = min(-1, math.floor(min(e["low"] for e in effects) * 100)) / 100
+    high = max(0, math.ceil(max(e["high"] for e in effects) * 100)) / 100
+
+    def axis(v):
+        return 688 + 251 * (v - low) / (high - low)
+
+    for tick in sorted(set([low, 0, high])):
+        figure.line(axis(tick), 209, axis(tick), 445, GRAY if tick == 0 else LINE, 1)
+        figure.text(axis(tick), 472, f"{tick:.2f}", 16, anchor="middle")
+    names = dict(
+        mean="Mean",
+        wikitext="WikiText",
+        fineweb_edu="FineWeb-Edu",
+        finemath="FineMath",
+        stackv2_edu="Stack V2 Edu",
+    )
+    for i, e in enumerate(effects):
+        center = 232 + i * 48
+        color = INK if e["domain"] == "mean" else COLORS[1]
+        figure.text(526, center + 6, names[e["domain"]], 18, color, 650 if not i else 500)
+        figure.line(axis(e["low"]), center, axis(e["high"]), center, color, 3)
+        figure.dot(axis(e["delta"]), center, color, 6)
+        figure.text(1036, center + 6, f'{e["delta"]:+.4f}', 17, color, 600, "end")
+    figure.text(805, 502, "Lower loss to the left of zero", 17, INK, 550, "middle")
+    figure.text(
+        42,
+        542,
+        "The original run continued to 2.5B positions. Neither replay contributed weights to a candidate.",
+        17,
+    )
+    figure.save(out / "cooldown.svg")
+
+
 def trajectory(data, out):
     rows = data.get("milestones", [])[:5]
     if not rows:
@@ -938,6 +1010,7 @@ def export(out):
         rate_confirmation,
         spike_figure,
         row_figure,
+        horizon_figure,
         trajectory,
         final_intervals,
     ):

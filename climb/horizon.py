@@ -122,7 +122,9 @@ def compare(parent_name, control, candidate, online):
         ensure(0 < stable < len(rows) if trial else stable == len(rows), "wrong cooldown timing")
         histories.append(rows)
         blocks.append(done["blocks"])
-        receipts.append(verify_server(run, rows) if online else dict(id=run["id"]))
+        receipt = verify_server(run, rows) if online else dict(id=run["id"])
+        receipt.update(journal=digest(folder / "metrics.jsonl"), results=digest(folder / "complete.json"))
+        receipts.append(receipt)
     effects = compare_blocks(*blocks, seed=417, reps=10000)
     original_delta = {}
     for domain in (*DEV, "mean"):

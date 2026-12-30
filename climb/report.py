@@ -1055,10 +1055,67 @@ def replay_profile():
     return result, series
 
 
+def prefix_schedule():
+    """Only expose the two verified replays, together with their paired intervals."""
+    path = ROOT / "audit" / "cooldown" / "prefix-cooldown-online.json"
+    if not path.exists():
+        return [], []
+    from climb.fetch import digest
+
+    info = read(path)
+    first, last = info["start"], info["end"]
+    end_stable = first + info["stable_updates"]
+    if not first < end_stable < last:
+        raise ValueError("invalid schedule change")
+    series = []
+    for role, run in zip(("control", "candidate"), info["runs"], strict=True):
+        name = info[role]
+        folder = ROOT / "runs" / name
+        meta = read(folder / "run.json")
+        if (
+            meta["id"] != run["id"]
+            or run["matched"] != last - first
+            or digest(folder / "metrics.jsonl") != run["journal"]
+            or digest(folder / "complete.json") != run["results"]
+        ):
+            raise ValueError("unverified schedule replay")
+        rows = journal(folder)
+        for step, r in enumerate(rows, first + 1):
+            if step != r["progress/step"] or step * info["span"] != r["progress/tokens"]:
+                raise ValueError("schedule cursor")
+            series.append(
+                dict(
+                    name=name,
+                    role=role,
+                    step=step,
+                    tokens=r["progress/tokens"],
+                    lr=r["optim/lr"],
+                    muon_lr=r["optim/muon_lr"],
+                    loss=r["train/loss"],
+                    labels=r["train/labels"],
+                    seconds=r["profile/step_s"],
+                    url=meta["url"],
+                )
+            )
+    effects = [
+        dict(
+            domain=key,
+            first=first + 1,
+            stable_end=end_stable,
+            last=last,
+            control_minus_original=info["control_minus_original"][key],
+            **info["effects"][key],
+        )
+        for key in DOMAINS
+    ]
+    return series, effects
+
+
 def assemble():
     from climb.ledger import completed
     from climb.policy_stats import verified as policies
 
+    prefix_rates, prefix_effects = prefix_schedule()
     compaction, occupancy = replay_profile()
     final_models, final_tests = official_scores()
     rate_pilots, rate_effects, rate_gradients = rate_study()
@@ -1261,6 +1318,8 @@ def assemble():
         pair_norms=pair_norms,
         pair_exposure=pair_exposure,
         cooldown=cooldown,
+        prefix_rates=prefix_rates,
+        prefix_effects=prefix_effects,
         reference=reference,
         benches=benches,
         shares=shares,
@@ -1301,6 +1360,8 @@ def export(out):
         "pair_norms",
         "pair_exposure",
         "cooldown",
+        "prefix_rates",
+        "prefix_effects",
         "devices",
         "ledger",
         "compaction",
