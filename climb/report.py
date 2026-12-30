@@ -419,7 +419,7 @@ def spike_rows():
             )
     replay = []
     for prefix in ("g08", "g09"):
-        directory = ROOT / "runs" / (prefix + "-gradient")
+        directory = ROOT / "runs" / (prefix + "-gradient-f64")
         verification = folder / (directory.name + "-online.json")
         if not verification.exists():
             continue

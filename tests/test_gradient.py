@@ -41,3 +41,20 @@ def test_projection_can_exceed_one_with_opposed_gradients():
 def test_preceding_weights_and_common_control():
     assert plan("g09") == [(820, 821), (1205, 1206)]
     assert plan("g08") == [(750, i) for i in (726, 821, 995, 1206, 1542)]
+
+
+def test_long_spread_out_gradients_match_exact_norm_and_cauchy_bound():
+    count = 2**22
+    a = torch.full((count + 2,), 2.0**-14, dtype=torch.float32)
+    a[0] = 1
+    a[-1] = 0
+    b = torch.zeros_like(a)
+    b[-1] = 0.125
+    row = alignment(a + b, a, b)
+    a2 = 1 + count * 2.0**-28
+    full2 = a2 + 0.125**2
+    assert row["main"] ** 2 == pytest.approx(a2, abs=1e-11)
+    assert row["norm"] ** 2 == pytest.approx(full2, abs=1e-11)
+    assert row["projection"] == pytest.approx(a2 / full2, abs=1e-11)
+    assert row["cosine"] == row["residual"] == 0
+    assert abs(row["projection"]) <= row["main"] / row["norm"] + 1e-11

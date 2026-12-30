@@ -63,7 +63,7 @@ def test_replay_receipts(tmp_path, monkeypatch):
     result = dict(name="g08-test", url="", median=0.1, n=1, observations=[dict(step=1, norm=4)])
     put(folder / "results.json", dict(inputs=streams, runs=[result]))
     put(tmp_path / "runs" / "g08-test" / "metrics.jsonl", {"optim/grad_norm": 4})
-    for name, st in [("g08-gradient", 750), ("g09-gradient", 0)]:
+    for name, st in [("g08-gradient-f64", 750), ("g09-gradient-f64", 0)]:
         d = tmp_path / "runs" / name
         put(d / "run.json", dict(id=name, url=""))
         put(
@@ -81,7 +81,7 @@ def test_replay_receipts(tmp_path, monkeypatch):
     assert rows[0]["norm"] == 4 and len(splits) == 2
     figures.spike_figure(dict(attributions=splits), tmp_path)
     assert ET.parse(tmp_path / "gradients.svg").getroot().tag.endswith("svg")
-    put(tmp_path / "runs" / "g08-gradient" / "complete.json", {})
+    put(tmp_path / "runs" / "g08-gradient-f64" / "complete.json", {})
     with pytest.raises(ValueError, match="stale gradient"):
         report.spike_rows()
 

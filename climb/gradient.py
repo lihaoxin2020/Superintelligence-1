@@ -32,15 +32,26 @@ def groups(y, offset, start, end):
 def alignment(total, main, rest):
     """Return angles and errors between gradients, using the same normalization throughout."""
     ensure(total.ndim == 1 and total.shape == main.shape == rest.shape, "incompatible vectors")
-    full, a, b = (float(t.norm()) for t in (total, main, rest))
+    # For a 73M-element CPU vector, separate float32 norm and dot reductions
+    # can even violate Cauchy-Schwarz. Promote before multiplying. Use blocks
+    # to avoid duplicating all three full vectors in double precision.
+    pieces = []
+    chunks = (x.detach().split(1 << 20) for x in (total, main, rest))
+    for block in zip(*chunks, strict=True):
+        t, left, right = (x.double() for x in block)
+        error = t - left - right
+        pairs = ((t, t), (left, left), (right, right), (left, right), (t, left), (error, error))
+        pieces.append([float(x.dot(y)) for x, y in pairs])
+    n2, a2, b2, cross, projected, error2 = (math.fsum(x) for x in zip(*pieces, strict=True))
+    full, a, b = map(math.sqrt, (n2, a2, b2))
     ensure(min(full, a, b) > 0 and all(map(math.isfinite, [full, a, b])), "degenerate gradient")
     return dict(
         norm=full,
         main=a,
         remaining=b,
-        cosine=float(main.dot(rest)) / (a * b),
-        projection=float(total.dot(main)) / full**2,
-        residual=float((total - main - rest).norm()) / full,
+        cosine=cross / (a * b),
+        projection=projected / n2,
+        residual=math.sqrt(error2 / n2),
     )
 
 
@@ -145,6 +156,7 @@ def setup(variant, meta):
         checkpoints=states,
         route_kernel=bool(info.get("route_kernel")),
         pack_projections=bool(info.get("pack_projections")),
+        reduction="chunked CPU float64",
         micro=MICRO,
         positions=WIDTH,
         steps=[step for _, step in plan(variant)],
@@ -159,7 +171,7 @@ def run(variant):
     cfg = setup(variant, meta)
     parent = run_dir(SOURCES[variant])
     logs = journal(parent)
-    folder = run_dir(variant + "-gradient")
+    folder = run_dir(variant + "-gradient-f64")
     s, _ = state(variant, plan(variant)[0][0], meta)
     torch.manual_seed(1337)
     torch.set_float32_matmul_precision("high")
@@ -200,7 +212,7 @@ def verify(variant):
     tokens, meta = input_data()
     edges = boundaries(tokens)
     content = read(AUDIT / "inputs.json")["rows"]
-    folder = run_dir(variant + "-gradient")
+    folder = run_dir(variant + "-gradient-f64")
     card = read(folder / "run.json")
     data = read(folder / "complete.json")
     cfg = setup(variant, meta)
@@ -228,7 +240,14 @@ def verify(variant):
         )
         for part, n in zip(("main", "remaining"), counts[1:], strict=True):
             ensure(math.isclose(v[part], v[part + "_mean_norm"] * n / counts[0]), "scaled norms")
-        ensure(-1.0001 <= v["cosine"] <= 1.0001 and 0 <= v["residual"] < 0.05, "gradient linearity")
+        ensure(-1 - 1e-10 <= v["cosine"] <= 1 + 1e-10 and 0 <= v["residual"] < 0.05, "gradient linearity")
+        ensure(abs(v["projection"]) <= v["main"] / v["norm"] + 1e-10, "gradient projection bound")
+        # A dot B follows from the three lengths up to the measured BF16 residual.
+        composed = math.hypot(
+            v["main"] + v["cosine"] * v["remaining"],
+            math.sqrt(max(0.0, 1 - v["cosine"] ** 2)) * v["remaining"],
+        )
+        ensure(abs(composed / v["norm"] - 1) <= v["residual"] + 1e-10, "inconsistent norm")
         if step == i - 1:
             ensure(
                 math.isclose(v["norm"], v["training_norm"], rel_tol=0.05)
