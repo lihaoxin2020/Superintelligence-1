@@ -65,12 +65,22 @@ def deterministic_backward():
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA required for graph capture")
 @pytest.mark.parametrize("blocks", [0, 2])
 def test_replays_after_changing_inputs_weights_and_existing_gradients(blocks, deterministic_backward):
+    with torch.cuda.stream(torch.cuda.Stream()):
+        compare_with_task_backward(blocks)
+
+
+def compare_with_task_backward(blocks):
     m, parent = models("cuda", blocks)
     candidate = copy.deepcopy(m)
     step = ReplayBackward(candidate, parent, 0.5)
     rng = np.random.default_rng(719)
     with pytest.raises(ValueError, match="complete supervised"):
         step(sample(rng, False))
+    with pytest.raises(ValueError, match="aliased"):
+        shared = torch.zeros((), device="cuda")
+        for p in candidate.parameters():
+            p.grad = shared if p.ndim == 0 else torch.zeros_like(p)
+        step(sample(rng, True))
     results = []
     for i in range(10):
         batch = sample(rng, i % 2)
@@ -78,8 +88,15 @@ def test_replays_after_changing_inputs_weights_and_existing_gradients(blocks, de
             for a, b in zip(m.parameters(), candidate.parameters(), strict=True):
                 a.add_(torch.randn_like(a) * 0.0005)
                 b.copy_(a)
-                a.grad = torch.full_like(a, 0.0001 * (i + 1))
-                b.grad = a.grad.clone()
+        for model in (m, candidate):
+            model.zero_grad(set_to_none=True)
+            with torch.autocast("cuda", dtype=torch.bfloat16):
+                short = torch.as_tensor(batch[0][:2, :16], device="cuda")
+                logits = model(short)
+                task = torch.nn.functional.cross_entropy(logits[:, -1].float(), short[:, 0]) * 0.1
+            del logits
+            task.backward()
+            del task
         with torch.autocast("cuda", dtype=torch.bfloat16):
             expected = parent_kl(m, parent, batch)
         (0.5 * expected).backward()

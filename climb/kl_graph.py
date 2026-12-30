@@ -76,6 +76,8 @@ class ReplayBackward:
         grads = [p.grad for p in self.params]
         if any(g is None for g in grads):
             raise ValueError("KL must follow a complete supervised backward pass")
+        if len({g.data_ptr() for g in grads}) != len(grads):
+            raise ValueError("aliased task gradients")
         self.replayed = self.warmup[boundaries] >= 2
         if not self.replayed:
             self.warmup[boundaries] += 1
@@ -91,7 +93,10 @@ class ReplayBackward:
             try:
                 for p, scratch in zip(self.params, self.accumulated, strict=True):
                     p.grad = scratch
-                with torch.cuda.graph(graph):
+                stream = torch.cuda.current_stream(self.device)
+                if stream == torch.cuda.default_stream(self.device):
+                    stream = None
+                with torch.cuda.graph(graph, stream=stream):
                     result = self._run(boundaries)
             finally:
                 for p, grad in zip(self.params, grads, strict=True):

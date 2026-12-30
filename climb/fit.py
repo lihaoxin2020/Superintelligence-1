@@ -167,6 +167,8 @@ def fit(a):
                 else:
                     loss, stats, n, num_labels = science_loss(model, examples, a.positive_weight)
             loss.backward()
+            # Release the task graph before the KL backward captures its own nodes.
+            loss = loss.detach()
             if replay is not None:
                 # Backpropagate separately so the two activation sets do not coexist.
                 if kl_backward is not None:
@@ -280,4 +282,11 @@ if __name__ == "__main__":
     ap.add_argument("--profile-steps", type=int, help="Time a prefix and discard the model and optimizer")
     ap.add_argument("--resume", action="store_true")
     ap.add_argument("--wandb", choices=("online", "offline", "disabled"), default="online")
-    fit(ap.parse_args())
+    args = ap.parse_args()
+    if args.replay_graph:
+        # The task backward and the KL pass share AccumulateGrad nodes. Keep their
+        # warmup, capture and replay on one non-default stream.
+        with torch.cuda.stream(torch.cuda.Stream()):
+            fit(args)
+    else:
+        fit(args)
