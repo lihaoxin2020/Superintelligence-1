@@ -46,7 +46,8 @@ footer{margin-top:44px;border-top:1px solid var(--border);padding-top:13px}
 <section id="finals" hidden><h2>Final results on held-out questions</h2>
 <p>The two main challengers each use one checkpoint for both math and science. The scratch model began with random weights. The derivative began with the public release. Its pretraining total includes the 20B positions reported by its authors.</p>
 <div class="scroll"><table><thead><tr><th>Model</th><th>Parameters</th><th>Pretraining</th><th>Science</th><th>GSM8K</th><th>MATH-500</th><th>Text loss</th></tr></thead><tbody id="finalrows"></tbody></table></div>
-<div class="info"><h3>Change from the public checkpoint</h3><select id="finalmodel" aria-label="Choose a final checkpoint"></select></div>
+<div class="info"><h3>Change from the public checkpoint</h3><select id="finalmodel" aria-label="Choose a final checkpoint"></select><select id="finalsample" aria-label="Choose question sample"><option value="all">All questions</option><option value="filtered">Exclude prompt matches</option></select></div>
+<p class="fine" id="finalomissions" hidden>Both challengers and the public checkpoint are scored on the same retained questions. This check drops exact training prompts and similar questions or supporting passages. We cannot audit all of the public model’s training data. The main scores above keep every question.</p>
 <div class="scroll"><table><thead><tr><th>Task</th><th>Questions</th><th>Correct</th><th>Public</th><th>Model</th><th>Points</th><th>95% interval</th><th>98.75% interval</th><th>Gains</th><th>Losses</th></tr></thead><tbody id="finalmetrics"></tbody></table></div>
 <p class="fine">Science gives equal weight to ARC-Easy, normalized ARC-Challenge and SciQ. We count a gain when the model alone gets a question right and a loss when only the public checkpoint does. Wider intervals adjust for four primary comparisons. Both intervals resample questions within tasks and hold trained weights fixed. The remaining checkpoints are controls and specialists. <a href="data/final_models.csv" download>Checkpoints and costs</a> · <a href="data/final_tests.csv" download>All task scores</a></p></section>
 <div class="info"><h2>Learning curves</h2>
@@ -218,12 +219,24 @@ if(report.final_models?.length){
  el('finalrows').innerHTML=models.slice(0,3).map(r=>tr([esc(labels[r.role])+' · '+esc(r.name),fmt(r.parameters),fmt(r.pretraining/1e9,1)+'B',pct(r.science),pct(r.gsm8k),pct(r.math500),fmt(r.text,4)])).join('');
  for(const m of models.slice(1))finalModel.add(new Option((labels[m.role]||m.role)+' · '+m.name,m.name));
  const renderScores=()=>{
-  const rows=report.final_tests.filter(q=>q.name===finalModel.value).sort((x,y)=>order.indexOf(x.task)-order.indexOf(y.task));
+  const selected=report.final_tests.filter(q=>q.name===finalModel.value).sort((x,y)=>order.indexOf(x.task)-order.indexOf(y.task));
+  const sample=el('finalsample');
+  sample.disabled=!selected.length||!selected.every(q=>q.filtered_n>0);
+  if(sample.disabled)sample.value='all';
+  const filtered=sample.value==='filtered';
+  el('finalomissions').hidden=!filtered;
+  const rows=filtered?selected.map(q=>({
+   task:q.task,n:q.filtered_n,correct:q.task==='science'?null:Math.round(q.filtered_n*q.filtered_candidate),
+   reference:q.filtered_reference,candidate:q.filtered_candidate,delta:q.filtered_delta,
+   low:q.filtered_low,high:q.filtered_high,wide_low:q.filtered_wide_low,wide_high:q.filtered_wide_high,
+   wins:q.filtered_wins,losses:q.filtered_losses
+  })):selected;
   const count=n=>n==null?'—':fmt(n);
   const ci=(left,right)=>left==null?'—':fmt(100*left,2)+' to '+fmt(100*right,2);
   el('finalmetrics').innerHTML=rows.map(q=>tr([esc(tasks[q.task]),count(q.n),count(q.correct),pct(q.reference),pct(q.candidate),fmt(q.delta*100,2),ci(q.low,q.high),ci(q.wide_low,q.wide_high),count(q.wins),count(q.losses)])).join('');
  };
  finalModel.onchange=renderScores;
+ el('finalsample').onchange=renderScores;
  renderScores();
 }
 const idFor=r=>r.name.split('-')[0];

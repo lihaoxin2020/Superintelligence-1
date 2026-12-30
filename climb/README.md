@@ -918,3 +918,14 @@ CUDA_VISIBLE_DEVICES='' python -m climb.fit_profile profile-b01-kl-ref profile-b
 ```
 
 Compare identical steps, labels, task loss, KL and gradient norms. Allow time for W&B to index both histories before the last command. The reported throughput uses supervised input positions. The extra replay work on each side is 2,048 input positions and 256 sampled predictions per update on the adapting model and its frozen parent. The test runs discard their weights.
+
+### Check the overlap of science prompts before test scoring
+
+```bash
+CUDA_VISIBLE_DEVICES='' python -m climb.near_science
+CUDA_VISIBLE_DEVICES='' python -m climb.near_science --verify
+```
+
+The first command can use cached teaching data. The second starts from the source files. The audit compares only the question and supporting text on the held-out side. Both passes must produce the same training digests and flagged item indices. See the [sensitivity plan](DOWNSTREAM.md#similar-science-questions-and-passages).
+
+After the complete frozen comparison, `python -m climb.scoreboard` also reports the paired results after dropping the common set of detected overlaps. The dashboard's final sample selector switches between the full comparison and these secondary estimates for both challengers. The corresponding columns in `data/final_tests.csv` begin with `filtered_`. The main table always includes the entire evaluation set.

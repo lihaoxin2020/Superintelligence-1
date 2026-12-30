@@ -5,7 +5,7 @@ import math
 import numpy as np
 
 from climb import selection
-from climb.choices import HEADLINE, SCIENCE, TEST
+from climb.choices import HEADLINE, SCIENCE, TEST, split_for
 from climb.fetch import ROOT, digest
 from climb.ledger import completed
 from climb.paired import compare_items
@@ -173,11 +173,82 @@ def compile_results(record, jobs):
     return summary, result
 
 
+EXTRA = ("extended-2500000000-1337", "repeat-500000000-1337", "fresh-500000000-1337")
+
+
+def common_omissions(record):
+    """Use one fixed set of question indices for both sides of each comparison."""
+    from climb.near_math import RECEIPT as arithmetic
+    from climb.near_science import RECEIPT as science
+    from climb.paired import exclusions
+    from climb.checkpoint import run_dir
+
+    sc = read(science)
+    ma = read(arithmetic)
+    for name, node in record["models"].items():
+        if node["kind"] == "science":
+            cfg = read(run_dir(name) / "run.json")["config"]
+            ensure(cfg["datasets"] == sc["pools"], "different science supervision")
+    settings = record["settings"]["choices"]
+    files = settings["files"]
+    omit = exclusions(TEST, EXTRA)
+    for k in SCIENCE:
+        row = sc["splits"]["test"][k]
+        ensure(row["file"] == files[k] and settings["splits"][k] == "test", "different science tests")
+        omit.setdefault((k, "test"), set()).update(row["excluded"])
+    for k, n in [("gsm8k", 1319), ("math500", 500)]:
+        ensure(ma["totals"][k] == n, "different math test counts")
+        omit.setdefault((k, "test"), set()).update(ma["excluded"][k])
+    return omit, dict(science=digest(science), math=digest(arithmetic))
+
+
+def attach_sensitivity(tests, omit):
+    """Secondary estimates on common retained questions. Keep every primary field intact."""
+    rng = np.random.default_rng(SEED)
+    for role in PRIMARY:
+        group = {r["task"]: r for r in tests if r["role"] == role}
+        ensure(len(group) == 1 + sum(map(len, TASKS.values())), "incomplete primary comparison")
+        for suite, tasks in TASKS.items():
+            suffix = SUFFIX[suite]
+            name = group[tasks[0]]["name"]
+            values = compare_items("released" + suffix, name + suffix, tasks, 417, 10000, omit=omit)
+            target = "science" if suite == "choices" else "gsm8k"
+            components = SCIENCE if suite == "choices" else ("gsm8k",)
+            for task in tasks:
+                row = group[task]
+                scores = values[task + "/" + METRICS[task]]
+                split = split_for(task, "test") if suite == "choices" else "test"
+                removed = len(omit.get((task, split), ()))
+                ensure(row["name"] == name and scores["n"] + removed == row["n"], "filtered counts differ")
+                row.update({f"filtered_{k}": v for k, v in scores.items()})
+                row["excluded"] = removed
+            if target == "science":
+                score = group["science"]
+                score.update({"filtered_" + k: v for k, v in values["science"].items()})
+                score["excluded"] = sum(group[t]["excluded"] for t in components)
+                score["filtered_n"] = sum(group[t]["filtered_n"] for t in components)
+            interval = wide_interval([values[t + "/" + METRICS[t]] for t in components], rng)
+            ensure(
+                abs(interval.pop("check_delta") - group[target]["filtered_delta"]) < 1e-12, "filtered score"
+            )
+            group[target].update({"filtered_" + k: v for k, v in interval.items()})
+            print(
+                role,
+                target,
+                "retained",
+                group[target]["filtered_n"],
+                "delta",
+                group[target]["filtered_delta"],
+            )
+
+
 def main():
     selection.check(selection.LOCAL)
     record = read(selection.LOCAL)
     jobs = {r["name"]: r for r in completed(strict=True)}
     models, results = compile_results(record, jobs)
+    omit, receipts = common_omissions(record)
+    attach_sensitivity(results, omit)
     for m in models:
         ensure(
             all(math.isfinite(m[k]) for k in ("text", "parameters", "pretraining")),
@@ -201,6 +272,7 @@ def main():
             selection=digest(selection.LOCAL),
             models=models,
             tests=results,
+            overlap=receipts,
             bootstrap_reps=10_000,
             wide_reps=REPS,
             wide_seed=SEED,

@@ -149,7 +149,7 @@ def audit_folder(folder):
     return path
 
 
-def compare_items(left, right, suite, seed, reps, clean=False, extras=()):
+def compare_items(left, right, suite, seed, reps, clean=False, extras=(), *, omit=None):
     a, b = run_dir(left), run_dir(right)
     left_info, right_info = [read(path / "complete.json") for path in (a, b)]
     for key in (
@@ -175,10 +175,13 @@ def compare_items(left, right, suite, seed, reps, clean=False, extras=()):
     for task in suite:
         default_split = "dev" if task in ("gsm8k-dev", "openmath-proxy") else "test"
         split = left_info.get("splits", {}).get(task, default_split)
-        ignored = blocked.get((task, split), set())
+        ignored = blocked.get((task, split), set()) | set((omit or {}).get((task, split), ()))
         records = [read(path / f"{task}.json") for path in (a, b)]
         if len(records[0]) != len(records[1]):
             raise ValueError("unequal sample counts")
+        n = len(records[0])
+        if len(ignored) >= n or any(not 0 <= i < n for i in ignored):
+            raise ValueError("invalid excluded rows")
         for idx, (x, y) in enumerate(zip(*records)):
             if (x["id"], y["id"]) != (idx, idx) or x.get("gold") != y.get("gold"):
                 raise ValueError("item order or target mismatch")
