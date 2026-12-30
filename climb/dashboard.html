@@ -63,6 +63,14 @@ footer{margin-top:44px;border-top:1px solid var(--border);padding-top:13px}
 <div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>ARC-Easy</th><th>ARC-Challenge</th><th>SciQ</th><th>Mean</th></tr></thead><tbody id="scorerows"></tbody></table></div></section>
 <section id="arithmetic" hidden><h2>Greedy math accuracy</h2><p>One generated answer per question, up to 512 new tokens. Missing or invalid answers count as errors. The development holdout comes from the GSM8K training split and may be familiar to the release. The proxy consists of 1,024 separate numeric problems from OpenMathInstruct-2.</p>
 <div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>Split</th><th>Questions</th><th>Correct</th><th>Invalid</th><th>Accuracy</th></tr></thead><tbody id="mathrows"></tbody></table></div></section>
+<section id="passages" hidden><h2>How much did the passage help?</h2>
+<p>Accuracy on the same 1,000 SciQ validation questions with the original, blank or swapped passage. Answer options stay fixed. The right-hand columns group the original questions by how many options appear literally in the passage.</p>
+<div class="scroll"><table><thead><tr><th>Model · W&amp;B</th><th>Original</th><th>Removed</th><th>Swapped</th><th>One match</th><th>Several</th><th>None</th></tr></thead><tbody id="passagerows"></tbody></table></div>
+<p class="fine">Empty passages stay blank. Each run uses the same permutation. <a href="data/evidence.csv">Scores and intervals</a> · <a href="data/evidence_effects.csv">Paired gains</a></p></section>
+<section id="draws" hidden><h2>Generating training answers</h2>
+<p>Each row covers one training source for one set of draws. Keep at most one pair per question, with one successful answer and one error. These are training outcomes. Test questions are held separately.</p>
+<div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>Source</th><th>Prompts</th><th>Attempts</th><th>Correct</th><th>Invalid</th><th>Pairs</th><th>Acceptance</th></tr></thead><tbody id="drawrows"></tbody></table></div>
+<p class="fine"><a href="data/rollouts.csv">Download the counts</a></p></section>
 <section id="fits" hidden><h2>Post-training</h2>
 <p>Runs that start from the public checkpoint include the work already invested in that model. Task positions count additional inputs, excluding padding. Each replay position is read once by the learner and once by the frozen parent. A dash indicates no replay.</p>
 <div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>Parent</th><th>Objective</th><th>Task positions</th><th>Replay</th><th>KL weight</th><th>Steps</th><th>Peak LR</th></tr></thead><tbody id="fitrows"></tbody></table></div></section>
@@ -242,6 +250,15 @@ for(const p of report.profiles||[]){
  const pair=link(p.base_url,p.base_name)+' → '+link(p.trial_url,p.trial_name);
  const speed=fmt(p.base_aggregate_tps)+' → '+fmt(p.trial_aggregate_tps);
  el('profilerows').insertAdjacentHTML('beforeend',tr([pair,fmt(p.step),speed,pct(p.speedup),p.faster_steps+' / '+p.measure,fmt(p.max_loss_gap,6),pct(p.first_relative_norm_gap),pct(p.max_relative_norm_gap)]));
+}
+for(const p of report.evidence||[]){
+ el('passages').hidden=false;
+ const fields=['original/all','removed/all','replaced/all','original/one','original/several','original/none'];
+ el('passagerows').insertAdjacentHTML('beforeend',tr([link(p.url,p.name),...fields.map(k=>pct(p[k]))]));
+}
+for(const r of report.rollouts||[]){
+ el('draws').hidden=false;
+ el('drawrows').insertAdjacentHTML('beforeend',tr([link(r.url,r.run),esc(r.pool),fmt(r.groups),fmt(r.draws),pct((r.correct||0)/r.draws),pct((r.invalid||0)/r.draws),fmt(r.pairs||0),pct((r.pairs||0)/r.groups)]));
 }
 for(const p of (report.visibility||[]).filter(p=>p.source==='all')){
  el('prefix').hidden=false;

@@ -366,7 +366,40 @@ def pair_features():
     return sorted(magnitudes, key=lambda x: x["tokens"]), exposure
 
 
+def science_support():
+    records, paired = [], []
+    folder = ROOT / "audit" / "evidence"
+    for path in sorted(folder.glob("*-online.json")):
+        item = read(path)
+        if item["matched"] != len(item["metrics"]):
+            raise ValueError("incomplete passage controls")
+        records.append({k: item[k] for k in ("name", "url", "assignment", "matched")} | item["metrics"])
+    known = {r["name"]: r["assignment"] for r in records}
+    for path in sorted(folder.glob("*-paired.json")):
+        item = read(path)
+        reference, candidate = item["reference"], item["candidate"]
+        if known[reference] != known[candidate]:
+            raise ValueError("different passage comparisons")
+        for effect, stats in item["results"].items():
+            paired.append(
+                dict(reference_model=reference, candidate_model=candidate, effect=effect, **stats)
+            )
+    return records, paired
+
+
+def sampled_math():
+    records = []
+    for path in sorted((ROOT / "audit" / "rollouts").glob("*-online.json")):
+        item = read(path)
+        if item["matched"] != item["batches"]:
+            raise ValueError("incomplete outcome sampling")
+        for key, stats in item["by_source"].items():
+            records.append(dict(run=item["name"], url=item["url"], parent=item["model"], pool=key, **stats))
+    return records
+
+
 def assemble():
+    support, support_effects = science_support()
     directory = ROOT / "runs"
     experiments = []
     evaluations = []
@@ -513,6 +546,9 @@ def assemble():
         experiments=experiments,
         effects=pair_records(),
         fits=fits,
+        evidence=support,
+        evidence_effects=support_effects,
+        rollouts=sampled_math(),
         shifts=shifts,
         pathways=pathways,
         routing_weights=routing_weights,
@@ -546,6 +582,9 @@ def export(out):
     for key in (
         "effects",
         "fits",
+        "evidence",
+        "evidence_effects",
+        "rollouts",
         "shifts",
         "pathways",
         "visibility",
