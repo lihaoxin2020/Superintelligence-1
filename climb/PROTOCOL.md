@@ -194,3 +194,14 @@ Use the final four-domain mean and all four domain-specific losses with the orig
 At step 4,000 H01 will have seen 524,288,000 positions with its optimizer at the peak rate. A completed 500M trial has already reduced its rate by a factor of ten. To measure this difference, keep a separate frozen copy at step 3,500 with full optimizer state. Use the replay code to run the same next 500 updates twice, preserving the training configuration, batches and source order.
 
 For the control, use the original 19,074-step schedule and compare its final validation loss to the original H01 measurement at step 4,000. In the second replay, set the end of the schedule to step 4,000. Rates must match for the first 100 updates and fall only in the last 400. Verify all inputs, rates and scores and report the paired change on the same four text domains. Report any discrepancy between the live and replayed control. These are disposable diagnostics at a shared prefix. They do not replace the 500M comparison with K01, train on the second data phase or supply any weights to test candidates.
+
+### Can batch contents predict future gradient clipping?
+
+The original ordering experiment found two large spikes associated with documents that filled more than half an update. A third clipped update in G08 had 22,232 occurrences of a single token. During H01 through step 3,576 we have seen three post-warmup norms above one since step 500. Before looking at any H01 gradients after step 5,000, make a prediction from the packed inputs alone.
+
+Use every full update from 5,001 through 19,073 inclusive. Mark an update if either of the following holds.
+
+- A single contiguous document fragment occupies at least half of its 131,072 input positions. Include a document’s end marker when present in the update. A document that straddles two updates contributes only the fragment inside each one.
+- A single nonboundary token ID accounts for at least one tenth of the nonboundary input positions.
+
+Freeze a digest of the predicted updates before the first scored step. Use a pre-clipping norm strictly above 1 as the outcome. Count hits, misses and false alarms. Report the share of flagged updates that clipped, the fraction of all clips captured and the clipping frequency on unflagged updates. Also describe the two component conditions individually, including overlaps. A useful warning should have higher risk among the flagged updates, while capturing a meaningful share of clips with few false alarms. Report the raw counts even if there is no association. The gradients are sequentially dependent. This is a prospective diagnostic on one training trajectory. Leave the data, batching, optimizer and clipping unchanged.
