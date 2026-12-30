@@ -44,7 +44,7 @@ def fit(a):
         reps = {a.pools: 1}
         reference = copy.deepcopy(model).eval().requires_grad_(False)
     else:
-        sources, reps = get_sources(a.method, a.pools)
+        sources, reps = get_sources(a.method, a.pools, use_cache=True)
     tasks = plan(sources, reps, a.epochs, a.batch_tokens, a.seed)
     steps = len(tasks)
     print(f"{steps} updates over {len(sources)} sources", flush=True)

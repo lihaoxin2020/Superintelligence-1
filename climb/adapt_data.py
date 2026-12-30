@@ -94,7 +94,7 @@ class Science:
         return self.data[index]
 
 
-def get_sources(method, spec):
+def get_sources(method, spec, *, use_cache=False):
     """Order matters for cross-source deduplication. Repetition is explicit."""
     math_pools = {"orca", "gsm", "gsm_aug", "math_aug", "stories", "rephrased", "agreed", "supplement"}
     science_pools = {*SCIENCE, "obqa", "qasc"}
@@ -111,6 +111,12 @@ def get_sources(method, spec):
             raise ValueError("repetitions must be in 1..12")
     if method == "math":
         return {k: Corpus(k) for k in weights}, weights
+    if use_cache:
+        from climb.cache_science import read
+
+        cached = read(weights)
+        if cached is not None:
+            return cached, weights
     blocked = holdout_questions()
     tok = Tokenizer.from_file(str(raw_path("released") / "tokenizer.json"))
     guard = build_guard()
