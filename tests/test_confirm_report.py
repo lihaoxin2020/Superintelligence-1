@@ -127,3 +127,12 @@ def test_shortlist_requires_eligible_branches(tmp_path, monkeypatch):
     put(folder / "h.json", plan)
     with pytest.raises(ValueError, match="wrong specialists"):
         report.specialist_records()
+
+
+def test_report_html_has_unique_ids():
+    import re
+    from pathlib import Path
+
+    template = Path(report.__file__).with_name("dashboard.html").read_text()
+    ids = re.findall(r'\bid="([A-Za-z0-9_-]+)"', template)
+    assert len(ids) > 40 and len(ids) == len(set(ids))

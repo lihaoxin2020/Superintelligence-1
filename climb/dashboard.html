@@ -144,7 +144,7 @@ footer{margin-top:44px;border-top:1px solid var(--border);padding-top:13px}
 <div id="bars"></div><p class="fine">Hover over a source to see its mean length and the middle 95% of simulated token shares across 256 shuffled draws from these pools.</p></section>
 <section id="freshpassages" hidden><h2>How new is a fresh document?</h2>
 <p id="passagecounts"></p>
-<div class="scroll"><table><thead><tr><th>Source</th><th>Samples</th><th>Found in H01 · repeated</th><th>Found in H01 · fresh</th><th>Fresh match rate</th><th>95% interval</th></tr></thead><tbody id="passagerows"></tbody></table></div>
+<div class="scroll"><table><thead><tr><th>Source</th><th>Samples</th><th>Found in H01 · repeated</th><th>Found in H01 · fresh</th><th>Fresh match rate</th><th>95% interval</th></tr></thead><tbody id="newpassagerows"></tbody></table></div>
 <p class="fine">Each sample contains 64 consecutive tokens from inside one document. Both files use identical sample positions. The interval covers sampling error for this file. A common code fragment or sentence can occur in unrelated documents. <a href="data/earlier_passages.csv" download>Passage counts and intervals</a></p></section>
 <section id="recipes" hidden><div class="info"><h2>Training data by source</h2>
 <select aria-label="Choose a training stream" id="recipe"></select></div>
@@ -305,7 +305,7 @@ if(report.earlier_passages?.length){
  el('freshpassages').hidden=false;
  const r=report.earlier_passages[0];
  el('passagecounts').textContent='We paired '+fmt(r.documents)+' whole documents by source and exact token length. The first file repeats documents in H01. The second contains different documents. Each file has 500M positions and the same '+fmt(r.labels)+' training labels. Both continuation runs start from H01’s 2.5B checkpoint. The chart and training table count only the additional positions for each run.';
- for(const row of report.earlier_passages)el('passagerows').insertAdjacentHTML('beforeend',tr([esc(row.dataset),fmt(row.n),fmt(row.repeat),fmt(row.fresh),pct(row.share),pct(row.low)+' to '+pct(row.high)]));
+ for(const row of report.earlier_passages)el('newpassagerows').insertAdjacentHTML('beforeend',tr([esc(row.dataset),fmt(row.n),fmt(row.repeat),fmt(row.fresh),pct(row.share),pct(row.low)+' to '+pct(row.high)]));
 }
 if(report.recipes?.length){
  el('recipes').hidden=false;
