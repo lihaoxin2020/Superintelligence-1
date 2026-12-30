@@ -100,3 +100,11 @@ The separate five-block implementation uses a fused residual reduction. Its firs
 ### Quantifying the context change after shuffling
 
 Added during F, after the first 65.536M result. Permuting entire document fragments preserves the target and the preceding input at every supervised position. It can still change which earlier words are visible because the boundary of a 2,048-token row moves relative to the document. Match each label by original fragment number and offset. Compare the available prefix length in one global layer and one local layer. This describes the input files and is independent of any model score. Sampling and gradient order also change. The final A versus F result cannot isolate a pure curriculum effect.
+
+## Repeated passages within one training stream
+
+After the first six pilots, before starting the longer pretraining run, measure a different form of repetition from whole-document deduplication. Use the original, token-quota, cleaned curated and extended files separately. Sample 131,072 distinct starting offsets uniformly without replacement from all contiguous windows of 64 tokens wholly inside a document, excluding end markers. Repeat the calculation for 16 and 256 tokens. Eligible starts differ across widths.
+
+Find the first exact occurrence of every sampled sequence in that same file, comparing all token IDs. Count how often an earlier document contains the same sequence. Show whether that first copy is in the same source. Report repeats within the sampled document separately. Count by eligible starting position, so two adjacent overlapping windows are separate possible observations. Intervals measure sampling error in estimating a proportion for a fixed file. They do not cover variation across datasets or training runs.
+
+Use this as a check on the data behind the longer budget and as guidance for a possible 10B-token recipe. Code, boilerplate and repeated instructions can yield matches without indicating a duplicate document. Keep the comparison with evaluation sets separate.
