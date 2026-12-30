@@ -107,3 +107,19 @@ def test_generated_pairs_keep_chat_prompts_and_non_digits():
         for (a, na), (b, nb) in zip(base, examples, strict=True):
             assert na == nb and a[:na] != b[:nb] and a[na:] != b[nb:]
             assert digit_aligned(a, b, digits)
+
+
+def test_distinct_ranked_pairs():
+    from climb.number_pairs import items, take
+
+    def entry(tag, n, r):
+        return dict(steps=n, rank=r, key=tag, original=tag, variant=tag + "b", answer=2, new_answer=3)
+
+    data = [entry("x", 1, 15), entry("y", 1, 9), entry("z", 6, 7), entry("t", 3, 20)]
+    actual = take(data, {1: 1, 3: 1})
+    assert [r["key"] for r in actual] == ["z", "y"]
+    assert items(actual) == [("z", "2"), ("zb", "3"), ("y", "2"), ("yb", "3")]
+    with pytest.raises(ValueError, match="enough unused"):
+        take(data, {1: 3})
+    with pytest.raises(ValueError, match="duplicate"):
+        take(data + [entry("z", 2, 17)], {2: 1, 3: 1})
