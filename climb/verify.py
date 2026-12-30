@@ -65,16 +65,18 @@ def verify_server(run, rows):
     api = wandb.Api(timeout=45)
     online = api.run("/".join([*parts[-4:-2], run["id"]]))
     ensure(online.state == "finished", f"server state {online.state}")
-    keys = ["progress/step", "progress/tokens", "train/labels", "optim/lr", "train/loss"]
+    label_key = "train/labels" if "train/labels" in rows[-1] else "progress/labels"
+    keys = ["progress/step", "progress/tokens", label_key, "optim/lr", "train/loss"]
     history = list(online.scan_history(keys=keys, page_size=500))
     ensure(len(history) == len(rows), f"W&B has {len(history)} rows, expected {len(rows)}")
     for step, (local, remote) in enumerate(zip(rows, history), 1):
         for k in keys:
             ok = local[k] == remote[k] if k in keys[:3] else math.isclose(local[k], remote[k], rel_tol=1e-6)
             ensure(ok, f"W&B mismatch at {step} {k}")
+    final_key = "val/mean_loss" if "val/mean_loss" in rows[-1] else "train/loss"
     ensure(
-        math.isclose(online.summary["val/mean_loss"], rows[-1]["val/mean_loss"], rel_tol=1e-6),
-        "W&B validation mismatch",
+        math.isclose(online.summary[final_key], rows[-1][final_key], rel_tol=1e-6),
+        "W&B summary mismatch",
     )
     return dict(id=run["id"], url=run["url"], state=online.state, matched=len(history), keys=keys)
 
@@ -83,6 +85,10 @@ def report(name, remote=False):
     folder = run_dir(name)
     run = read(folder / "run.json")
     info = run["config"]
+    if (folder / "fit-000000.json").exists():
+        from climb.verify_fit import verify_fit
+
+        return verify_fit(name, run, remote)
     setup = read(folder / "training.json")
     segments = [setup] + [read(p) for p in sorted(folder.glob("restart-*.json"))]
     end = read(folder / "complete.json")

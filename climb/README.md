@@ -283,3 +283,11 @@ python -m climb.spans --widths 16 32 64 --streams extended-2500000000-1337
 ```
 
 For additional task comparisons, use `--clean --extra-stream extended-2500000000-1337` on the paired evaluator to exclude the union of exact prompts from A, B, C and the extra stream. For text comparisons use `climb.sensitivity` with `--streams baseline-500000000-1337 quota-500000000-1337 curated-clean-500000000-1337 extended-2500000000-1337`. The full, unfiltered scores remain the primary results.
+
+The same verifier accepts completed supervised and preference runs. Run it on the CPU so it can check data and logged history while another model trains.
+
+```bash
+CUDA_VISIBLE_DEVICES="" python -m climb.verify --online a01-science a01-math
+```
+
+It reconstructs every minibatch from the pinned pools, plan and seed, verifies unpadded positions, labels, learning rates, checkpoint identity and parameter count, then compares the online per-step history with the local journal. The last few rows can take a minute to become searchable. Science labels count the scored tokens of all continuations. Preference labels count both responses, and assistant-only labels count just the completion. Those denominators have different meanings.
