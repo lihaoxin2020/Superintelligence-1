@@ -1,0 +1,135 @@
+"""Explicitly separate downstream supervision from the fixed pretraining token budget."""
+import argparse
+import math
+import signal
+import time
+
+import torch
+
+from checkpoints import build_payload, save_payload
+from climb.adapt_data import get_sources, math_loss, plan, science_loss
+from climb.checkpoint import load_model, run_dir
+from climb.fetch import digest
+from climb.runtime import Journal, nparams, revision, write_json
+from train import build_adamw
+
+
+def learning_rate(step, steps, peak):
+    warmup = max(1, round(0.04*steps))
+    if step <= warmup:
+        return peak*step/warmup
+    fraction = (step-warmup)/(steps-warmup)
+    return peak*(0.05+0.95*(1+math.cos(math.pi*fraction))/2)
+
+
+def fit(a):
+    if a.epochs<1 or not 0<a.lr<0.01 or a.save_every<1 or a.positive_weight<0:
+        raise ValueError("invalid training configuration")
+    if a.name==a.source:
+        raise ValueError("source weights are immutable")
+    torch.manual_seed(a.seed)
+    torch.set_float32_matmul_precision("high")
+    folder = run_dir(a.name)
+    dest = folder/"latest.pt"
+    if (folder/"complete.json").exists() or (dest.exists() and not a.resume):
+        raise FileExistsError(folder)
+    sources,reps = get_sources(a.method,a.pools)
+    tasks = plan(sources,reps,a.epochs,a.batch_tokens,a.seed)
+    steps = len(tasks)
+    print(f"{steps} updates over {len(sources)} sources",flush=True)
+    model,initial = load_model(a.source)
+    if nparams(model)>=100_000_000:
+        raise ValueError("parameter budget exceeded")
+    model.train()
+    opt = build_adamw(model,a.lr,weight_decay=0.0)
+    start, seen, labels = 0, 0, 0
+    if a.resume:
+        ckpt = torch.load(dest,map_location="cpu",weights_only=True,mmap=True)
+        if ckpt["complete"]:
+            raise ValueError("already finished")
+        model.load_state_dict(ckpt["model"])
+        opt.load_state_dict(ckpt["optimizer"])
+        start,seen,labels = ckpt["step"],ckpt["tokens_seen"],ckpt["label_count"]
+        torch.set_rng_state(ckpt["rng"])
+        torch.cuda.set_rng_state(ckpt["rng_cuda"])
+        del ckpt
+    info = dict(method=a.method, initial=initial, seed=a.seed, lr=a.lr, epochs=a.epochs,
+                batch_tokens=a.batch_tokens, steps=steps, pools=a.pools, parameters=nparams(model),
+                repetitions=reps, datasets={k:v.meta for k,v in sources.items()},
+                positive_weight=a.positive_weight, optimizer="fused AdamW", gpu=torch.cuda.get_device_name(),
+                precision="BF16 autocast, FP32 weights", torch=str(torch.__version__))
+    logger = Journal(folder,info,"posttrain",a.wandb,group=a.method+"-fit",resume=a.resume)
+    write_json(folder/f"fit-{start:06d}.json",dict(config=info, cli=vars(a), commit=revision()))
+    exiting = False
+
+    def interrupt(signum,frame):
+        nonlocal exiting
+        exiting = True
+
+    signal.signal(signal.SIGINT,interrupt)
+    signal.signal(signal.SIGTERM,interrupt)
+    torch.cuda.reset_peak_memory_stats()
+    try:
+        for step in range(start+1,steps+1):
+            begin = time.perf_counter()
+            epoch,group = tasks[step-1]
+            examples = [sources[key][i] for key,i in group]
+            opt.zero_grad(set_to_none=True)
+            lr = learning_rate(step,steps,a.lr)
+            for g in opt.param_groups:
+                g["lr"] = lr
+            with torch.autocast("cuda",dtype=torch.bfloat16):
+                if a.method=="math":
+                    loss,stats,n,num_labels = math_loss(model,examples)
+                else:
+                    loss,stats,n,num_labels = science_loss(model,examples,a.positive_weight)
+            loss.backward()
+            grad = torch.nn.utils.clip_grad_norm_(model.parameters(),1.0,error_if_nonfinite=True)
+            if not torch.isfinite(loss.detach()).item():
+                raise FloatingPointError("nonfinite fit loss")
+            opt.step()
+            torch.cuda.synchronize()
+            elapsed = time.perf_counter()-begin
+            seen += n
+            labels += num_labels
+            metrics = {"progress/tokens":seen, "progress/step":step, "progress/fraction":step/steps,
+                       "progress/epoch":epoch+1, "progress/labels":labels, "train/loss":loss.item(),
+                       "train/batch_examples":len(group), "optim/lr":lr, "optim/grad_norm":grad.item(),
+                       "speed/step_s":elapsed, "speed/tokens_per_s":n/elapsed,
+                       "speed/peak_allocated_gib":torch.cuda.max_memory_allocated()/2**30,
+                       **{k:v.item() for k,v in stats.items()}}
+            stop = exiting or a.stop_after==step
+            if stop or step%a.save_every==0 or step==steps:
+                extra = {} if step==steps else dict(optimizer=opt.state_dict(),rng=torch.get_rng_state(),
+                                                    rng_cuda=torch.cuda.get_rng_state())
+                payload = build_payload(model.cfg,a.method,step,model,complete=step==steps,
+                                        metrics=metrics, tokens_seen=seen, label_count=labels, **extra)
+                save_payload(str(dest),payload)
+            logger.log(metrics)
+            if step==steps:
+                write_json(folder/"complete.json",dict(**metrics, checkpoint_sha256=digest(dest),
+                                                        source=initial, commit=revision()))
+            if stop:
+                break
+    except BaseException:
+        logger.close(1)
+        raise
+    logger.close()
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--name", required=True)
+    ap.add_argument("--source", required=True)
+    ap.add_argument("--method", choices=("math","science"), required=True)
+    ap.add_argument("--pools", required=True, help="Ordered names and explicit repetitions, e.g. gsm*2,gsm_aug")
+    ap.add_argument("--epochs", type=int, default=1)
+    ap.add_argument("--lr", type=float, required=True)
+    ap.add_argument("--seed", type=int, default=1337)
+    ap.add_argument("--positive-weight", type=float, default=0.4)
+    ap.add_argument("--batch-tokens", type=int, default=12288)
+    ap.add_argument("--save-every", type=int, default=500)
+    ap.add_argument("--stop-after", type=int)
+    ap.add_argument("--resume", action="store_true")
+    ap.add_argument("--wandb", choices=("online","offline","disabled"), default="online")
+    fit(ap.parse_args())

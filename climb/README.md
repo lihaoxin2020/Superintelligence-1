@@ -115,3 +115,19 @@ python -m climb.math_eval --source released --suite test
 Use the same commands on a chat-trained contender. The development set is a fixed 512-example holdout from GSM8K train. It is excluded from our supervised fitting. The public checkpoint may have trained on it. The test command evaluates all GSM8K test and MATH-500 examples with one greedy response per problem, medium effort and a maximum of 512 new tokens. This follows the [release evaluation note](https://huggingface.co/plasmova/Superintelligence-1/blob/ba4ae3a5e9423f31fd2fe5d1c654ce124374acce/.eval_results/gsm8k.yaml) and the upstream GRPO evaluation prompt. The exact published harness, hardware and rounding are unknown. The upstream answer parser uses the last boxed answer or a hash-delimited answer, with limited mathematical normalization. Invalid completions count as incorrect.
 
 The decoder caches K and V in the model dtype. The CUDA evaluation path uses BF16, left-padding masks, per-row positions, local attention windows and fixed capacity. CUDA graph replay handles one token at a time after prefill. Tests exercise unequal prompt lengths, cache reuse, local and global attention, both residual configurations, stop handling and the uncached reference forward pass. Outputs are retained locally for error analysis.
+
+### Downstream experiments
+
+Math and science adaptation are separate from pretraining. Each writes a new run directory. As an example, use the following commands for a completed scratch model. Use a different learning rate when initializing from already post-trained weights. The optional word-problem pool requires the hosted data job.
+
+```bash
+python -m climb.instruction
+python -m climb.fit --method math --pools 'gsm*2,gsm_aug,math_aug' --source a01-si1-73m-500m --name a01-math --lr 0.0002
+python -m climb.fit --method science --pools 'arc_easy,arc_challenge,sciq,obqa,qasc' --source a01-si1-73m-500m --name a01-science --lr 0.00005
+```
+
+To include the hosted data, run `python -m climb.instruction --stories /path/to/examples.jsonl` and add `,stories` to the math pool list. Core math data use the training portion of GSM8K and a separate OpenMathInstruct-2 shard. Exclude all normalized augmented questions present in the pretraining OpenMath shard. The loss includes assistant targets only. The last box must match the dataset label. This filter is not a proof of correctness.
+
+Science adaptation uses labeled training splits. Candidate continuations are presented independently to the language model. The objective combines cross-entropy over raw and character-normalized answer likelihoods with positive-answer next-token likelihood. Each answer is scored without the other choices or its position. There is no additional classifier. The prefix is repeated for each choice, so processed tokens include repeated context. Development and test questions are excluded by normalized identity and the overlap guard. This is task-specific supervised adaptation. An evaluation with zero demonstrations after task-specific training is not evidence of general zero-shot transfer.
+
+Use `--resume` with identical options for interrupted runs. Use `--epochs` and an explicit repetition count in the pool list to control reuse. Training includes every example in each specified pass. A full epoch ends at a natural example boundary and does not have a fixed token count. Labels and processed tokens are logged separately. All branches remain within the parameter budget and use the existing language modeling head.
