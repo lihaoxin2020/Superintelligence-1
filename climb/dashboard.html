@@ -77,6 +77,10 @@ footer{margin-top:44px;border-top:1px solid var(--border);padding-top:13px}
 <div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>ARC-Easy</th><th>ARC-Challenge</th><th>SciQ</th><th>Mean</th></tr></thead><tbody id="scorerows"></tbody></table></div></section>
 <section id="arithmetic" hidden><h2>Greedy math accuracy</h2><p>One generated answer per question, up to 512 new tokens. Missing or invalid answers count as errors. The development holdout comes from the GSM8K training split and may be familiar to the release. The proxy consists of 1,024 separate numeric problems from OpenMathInstruct-2.</p>
 <div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>Split</th><th>Questions</th><th>Correct</th><th>Invalid</th><th>Accuracy</th></tr></thead><tbody id="mathrows"></tbody></table></div></section>
+<section id="near" hidden><h2>How similar were the math questions?</h2>
+<p>After normalizing numbers and punctuation, we looked for identical questions or at least 50% overlap in sets of three-word phrases. For the latter, both questions must have at least ten distinct phrases. We count each protected question once across all prepared math pools.</p>
+<div class="scroll"><table><thead><tr><th>Split</th><th>Questions</th><th>Flagged</th><th>Flagged share</th><th>Remaining</th></tr></thead><tbody id="nearrows"></tbody></table></div>
+<p class="fine">These are possible overlaps, including related problem types. Primary scores use all questions. See <b>exclude similar math prompts</b> in the paired comparisons for the additional check. <a href="data/near_questions.csv" download>Counts by source</a></p></section>
 <section id="calculation" hidden><div class="info"><h2>Can the model finish an equation?</h2>
 <select aria-label="Arithmetic subset" id="arithmeticgroup"><option value="all">All eligible</option><option value="unseen">Answer absent from prefix</option><option value="visible">Answer visible in prefix</option><option value="plus">Addition</option><option value="minus">Subtraction</option><option value="times">Multiplication</option><option value="divide">Division</option></select></div>
 <p>We give the model the final operation or the complete arithmetic trace up to the last equals sign on a subset of GSM8K development questions. These assisted tasks measure completion of a supplied calculation. The ordinary answers come from the original unassisted evaluation.</p>
@@ -414,6 +418,10 @@ for(const s of (report.seed_pairs||[]).filter(x=>x.metric==='science')){
  const count=k=>fmt(subset.reduce((n,r)=>n+(r[k]||0),0));
  const ci=(r,m,p)=>'['+fmt(m*r.low,p)+', '+fmt(m*r.high,p)+']';
  el('seedrows').insertAdjacentHTML('beforeend',tr([esc((s.reference_arm+' → '+s.candidate_arm).toUpperCase()),fmt(t.delta,4),ci(t,1,4),fmt(s.delta*100,2),ci(s,100,2),...['gain_both','loss_both','opposite','one_flip','neither'].map(count)]));
+}
+for(const r of (report.near_questions||[]).filter(x=>x.source==='all')){
+ el('near').hidden=false;
+ el('nearrows').insertAdjacentHTML('beforeend',tr([esc(r.task),fmt(r.total),fmt(r.matched),pct(r.matched/r.total),fmt(r.kept)]));
 }
 for(const r of report.joint||[]){
  el('joint').hidden=false;

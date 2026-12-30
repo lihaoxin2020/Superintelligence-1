@@ -644,3 +644,15 @@ CUDA_VISIBLE_DEVICES="" python -m climb.joint joint25 joint50 joint75
 ```
 
 The selection script checks parent identities, parameter counts, the three coefficients and the two independent training receipts. Its scores come from the verified development journals. It saves `$SI_ROOT/audit/joint/PARENT.json`. Regenerating the report adds a comparison table and `data/joint.csv`. The selection receipt for the full set of tests is a separate step.
+
+### Checking for similar math questions
+
+This separate overlap analysis uses all eleven prepared supervision pools. The [criteria](DOWNSTREAM.md#near-matches-in-math-prompts) were fixed in `9d542bb`. The first command makes a local list of excluded question IDs. Running it again checks that the exclusions have stayed fixed. The other two commands read existing development evaluations with online receipts and remove those IDs from both sides of the comparisons.
+
+```bash
+CUDA_VISIBLE_DEVICES="" python -m climb.near_math
+CUDA_VISIBLE_DEVICES="" python -m climb.near_math --compare released r01-math --suite dev
+CUDA_VISIBLE_DEVICES="" python -m climb.near_math --compare released r01-math --suite proxy
+```
+
+We obtained SHA-256 `5696ebc5e8481ee15fa806671092f9ea572f59484e88288d4b5160665db1393d` for `$SI_ROOT/audit/near-math.json` with the hosted and length-matched pools included. The dashboard exports counts to `data/near_questions.csv` and includes the paired comparisons under the filter “exclude similar math prompts”. Use `--suite test` only for existing verified final evaluations. Primary scores retain all prompts.

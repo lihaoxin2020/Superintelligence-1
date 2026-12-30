@@ -155,9 +155,37 @@ def curve(folder):
     )
 
 
+def near_questions():
+    path = ROOT / "audit" / "near-math.json"
+    if not path.exists():
+        return []
+    receipt = read(path)
+    rows = []
+    for task, total in receipt["totals"].items():
+        union = set()
+        for key, meta in receipt["pools"].items():
+            counts = {k: set(v.get(task, [])) for k, v in meta["hits"].items()}
+            matched = set().union(*counts.values())
+            union.update(matched)
+            rows.append(dict(task=task, source=key, total=total, matched=len(matched),
+                             records=meta["records"], **{k:len(v) for k,v in counts.items()}))
+        if union != set(receipt["excluded"][task]) or not union <= set(range(total)):
+            raise ValueError("inconsistent prompt exclusions")
+        rows.append(dict(task=task, source="all", total=total, matched=len(union), kept=total-len(union)))
+    return rows
+
+
 def pair_records():
+    from climb.fetch import digest
+
     effects = []
-    for file in sorted((ROOT / "audit" / "pairs").glob("*.json")):
+    audit = ROOT / "audit"
+    files = sorted((audit / "pairs").glob("*.json"))
+    for file in sorted((audit / "near-math-pairs").glob("*.json")):
+        if read(file)["audit"] != digest(audit / "near-math.json"):
+            raise ValueError("changed prompt exclusions")
+        files.append(file)
+    for file in files:
         row = read(file)
         if "trimmed" in row:
             for width, details in row["trimmed"].items():
@@ -194,7 +222,7 @@ def pair_records():
                     clean=row.get("clean", False),
                     filter=("filtered + " + " + ".join(row["extra_stream"]))
                     if row.get("extra_stream")
-                    else "",
+                    else row.get("filter", ""),
                     streams=" ".join(row.get("extra_stream", [])),
                     metric=metric,
                     bootstrap=row["reps"],
@@ -825,6 +853,7 @@ def assemble():
         cross_source=transfers,
         experiments=experiments,
         effects=pair_records(),
+        near_questions=near_questions(),
         fits=fits,
         joint=[row for file in sorted((ROOT / "audit" / "joint").glob("*.json")) for row in read(file)],
         evidence=support,
@@ -864,6 +893,7 @@ def export(out):
     )
     for key in (
         "effects",
+        "near_questions",
         "fits",
         "joint",
         "evidence",
