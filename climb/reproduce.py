@@ -18,7 +18,7 @@ def check(path, expected):
         raise ValueError(f"{path.name}: expected {expected}, got {actual}")
 
 
-def verify(root, screen=False):
+def verify(root, screen=False, extended=False):
     for name, sha in PRINTS["dev"].items():
         check(root / "corpus" / "dev" / name, sha)
     print("verified", len(PRINTS["dev"]), "validation streams", flush=True)
@@ -28,14 +28,22 @@ def verify(root, screen=False):
     for name, sha in targets.items():
         check(root / "corpus" / name / "train.u16", sha)
         print("verified", name, sha, flush=True)
+    if extended:
+        for name, sha in PRINTS["extended"].items():
+            check(root / name, sha)
+            print("verified", name, sha, flush=True)
 
 
-def main(rebuild, workers, screen=False):
+def main(rebuild, workers, screen=False, extended=False):
     for name, sha in PRINTS["raw"].items():
         check(ROOT / "raw" / name, sha)
     print("verified", len(PRINTS["raw"]), "raw files", flush=True)
     if not rebuild:
-        verify(ROOT, screen)
+        if extended:
+            from climb.expand import supplement
+
+            supplement()
+        verify(ROOT, screen, extended)
         return
     with TemporaryDirectory(dir=ROOT, prefix="verify-build-") as temp:
         local = Path(temp)
@@ -64,7 +72,14 @@ def main(rebuild, workers, screen=False):
                 env=environment,
                 check=True,
             )
-        verify(local, screen)
+        if extended:
+            for args in (
+                ["climb.math_proxy"],
+                ["climb.expand", "--workers", str(workers)],
+                ["climb.long_mix", "--tokens", "2500000000"],
+            ):
+                subprocess.run([sys.executable, "-m", *args], env=environment, check=True)
+        verify(local, screen, extended)
 
 
 if __name__ == "__main__":
@@ -72,5 +87,6 @@ if __name__ == "__main__":
     ap.add_argument("--rebuild", action="store_true")
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--screen", action="store_true")
+    ap.add_argument("--extended", action="store_true", help="Include the held-out proxy and 2.5B stream")
     args = ap.parse_args()
-    main(args.rebuild, args.workers, args.screen)
+    main(args.rebuild, args.workers, args.screen, args.extended)

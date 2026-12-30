@@ -88,5 +88,32 @@
     "curated-125000000-1337": "682d64879e4265b349f67f2c3b39145008db277811ff571daf22fec8401cc28c",
     "quota-125000000-1337": "3077495cda259173a21e23da22f551b9acc406ddeec6caa0384e19319b92aa7c",
     "curated-clean-125000000-1337": "447cc0c911d8ded1b312f4b0d910767b65e7f683a515885811a3c62fc2509a83"
+  },
+  "extended": {
+    "audit/openmath-proxy.json": "dd9aa41a086320b6f443ef311cda62952ccbba5b3467e892245fa607976f394b",
+    "corpus/extended/pools/algebraic/ids.u16": "59ad11f45bd8c7386167437623cae19ba35188c2e329859aaf28d63114bd44c6",
+    "corpus/extended/pools/arxiv/ids.u16": "cf180795c2404ad60cc26d715741342ae484d05166c6b93643a9a4d0278d7112",
+    "corpus/extended/pools/code_reasoning/ids.u16": "1f68ddfb31fe7184dfd7e62dbf62164fe591001df514c449f3f2c0e722e61273",
+    "corpus/extended/pools/cosmo2/ids.u16": "8d324b170e34219b08c65843b53681e96919297c9fdfc51443a6e6398edcf84c",
+    "corpus/extended/pools/cosmopedia/ids.u16": "c443942c082d5df41a2c72397d229047184a5576055a779841fe434788ede836",
+    "corpus/extended/pools/finemath/ids.u16": "9d30500dc2b0c2a70d5d308f946da386df7b4641378a2025dafe39677d0eb785",
+    "corpus/extended/pools/finemath4/ids.u16": "a4675f01047eb6a32bf63722a5a00417afadf6748e9d3eb22fbb0330902df270",
+    "corpus/extended/pools/fineweb_dedup/ids.u16": "f74983a87e85a0c334b5930565c105936a62239f966ae2ea166383c8a728d843",
+    "corpus/extended/pools/fineweb_edu/ids.u16": "f09f870e25e4437edc6918e2d5c1bfb619799443d2f38543cc4c212931003184",
+    "corpus/extended/pools/natural_reasoning/ids.u16": "cdf84a433da778ac58f060c4853f0f3b2a343a282637403da59b3f9c7e39cbfb",
+    "corpus/extended/pools/nemotron_code/ids.u16": "5478087567581f6e80e0561db15a6f69141e5c9de9714a196fab6d78cfc59261",
+    "corpus/extended/pools/nemotron_math/ids.u16": "9951602c60194f7913a0c14a79d619f3afeefd75719ef7a173cb448f7241e7c5",
+    "corpus/extended/pools/nemotron_science/ids.u16": "0e883a4dab20bb991fb928015994c8d89332055e8368901f2dd1154e824db5b3",
+    "corpus/extended/pools/openwebmath/ids.u16": "87d0f513492352dd3d5e0b374d37d4d8b71841b1d4ee8ae5aa412d50aa933c0a",
+    "corpus/extended/pools/pes2o/ids.u16": "b85f3819ec56daaaac5e51b1904b60fcd8c6277cee1c36a2df8588cab499fada",
+    "corpus/extended/pools/procedural/ids.u16": "8bc5db8f90e50b848cb660de42ebbb8a70528afc78781f976da4242f35d48fe9",
+    "corpus/extended/pools/stackexchange/ids.u16": "e9c6e5c751a4e5e59287f698033d88f6d0fb4cb9bd631c52378e2aad7a7851c6",
+    "corpus/extended/pools/stackv2_edu/ids.u16": "d18f9dbe9296e28ffc6d7484dffb3dc5288161287755702680b86dca018db0ee",
+    "corpus/extended/pools/wiki/ids.u16": "55ec19906a36c9e30faf669d2e82b2ae512d2340862ba62d3e17c2f86b6c2943",
+    "corpus/extended-2500000000-1337/train.u16": "cb0610968df1cf77951cb924d6c1d4af284912224c49ee85824cf2d58ec611f6",
+    "audit/extended-2500000000-1337/summary.json": "ba3cc8b52ba7f5ac3a1c40c0ef5c95016dbb0dd4d6fe05ac06f7466a2863195c",
+    "audit/extended-2500000000-1337/matches.json": "acdd35431342f314b10ed45c5634ee539489036e8e6aa907d145999b76a52c72",
+    "audit/extended-2500000000-1337/math-overlap.json": "c6536beb86002a723b9bc7f21f0a1c35e5bd8d5b76244eddef4933e03f77bc1d",
+    "audit/extended-2500000000-1337/shares.csv": "faab376038799ada443566a5595023ad503ce86ddbe960ecbe845dcc3614d983"
   }
 }

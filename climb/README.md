@@ -615,3 +615,7 @@ CUDA_VISIBLE_DEVICES="" python -m climb.last_equation released a01-math --verify
 ```
 
 The first command stores only the generated suffixes and aggregate results locally. W&B receives the counts. The second command reconstructs the examples, checks the original evaluation digest, rescores the generated token IDs and matches the W&B summary. Run the check after indexing. For offline measurement use `--offline` on both commands after the corresponding offline evaluation checks.
+
+### Verifying the extended training stream
+
+After preparing the larger pools and packing the long run, execute `CUDA_VISIBLE_DEVICES="" python -m climb.reproduce --screen --extended`. This includes the proxy selection, all 19 source token files, the packed 2.5B positions with their lookahead, the realized shares and the prompt audits. To build independent copies from the pinned raw data in a fresh local temporary directory, add `--rebuild --workers 4`. Reserve about 24 GiB for this full rebuild, in addition to the original files. This check uses the CPU and can take more than an hour.
