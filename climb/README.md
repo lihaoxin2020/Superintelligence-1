@@ -425,3 +425,12 @@ CUDA_VISIBLE_DEVICES="" python -m climb.paired_replays bench-d01-m8 bench-d01-ro
 This compares two independent replays, while `climb.compare_replay` compares an original training journal with a replay. The two replays must start from the same checkpoint, corpus, step and position. They must also agree on device model, tokens per update, number of warmup steps and number of measured steps. The report lists the settings that changed. Check the commit of each run for other differences. The online option checks each W&B row for the step, positions, warmup indicator, loss, gradient norm, elapsed time, and peak allocated and reserved memory.
 
 Timing excludes warmup. Loss and pre-clipping gradient norm checks include warmup. Only the first update has exactly the same starting weights on each path. Later differences can accumulate as the optimizers follow slightly different trajectories. The largest relative norm change divides the absolute gap by the norm in the reference run. Norm agreement alone cannot establish that the gradient vectors agree.
+
+### Grouping projection matrices
+
+```bash
+python -m climb.bench --source snapshot-a01-3500 --name bench16pack --micro 16 --dynamic-muon --pack-projections --warmup 4 --measure 24
+CUDA_VISIBLE_DEVICES="" python -m climb.paired_replays bench16dynamic bench16pack --online
+```
+
+The experimental flag groups Q, K and V into one input projection in each attention layer. It also groups the two input projections in each feed-forward layer. We concatenate the weights for the matrix multiply and split its output, leaving the underlying parameters and their optimizer states separate. The change affects training only. The reference run uses the same 24 cooldown updates, the same starting weights and the same optimizer. The matching dashboard shows profile comparisons once both W&B histories have been verified.

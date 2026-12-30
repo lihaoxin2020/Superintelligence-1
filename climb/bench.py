@@ -43,6 +43,10 @@ def benchmark(a):
         from climb.route_kernel import enable
 
         enable(model)
+    if a.pack_projections:
+        from climb.projections import enable_packing
+
+        enable_packing(model)
     opts = build_optimizers(model, cfg)
     update = OptimizerStep(opts, a.graph_muon, a.dynamic_muon)
     ckpt = parent / "latest.pt"
@@ -64,6 +68,7 @@ def benchmark(a):
         dynamic_muon=a.dynamic_muon,
         varlen_capacity=a.varlen,
         route_kernel=a.route_kernel,
+        pack_projections=a.pack_projections,
         gpu=torch.cuda.get_device_name(),
         commit=revision(),
     )
@@ -149,6 +154,7 @@ if __name__ == "__main__":
     ap.add_argument(
         "--route-kernel", action="store_true", help="Use the experimental fused residual reduction"
     )
+    ap.add_argument("--pack-projections", action="store_true", help="Group QKV and FFN input GEMMs")
     ap.add_argument("--varlen", type=int, help="Pad the segment count to a multiple of this size")
     ap.add_argument("--warmup", type=int, default=4)
     ap.add_argument("--measure", type=int, default=30)

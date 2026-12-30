@@ -151,9 +151,16 @@ class Attention(nn.Module):
         use_cache: bool = False,
     ) -> tuple[torch.Tensor, torch.Tensor | None, tuple[torch.Tensor, torch.Tensor] | None]:
         B, T, _ = x.shape
-        q = self.q_proj(x).view(B, T, self.n_heads, self.head_dim).transpose(1, 2)
-        k = self.k_proj(x).view(B, T, self.n_kv_heads, self.head_dim).transpose(1, 2)
-        v = self.v_proj(x).view(B, T, self.n_kv_heads, self.head_dim).transpose(1, 2)
+        if self.training and getattr(self, "pack_projections", False):
+            # One GEMM, with gradients routed back to the original independent parameters.
+            weights = torch.cat((self.q_proj.weight, self.k_proj.weight, self.v_proj.weight))
+            kv_dim = self.n_kv_heads * self.head_dim
+            q, k, v = F.linear(x, weights).split((self.n_heads * self.head_dim, kv_dim, kv_dim), dim=-1)
+        else:
+            q, k, v = self.q_proj(x), self.k_proj(x), self.v_proj(x)
+        q = q.view(B, T, self.n_heads, self.head_dim).transpose(1, 2)
+        k = k.view(B, T, self.n_kv_heads, self.head_dim).transpose(1, 2)
+        v = v.view(B, T, self.n_kv_heads, self.head_dim).transpose(1, 2)
 
         if self.layer_idx == 0:
             v0 = v
@@ -218,6 +225,10 @@ class MLP(nn.Module):
         self.down_proj = nn.Linear(cfg.d_ff, cfg.d_model, bias=False)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
+        if self.training and getattr(self, "pack_projections", False):
+            weights = torch.cat((self.gate_proj.weight, self.up_proj.weight))
+            gate, up = F.linear(x, weights).chunk(2, dim=-1)
+            return self.down_proj(F.silu(gate) * up)
         return self.down_proj(F.silu(self.gate_proj(x)) * self.up_proj(x))
 
 

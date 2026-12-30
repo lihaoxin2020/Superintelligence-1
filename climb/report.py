@@ -247,11 +247,14 @@ def microbatch_replays():
             base["micro"] == trial["micro"]
             or trial.get("varlen_capacity") is not None
             or trial.get("route_kernel")
+            or trial.get("pack_projections")
         ):
             continue
         setup = read(ROOT / "runs" / base["name"] / "training.json")["args"]
         if not (
             setup["compile"]
+            and not setup.get("route_kernel")
+            and not setup.get("pack_projections")
             and setup.get("dynamic_muon")
             and trial.get("dynamic_muon")
             and base["captured_steps"] == base["steps"]
@@ -280,6 +283,22 @@ def microbatch_replays():
             )
         )
     return out
+
+
+def verified_profiles():
+    """Only publish matched checks with all measured and warmup rows verified."""
+    results = []
+    for file in sorted((ROOT / "audit" / "paired_replays").glob("*-online.json")):
+        pair = read(file)
+        left, right = pair["reference"], pair["candidate"]
+        if any(side["server_rows"] != pair["warmup"] + pair["measure"] for side in (left, right)):
+            raise ValueError("incomplete W&B speed comparison")
+        row = {k: v for k, v in pair.items() if k not in ("reference", "candidate", "changed")}
+        row["changed"] = ", ".join(pair["changed"])
+        for prefix, item in (("base", left), ("trial", right)):
+            row.update({prefix + "_" + k: v for k, v in item.items()})
+        results.append(row)
+    return sorted(results, key=lambda r: (r["base_name"], r["trial_name"]))
 
 
 def assemble():
@@ -394,6 +413,7 @@ def assemble():
         generated=datetime.now(timezone.utc).isoformat(),
         devices=devices,
         replays=microbatch_replays(),
+        profiles=verified_profiles(),
         recipes=recipe_data(),
         experiments=experiments,
         effects=pair_records(),
@@ -422,7 +442,7 @@ def export(out):
         folder / "pretraining.csv",
         [{k: v for k, v in run.items() if k not in ("train", "val")} for run in data["experiments"]],
     )
-    for key in ("effects", "fits", "shifts", "cooldown", "devices", "recipes", "replays"):
+    for key in ("effects", "fits", "shifts", "cooldown", "devices", "recipes", "replays", "profiles"):
         csv_file(folder / (key + ".csv"), data[key])
     csv_file(folder / "gpu.csv", data["benches"])
     csv_file(folder / "sampling.csv", data["shares"])

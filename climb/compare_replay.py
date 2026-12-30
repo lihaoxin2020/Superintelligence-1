@@ -58,6 +58,7 @@ def compare_updates(rows, replay, cfg):
         graph_muon=cfg.get("graph_muon", False),
         varlen_capacity=cfg.get("varlen_capacity"),
         route_kernel=cfg.get("route_kernel", False),
+        pack_projections=cfg.get("pack_projections", False),
         peak_gib=replay[-1]["profile/peak_gib"],
         reserved_gib=replay[-1]["profile/reserved_gib"],
     )

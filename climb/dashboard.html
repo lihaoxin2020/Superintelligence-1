@@ -84,6 +84,10 @@ footer{margin-top:44px;border-top:1px solid var(--border);padding-top:13px}
 <p>The original training run and its replay start from the same checkpoint. Each row compares the same measured updates. The number of sequences per optimizer update stays at 64.</p>
 <div class="scroll"><table><thead><tr><th>Replay · W&amp;B</th><th>Steps</th><th>Microbatch</th><th>Tokens/s</th><th>Change</th><th>Tensor GiB</th><th>Reserved GiB</th></tr></thead><tbody id="replayrows"></tbody></table></div>
 <p class="fine">The arrow points from the original to the replay. Memory peaks include warmup. <a href="data/replays.csv" download>Download the measurements</a></p></section>
+<section id="profiles" hidden><h2>Speed and numerical agreement</h2>
+<p>Each row compares two independent replays of the same saved update sequence. Follow either run name to W&amp;B. Every step, including warmup, matched its online record.</p>
+<div class="scroll"><table><thead><tr><th>Reference → trial</th><th>Step</th><th>Tokens/s</th><th>Gain</th><th>Faster steps</th><th>Max loss gap</th><th>First norm gap</th><th>Max norm gap</th></tr></thead><tbody id="profilerows"></tbody></table></div>
+<p class="fine">The step identifies the starting checkpoint. Timings exclude warmup. The absolute loss gap and relative gradient norm gap include warmup. Only the first gradients come from identical weights. <a href="data/profiles.csv" download>Download all settings and measurements</a></p></section>
 <section id="device" hidden><h2>What the 4090 used</h2>
 <p>These W&amp;B samples cover the full device during each run, including evaluations and saves. Peak device memory includes other applications and cached blocks. Peak tensor memory counts only PyTorch allocations in the training process.</p>
 <div class="scroll"><table><thead><tr><th>Run</th><th>GPU samples</th><th>Mean use</th><th>Median use</th><th>Peak device GiB</th><th>Peak tensor GiB</th><th>Peak °C</th><th>GPU kWh</th><th>Minutes covered</th></tr></thead><tbody id="devicerows"></tbody></table></div>
@@ -184,6 +188,12 @@ for(const r of report.replays||[]){
  el('replays').hidden=false;
  const arrow=(a,b,d=0)=>fmt(a,d)+' → '+fmt(b,d);
  el('replayrows').insertAdjacentHTML('beforeend',tr([link(r.url,r.replay),r.start+'–'+r.end,arrow(r.before,r.after),arrow(r.base_tps,r.replay_tps),pct(r.speedup),arrow(r.base_peak,r.replay_peak,2),arrow(r.base_reserved,r.replay_reserved,2)]));
+}
+for(const p of report.profiles||[]){
+ el('profiles').hidden=false;
+ const pair=link(p.base_url,p.base_name)+' → '+link(p.trial_url,p.trial_name);
+ const speed=fmt(p.base_aggregate_tps)+' → '+fmt(p.trial_aggregate_tps);
+ el('profilerows').insertAdjacentHTML('beforeend',tr([pair,fmt(p.step),speed,pct(p.speedup),p.faster_steps+' / '+p.measure,fmt(p.max_loss_gap,6),pct(p.first_relative_norm_gap),pct(p.max_relative_norm_gap)]));
 }
 if(report.devices?.length){
  el('device').hidden=false;

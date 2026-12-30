@@ -88,7 +88,13 @@ def test_display_only_like_for_like_microbatch_replays(tmp_path, monkeypatch):
     file = directory / "experiment.json"
     file.write_text(json.dumps(data))
     assert report.microbatch_replays()[0]["replay_tps"] == 101
-    for change in ({"micro": 4}, {"dynamic_muon": False}, {"varlen_capacity": 80}):
+    for change in (
+        {"micro": 4},
+        {"dynamic_muon": False},
+        {"varlen_capacity": 80},
+        {"route_kernel": True},
+        {"pack_projections": True},
+    ):
         file.write_text(json.dumps({**data, "replay": {**new, **change}}))
         assert not report.microbatch_replays()
 
@@ -147,3 +153,29 @@ def test_paired_replays_match_source_and_warmup():
         paired(left, {**right, "seconds": [1.0, 1.0]}, a, b)
     with pytest.raises(ValueError, match="cursor mismatch"):
         paired(left, right, [{**a[0], "progress/tokens": 1}, *a[1:]], b)
+
+
+def test_profile_table_requires_every_server_update(tmp_path, monkeypatch):
+    import json
+    from climb import report
+
+    monkeypatch.setattr(report, "ROOT", tmp_path)
+    directory = tmp_path / "audit" / "paired_replays"
+    directory.mkdir(parents=True)
+    record = dict(
+        reference={"name": "abc", "server_rows": 34},
+        candidate={"name": "xyz", "server_rows": 34},
+        changed=["pack_projections"],
+        warmup=4,
+        measure=30,
+    )
+    (directory / "local.json").write_text(json.dumps(record))
+    assert report.verified_profiles() == []
+    file = directory / "trial-online.json"
+    file.write_text(json.dumps(record))
+    (row,) = report.verified_profiles()
+    assert row["base_name"] == "abc" and row["trial_name"] == "xyz" and row["changed"] == "pack_projections"
+    record["reference"]["server_rows"] = 33
+    file.write_text(json.dumps(record))
+    with pytest.raises(ValueError, match="incomplete"):
+        report.verified_profiles()
