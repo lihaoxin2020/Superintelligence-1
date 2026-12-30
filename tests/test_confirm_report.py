@@ -84,3 +84,46 @@ def test_replay_receipts(tmp_path, monkeypatch):
     put(tmp_path / "runs" / "g08-gradient" / "complete.json", {})
     with pytest.raises(ValueError, match="stale gradient"):
         report.spike_rows()
+
+
+def test_passage_table_needs_verified_input_and_control(tmp_path, monkeypatch):
+    monkeypatch.setattr(report, "ROOT", tmp_path)
+    folder = tmp_path / "audit" / "continuation"
+    assert report.earlier_passages() == []
+    put(folder / "paired.json", {"paired": True})
+    fingerprint = digest(folder / "paired.json")
+    proof = dict(
+        selection=fingerprint,
+        matched_masks=True,
+        hashes={"fresh": "new", "repeat": "old"},
+        labels=90,
+        documents=10,
+    )
+    put(folder / "verified.json", proof)
+    for k, v in proof["hashes"].items():
+        put(tmp_path / "audit" / f"{k}-500000000-1337" / "summary.json", dict(sha256=v, labels=90))
+    rows = [dict(source=k, n=12, repeat=12, fresh=2) for k in ("all", "wiki")]
+    study = dict(source=fingerprint, width=64, stats=rows)
+    put(folder / "passages.json", study)
+    table = report.earlier_passages()
+    assert len(table) == 2 and table[0]["documents"] == 10 and table[0]["dataset"] == "All sources"
+    rows[1]["repeat"] = 11
+    put(folder / "passages.json", study)
+    with pytest.raises(ValueError, match="control"):
+        report.earlier_passages()
+
+
+def test_shortlist_requires_eligible_branches(tmp_path, monkeypatch):
+    monkeypatch.setattr(report, "ROOT", tmp_path)
+    assert report.specialist_records() == []
+    folder = tmp_path / "audit" / "shortlist"
+    rows = [dict(base="h", name=n, sha256=n, selected=True, eligible=True) for n in ("m", "s")]
+    for r in rows:
+        put(tmp_path / "runs" / r["name"] / "complete.json", dict(checkpoint_sha256=r["sha256"]))
+    plan = dict(rows=rows, selection={"science": "s", "math": "m"}, base="h")
+    put(folder / "h.json", plan)
+    assert report.specialist_records() == rows
+    rows[0]["eligible"] = False
+    put(folder / "h.json", plan)
+    with pytest.raises(ValueError, match="wrong specialists"):
+        report.specialist_records()

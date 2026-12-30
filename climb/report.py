@@ -13,6 +13,8 @@ FRIENDLY = {
     "baseline": "Document sampling",
     "quota": "Token quotas",
     "extended": "Longer pretraining",
+    "repeat": "H01 + repeated documents",
+    "fresh": "H01 + fresh documents",
     "curated": "Curated parent",
     "curated-clean": "Curated data",
     "baseline-shuffled": "Shuffled baseline",
@@ -132,7 +134,9 @@ def curve(folder):
         pack_projections=cfg.get("pack_projections", False),
         route_kernel=cfg.get("route_kernel", False),
         cooldown=cfg.get("cooldown", 0.1),
-        switch=None if cfg["recipe"].endswith("-shuffled") else int(cfg["tokens"] * 0.7),
+        switch=None
+        if cfg["recipe"].endswith("-shuffled") or cfg.get("initial")
+        else int(cfg["tokens"] * 0.7),
         seed=cfg["seed"],
         url=info["url"],
         train=train,
@@ -140,6 +144,9 @@ def curve(folder):
         tokens=rows[-1]["progress/tokens"],
         steps=rows[-1]["progress/step"],
         budget=cfg["tokens"],
+        parent=cfg.get("initial", {}).get("source"),
+        prior_tokens=cfg.get("initial", {}).get("tokens", 0),
+        lifetime_tokens=cfg.get("initial", {}).get("tokens", 0) + rows[-1]["progress/tokens"],
         updated=rows[-1]["utc"],
         labels=labels,
         allocated_gib=max(r["speed/peak_allocated_gib"] for r in rows),
@@ -257,6 +264,8 @@ def recipe_data():
         ("quota", 500_000_000),
         ("curated-clean", 500_000_000),
         ("extended", 2_500_000_000),
+        ("repeat", 500_000_000),
+        ("fresh", 500_000_000),
         ("quota", 125_000_000),
         ("curated-clean", 125_000_000),
     ]:
@@ -507,6 +516,63 @@ def ten_billion_plan(recipes):
     ):
         raise ValueError("proposed budget mismatch")
     return sorted(output, key=lambda r: -r["target"])
+
+
+def specialist_records():
+    rows = []
+    for path in sorted((ROOT / "audit" / "shortlist").glob("*.json")):
+        decision = read(path)
+        if decision["base"] != path.stem:
+            raise ValueError("wrong parent in selection record")
+        expected = {decision["selection"][field] for field in ("science", "math")}
+        selected = {r["name"] for r in decision["rows"] if r["selected"] and r["eligible"]}
+        if selected != expected or len(selected) != 2:
+            raise ValueError("wrong specialists selected")
+        for r in decision["rows"]:
+            if (
+                r["base"] != path.stem
+                or r["sha256"] != read(ROOT / "runs" / r["name"] / "complete.json")["checkpoint_sha256"]
+            ):
+                raise ValueError("changed specialist")
+            rows.append(r)
+    return rows
+
+
+def earlier_passages():
+    from climb.fetch import digest
+
+    folder = ROOT / "audit" / "continuation"
+    if not (folder / "verified.json").is_file() or not (folder / "passages.json").is_file():
+        return []
+    verification = read(folder / "verified.json")
+    audit = read(folder / "passages.json")
+    if (
+        verification["selection"] != digest(folder / "paired.json")
+        or audit["source"] != verification["selection"]
+        or not verification["matched_masks"]
+        or audit["width"] != 64
+    ):
+        raise ValueError("continuation plan changed")
+    for name, sha in verification["hashes"].items():
+        summary = read(ROOT / "audit" / f"{name}-500000000-1337" / "summary.json")
+        if sha != summary["sha256"] or summary["labels"] != verification["labels"]:
+            raise ValueError("continuation data changed")
+    records = audit["stats"]
+    if any(r["repeat"] != r["n"] or r["fresh"] > r["repeat"] for r in records):
+        raise ValueError("failed repeated passage control")
+    total = next(r for r in records if r["source"] == "all")
+    if any(sum(r[k] for r in records if r["source"] != "all") != total[k] for k in ("n", "fresh")):
+        raise ValueError("incorrect passage totals")
+    return [
+        dict(
+            dataset=SOURCES.get(r["source"], "All sources"),
+            documents=verification["documents"],
+            labels=verification["labels"],
+            width=audit["width"],
+            **r,
+        )
+        for r in records
+    ]
 
 
 def passages(recipes):
@@ -1016,6 +1082,8 @@ def assemble():
         recipes=recipes,
         plan_10b=ten_billion_plan(recipes),
         repetition=repeated,
+        earlier_passages=earlier_passages(),
+        specialists=specialist_records(),
         cross_source=transfers,
         experiments=experiments,
         effects=pair_records(),
@@ -1093,6 +1161,8 @@ def export(out):
         "recipes",
         "plan_10b",
         "repetition",
+        "earlier_passages",
+        "specialists",
         "cross_source",
         "replays",
         "profiles",

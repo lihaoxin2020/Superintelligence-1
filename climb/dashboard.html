@@ -79,6 +79,10 @@ footer{margin-top:44px;border-top:1px solid var(--border);padding-top:13px}
 <div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>Training loss</th><th>Gradient norm</th><th>Median norm</th><th>Multiple</th><th>Rank by norm</th></tr></thead><tbody id="batchrows"></tbody></table></div>
 <div class="scroll" id="gradienttable"><table><thead><tr><th>Replay · W&amp;B</th><th>Weights at step</th><th>Labels in document</th><th>Full norm</th><th>Document</th><th>Others</th><th>Others rescaled</th><th>Sum error</th></tr></thead><tbody id="gradientrows"></tbody></table></div>
 <p class="fine">Ranks and medians use 3,315 updates after step 500, before gradient clipping. We flagged 821 and 1,206 in four runs, then checked the two new runs. Other steps provide context. The replay assigns labels to the largest document or to the rest, keeping every input unchanged. Rescaling uses the remaining label count. Error measures how far the vector sum is from the full gradient relative to its norm. <a href="data/spikes.csv" download>Training batches</a> <span id="attributionlink">· <a href="data/attributions.csv" download>Replays</a></span></p></section>
+<section id="specialists" hidden><div class="info"><h2>Choosing two specialists from one parent</h2><select aria-label="Parent model" id="branchbase"></select></div>
+<p>Each row starts from the same parent. Science selection favors less text loss within one point of the best accuracy. Math selection uses OpenMath, with GSM8K development as a tiebreaker. Timing and replication runs remain visible.</p>
+<div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>Science</th><th>GSM8K dev</th><th>OpenMath</th><th>Text change</th><th>Extra input</th><th>Labels</th><th>Minutes</th><th>Use</th></tr></thead><tbody id="specialistrows"></tbody></table></div>
+<p class="fine">Minutes and positions sum across fitted stages beyond the parent. Input counts exclude replay and generation. Each pair of branches is evaluated separately before combination. <a href="data/specialists.csv" download>Staged costs, lineage and exclusions</a></p></section>
 <section id="joint" hidden><h2>Keeping science and math in one model</h2>
 <p>Each checkpoint starts with the math specialist and adds a fraction of the change learned by the science specialist from the same parent. The deficit is the larger of the two accuracy drops from the respective specialists on science and OpenMath development questions. Gains have zero deficit.</p>
 <div class="scroll"><table><thead><tr><th>Model · W&amp;B</th><th>Parent</th><th>Science weight</th><th>Science</th><th>GSM8K dev</th><th>OpenMath</th><th>Deficit in points</th><th>Text loss change</th><th>Choice</th></tr></thead><tbody id="jointrows"></tbody></table></div>
@@ -138,6 +142,10 @@ footer{margin-top:44px;border-top:1px solid var(--border);padding-top:13px}
 <section id="data"><div class="info"><h2>Where 500M tokens went</h2><button id="toggle">Show all 15 sources</button></div>
 <p>The source sampler chooses whole documents. A long paper therefore consumes more of the budget than a short lesson. The bars show realized token shares in the first run. The marks show the nominal document shares, weighted by each phase’s token budget.</p>
 <div id="bars"></div><p class="fine">Hover over a source to see its mean length and the middle 95% of simulated token shares across 256 shuffled draws from these pools.</p></section>
+<section id="freshpassages" hidden><h2>How new is a fresh document?</h2>
+<p id="passagecounts"></p>
+<div class="scroll"><table><thead><tr><th>Source</th><th>Samples</th><th>Found in H01 · repeated</th><th>Found in H01 · fresh</th><th>Fresh match rate</th><th>95% interval</th></tr></thead><tbody id="passagerows"></tbody></table></div>
+<p class="fine">Each sample contains 64 consecutive tokens from inside one document. Both files use identical sample positions. The interval covers sampling error for this file. A common code fragment or sentence can occur in unrelated documents. <a href="data/earlier_passages.csv" download>Passage counts and intervals</a></p></section>
 <section id="recipes" hidden><div class="info"><h2>Training data by source</h2>
 <select aria-label="Choose a training stream" id="recipe"></select></div>
 <p>Each column shows the fraction of input positions in that phase or in the full stream. The first phase covers 70% of positions. Dataset links open the pinned source. A prepared stream may still be waiting for training.</p>
@@ -196,6 +204,7 @@ const presets=[
  ['Architecture',r=>/^[bde]01$/.test(idFor(r))],
  ['Learning rates · 125M',r=>r.budget===125000000],
  ['Confirmation · 500M',r=>r.budget===500000000&&(/^g/.test(r.name)||/^[bd]01$/.test(idFor(r)))],
+ ['Continue from H01',r=>r.prior_tokens>0],
  ['Longer pretraining',r=>r.budget>500000000||(/^g/.test(r.name)&&r.budget===500000000)],
 ].map(([label,match])=>[label,runs.filter(match)]).filter(([label,group])=>group.length&&(
  label!=='Confirmation · 500M'||group.some(r=>r.name.startsWith('g'))
@@ -212,7 +221,7 @@ el('preset').value=first?.[0]||'';
 const colors=new Map();
 for(const r of runs){
  const id=idFor(r);
- const preferred={a01:0,b01:1,c01:2,d01:3,e01:4,f01:5,a02:4,b02:6,c02:7,h01:2,i01:4}[id];
+ const preferred={a01:0,b01:1,c01:2,d01:3,e01:4,f01:5,a02:4,b02:6,c02:7,h01:2,i01:4,j01:5,j02:0}[id];
  const group=runs.filter(s=>s.budget===r.budget&&s.name.startsWith('g'));
  const next= r.budget===500000000?[0,5,6,4,7]:[0,1,2,3,5,4,6,7];
  colors.set(r.name,C[preferred??next[group.indexOf(r)]??(runs.indexOf(r)%C.length)]);
@@ -228,13 +237,13 @@ el('clear').onclick=()=>{el('preset').value='';choose([])};
 const stamp=report.generated||runs.map(x=>x.updated).sort().at(-1);
 el('stamp').textContent='Snapshot · '+(stamp||'').slice(0,16).replace('T',' ')+' UTC';
 const complete=runs.filter(x=>x.complete);
-const best=complete.filter(x=>x.budget===500000000 && x.val.length).map(x=>x.val.at(-1).mean);
+const best=complete.filter(x=>x.budget===500000000 && !x.prior_tokens && x.val.length).map(x=>x.val.at(-1).mean);
 const total=runs.reduce((t,r)=>t+r.tokens,0);
-el('kpis').innerHTML=[[fmt(total/1e6,1)+'M','Pretraining tokens'],[complete.length+' / '+runs.length,'Runs finished'],[best.length?fmt(Math.min(...best),3):'In progress','Best 500M loss'],[fmt(report.reference.mean,3),'Released model mean']].map(([v,l])=>'<div class="kpi"><strong>'+v+'</strong><span>'+l+'</span></div>').join('');
+el('kpis').innerHTML=[[fmt(total/1e6,1)+'M','Pretraining tokens'],[complete.length+' / '+runs.length,'Runs finished'],[best.length?fmt(Math.min(...best),3):'In progress','Best 500M from scratch'],[fmt(report.reference.mean,3),'Released model mean']].map(([v,l])=>'<div class="kpi"><strong>'+v+'</strong><span>'+l+'</span></div>').join('');
 runs.forEach((r,i)=>{
  const label=document.createElement('label'), b=document.createElement('input');b.type='checkbox';b.checked=marked.has(r.name);b.style.accentColor=colors.get(r.name);
  b.onchange=()=>{el('preset').value='';if(b.checked)marked.add(r.name);else marked.delete(r.name);curve()};label.append(b,document.createTextNode(r.name.split('-')[0].toUpperCase()+' · '+r.label+(r.budget===125000000||r.lr!==.0006||r.muon_lr!==.0006?' ('+r.lr+' / '+r.muon_lr+')':'')+(r.seed===1337?'':' · seed '+r.seed)));el('legend').append(label);
- el('runs').insertAdjacentHTML('beforeend',tr(['<i class="dots" style="background:'+colors.get(r.name)+'"></i>'+link(r.url,r.name),fmt(r.tokens/1e6,1)+'M',fmt(r.steps),fmt(r.train_seconds/60,1),r.val.length?fmt(r.val.at(-1).mean,4):'—',fmt(r.tps/1000,1)+'k/s',fmt(r.allocated_gib,2),r.seed]));
+ el('runs').insertAdjacentHTML('beforeend',tr(['<i class="dots" style="background:'+colors.get(r.name)+'"></i>'+link(r.url,r.name),(r.prior_tokens?'+':'')+fmt(r.tokens/1e6,1)+'M',fmt(r.steps),fmt(r.train_seconds/60,1),r.val.length?fmt(r.val.at(-1).mean,4):'—',fmt(r.tps/1000,1)+'k/s',fmt(r.allocated_gib,2),r.seed]));
 });
 function curve(){
  const svg=el('chart'), key=el('metric').value, ref=report.reference[key], timed=el('axis').value!=='tokens', loop=el('axis').value==='loop';
@@ -292,6 +301,12 @@ function bars(){
  el('toggle').textContent=expanded?'Show largest changes':'Show all 15 sources';
 }
 el('toggle').onclick=()=>{expanded=!expanded;bars()};bars();el('data').hidden=!report.shares.length;
+if(report.earlier_passages?.length){
+ el('freshpassages').hidden=false;
+ const r=report.earlier_passages[0];
+ el('passagecounts').textContent='We paired '+fmt(r.documents)+' whole documents by source and exact token length. The first file repeats documents in H01. The second contains different documents. Each file has 500M positions and the same '+fmt(r.labels)+' training labels. Both continuation runs start from H01’s 2.5B checkpoint. The chart and training table count only the additional positions for each run.';
+ for(const row of report.earlier_passages)el('passagerows').insertAdjacentHTML('beforeend',tr([esc(row.dataset),fmt(row.n),fmt(row.repeat),fmt(row.fresh),pct(row.share),pct(row.low)+' to '+pct(row.high)]));
+}
 if(report.recipes?.length){
  el('recipes').hidden=false;
  const choices=new Map(report.recipes.map(r=>[r.stream,r.label]));
@@ -334,6 +349,18 @@ if(report.rate_pilots?.length){
   const byDomain=['wikitext','fineweb_edu','finemath','stackv2_edu'].map(d=>fmt(value(d).delta,4));
   el('raterows').insertAdjacentHTML('beforeend',tr([label,fmt(v.delta,4),fmt(v.low,4)+' to '+fmt(v.high,4),...byDomain]));
  }
+}
+if(report.specialists?.length){
+ el('specialists').hidden=false;
+ const pickBase=el('branchbase');
+ for(const value of new Set(report.specialists.map(r=>r.base)))pickBase.add(new Option(value,value));
+ const refresh=()=>{
+  const rows=report.specialists.filter(r=>r.base===pickBase.value);
+  const percentage=v=>v==null?'—':pct(v);
+  el('specialistrows').innerHTML=rows.map(r=>tr([link(r.url,r.name),percentage(r.science),percentage(r.gsm),percentage(r.proxy),fmt(r.text_delta,4),fmt(r.tokens),fmt(r.labels),fmt(r.active_s/60,1),r.selected?'<strong>Selected</strong>':esc(r.excluded||'Candidate')])).join('');
+ };
+ pickBase.onchange=refresh;
+ refresh();
 }
 if(report.confirmed?.length){
  el('confirmation').hidden=false;
