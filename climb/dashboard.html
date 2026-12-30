@@ -251,7 +251,7 @@ const presets=[
  ['Learning rates · 125M',r=>r.budget===125000000],
  ['Confirmation · 500M',r=>r.budget===500000000&&(/^g/.test(r.name)||/^[bd]01$/.test(idFor(r)))],
  ['Continue from H01',r=>r.prior_tokens>0],
- ['Longer pretraining',r=>r.budget>500000000||(/^g/.test(r.name)&&r.budget===500000000)],
+ ['Longer pretraining',r=>r.budget>500000000||['g08','g09','k01'].includes(idFor(r))],
 ].map(([label,match])=>[label,runs.filter(match)]).filter(([label,group])=>group.length&&(
  label!=='Confirmation · 500M'||group.some(r=>r.name.startsWith('g'))
 )).filter(([label,group])=>label!=='Longer pretraining'||group.some(r=>r.budget>500000000))
@@ -267,7 +267,7 @@ el('preset').value=first?.[0]||'';
 const colors=new Map();
 for(const r of runs){
  const id=idFor(r);
- const preferred={a01:0,b01:1,c01:2,d01:3,e01:4,f01:5,a02:4,b02:6,c02:7,h01:2,i01:4,j01:5,j02:0}[id];
+ const preferred={a01:0,b01:1,c01:2,d01:3,e01:4,f01:5,a02:4,b02:6,c02:7,h01:2,i01:4,j01:5,j02:0,k01:3}[id];
  const group=runs.filter(s=>s.budget===r.budget&&s.name.startsWith('g'));
  const next= r.budget===500000000?[0,5,6,4,7]:[0,1,2,3,5,4,6,7];
  colors.set(r.name,C[preferred??next[group.indexOf(r)]??(runs.indexOf(r)%C.length)]);

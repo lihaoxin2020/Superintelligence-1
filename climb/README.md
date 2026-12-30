@@ -929,3 +929,16 @@ CUDA_VISIBLE_DEVICES='' python -m climb.near_science --verify
 The first command can use cached teaching data. The second starts from the source files. The audit compares only the question and supporting text on the held-out side. Both passes must produce the same training digests and flagged item indices. See the [sensitivity plan](DOWNSTREAM.md#similar-science-questions-and-passages).
 
 After the complete frozen comparison, `python -m climb.scoreboard` also reports the paired results after dropping the common set of detected overlaps. The dashboard's final sample selector switches between the full comparison and these secondary estimates for both challengers. The corresponding columns in `data/final_tests.csv` begin with `filtered_`. The main table always includes the entire evaluation set.
+
+### Holding the data proportions fixed at 500M
+
+K01 uses the same architecture and training schedule as G09, with one fifth of the realized H01 tokens in each source and phase. Run these commands after packing H01 and preparing the protected prompts. The commands leave both sets of original source pools in place.
+
+```bash
+CUDA_VISIBLE_DEVICES="" python -m climb.long_mix --tokens 500000000
+CUDA_VISIBLE_DEVICES="" python -m climb.spans --widths 16 32 64 --streams extended-500000000-1337
+CUDA_VISIBLE_DEVICES="" python -m climb.reproduce --screen --matched
+python -m climb.pretrain --name k01-mix-73m-500m --tokens 500000000 --recipe extended --group scale --micro 16 --dynamic-muon --pack-projections --save-every 250 --eval-every 500 --lr 0.0048 --muon-lr 0.0024 --attn-res-blocks 5 --route-kernel --cooldown 0.1
+```
+
+The matched verification includes the checks in `--extended`. With `--rebuild` it also repacks the 500M file in the isolated build. Use both extended streams in addition to the three pilot streams when checking K01's paired sensitivity. For example, use `--clean --extra-stream extended-2500000000-1337 --extra-stream extended-500000000-1337` for the development questions. Use `--streams baseline-500000000-1337 quota-500000000-1337 curated-clean-500000000-1337 extended-2500000000-1337 extended-500000000-1337` for text loss. [The plan](PROTOCOL.md#matching-the-extended-recipe-at-500m) specifies the development comparisons with G09 and H01.

@@ -57,3 +57,37 @@ def test_sensitivity_checks_audit_identity(tmp_path, monkeypatch):
         paired.audit_folder("../extra")
     record.write_text('{"sha256":"current"}')
     assert paired.audit_folder("extra") == audit
+
+
+def test_matched_phase_quotas_and_data_pool_identity():
+    from climb.mix import quotas
+    from climb.reproduce import check_scale
+
+    def meta(total):
+        first = 7 * total // 10
+        return dict(
+            recipe="extended",
+            seed=1337,
+            total_tokens=total,
+            pools={key: key for key in requirements(total)},
+            phases=[
+                dict(tokens=n, realized=quotas(w, n))
+                for w, n in zip(SCHEDULE, (first, total - first), strict=True)
+            ],
+        )
+
+    short, long = meta(500_000_000), meta(2_500_000_000)
+    check_scale(short, long)
+    short["pools"]["wiki"] = "changed"
+    with pytest.raises(ValueError, match="data pools"):
+        check_scale(short, long)
+    short["pools"]["wiki"] = "wiki"
+    # Preserve both phases' totals and each source's total. Only the timing differs.
+    for phase, delta in zip(short["phases"], (1, -1), strict=True):
+        phase["realized"]["wiki"] += delta
+        phase["realized"]["cosmo2"] -= delta
+    with pytest.raises(ValueError, match="source quotas"):
+        check_scale(short, long)
+    short["phases"][0]["tokens"] -= 1
+    with pytest.raises(ValueError, match="phase totals"):
+        check_scale(short, long)

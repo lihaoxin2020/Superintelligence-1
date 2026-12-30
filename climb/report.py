@@ -12,7 +12,7 @@ DOMAINS = ("mean", "wikitext", "fineweb_edu", "finemath", "stackv2_edu")
 FRIENDLY = {
     "baseline": "Document sampling",
     "quota": "Token quotas",
-    "extended": "Longer pretraining",
+    "extended": "19-source mix",
     "repeat": "H01 + repeated documents",
     "fresh": "H01 + fresh documents",
     "curated": "Curated parent",
@@ -263,6 +263,7 @@ def recipe_data():
         ("baseline", 500_000_000),
         ("quota", 500_000_000),
         ("curated-clean", 500_000_000),
+        ("extended", 500_000_000),
         ("extended", 2_500_000_000),
         ("repeat", 500_000_000),
         ("fresh", 500_000_000),
