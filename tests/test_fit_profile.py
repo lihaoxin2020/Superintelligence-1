@@ -39,6 +39,19 @@ def test_compare_timed_prefix():
     assert result["reference"]["aggregate_tps"] == 50
     assert result["candidate"]["labels_per_s"] == pytest.approx(56.25)
     assert result["changed"] == ["loss_kernel"]
+    assert result["reference"]["total_seconds"] == 33
+    assert result["candidate"]["total_seconds"] == pytest.approx(42.6)
+    assert result["candidate"]["warmup_seconds"] == 41
+    assert result["saved_per_step"] == pytest.approx(0.2)
+    assert result["estimated_break_even"] == pytest.approx(51)
+    b[1][0]["speed/step_s"] = 3
+    assert paired(a, b, 1)["estimated_break_even"] is None
+    b[1][0]["speed/step_s"] = 41
+    b[1][1]["speed/step_s"] = 3
+    assert paired(a, b, 1)["estimated_break_even"] is None
+    b[1][1]["speed/step_s"] = float("nan")
+    with pytest.raises(ValueError, match="step time"):
+        paired(a, b, 1)
 
 
 def test_detect_different_work():

@@ -70,11 +70,17 @@ def paired(a, b, warmup):
             ensure(r[k] == s[k], f"mismatch on {k}")
     durations = []
     for meta, records, settings in ((left, rows, cfg), (right, more, trial)):
-        times = np.array([r["speed/step_s"] for r in records[warmup:]])
+        all_times = np.array([r["speed/step_s"] for r in records], dtype=np.float64)
+        ensure(np.isfinite(all_times).all() and (all_times > 0).all(), "invalid step time")
+        times = all_times[warmup:]
         durations.append(times)
         n = records[-1]["progress/tokens"] - records[warmup - 1]["progress/tokens"]
         m = records[-1]["progress/labels"] - records[warmup - 1]["progress/labels"]
         meta.update(
+            first_seconds=float(all_times[0]),
+            warmup_seconds=float(all_times[:warmup].sum()),
+            timed_seconds=float(times.sum()),
+            total_seconds=float(all_times.sum()),
             aggregate_tps=float(n / times.sum()),
             median_step_s=float(np.median(times)),
             labels_per_s=float(m / times.sum()),
@@ -86,7 +92,13 @@ def paired(a, b, warmup):
     grads = np.array(
         [abs(y["optim/grad_norm"] / x["optim/grad_norm"] - 1) for x, y in zip(rows, more, strict=True)]
     )
+    # Estimate only when steady savings can offset an initial timing penalty.
+    saving = (left["timed_seconds"] - right["timed_seconds"]) / len(durations[0])
+    penalty = right["warmup_seconds"] - left["warmup_seconds"]
     return dict(
+        saved_per_step=saving,
+        warmup_penalty=penalty,
+        estimated_break_even=warmup + penalty / saving if saving > 0 and penalty > 0 else None,
         parent=cfg["initial"]["source"],
         checkpoint=cfg["initial"]["sha256"],
         method=cfg["method"],
