@@ -1146,6 +1146,26 @@ def ten_billion_plan(recipes):
     return sorted(output, key=lambda r: -r["target"])
 
 
+def reading_records():
+    path = ROOT / "audit" / "reading-comparison.json"
+    if not path.is_file():
+        return []
+    from climb import reading
+
+    receipt = read(path)
+    plan = reading.plan()
+    if plan != receipt["plan"] or receipt["limit"] != 0.05:
+        raise ValueError("reading plan changed")
+    rows = receipt["rows"]
+    for row in rows:
+        checkpoint = read(ROOT / "runs" / row["name"] / "complete.json")
+        if checkpoint["checkpoint_sha256"] != row["sha256"]:
+            raise ValueError("reading model changed")
+    if reading.select(rows, plan) != rows:
+        raise ValueError("reading decision changed")
+    return rows
+
+
 def official_scores():
     from climb.fetch import digest
 
@@ -1891,6 +1911,7 @@ def assemble():
         effects=effects,
         near_questions=near_questions(),
         fits=fits,
+        reading=reading_records(),
         joint=[row for file in sorted((ROOT / "audit" / "joint").glob("*.json")) for row in read(file)],
         evidence=support,
         evidence_effects=support_effects,
@@ -1936,6 +1957,7 @@ def export(out):
         "near_questions",
         "fits",
         "joint",
+        "reading",
         "evidence",
         "evidence_effects",
         "rollouts",

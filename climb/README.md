@@ -1259,3 +1259,25 @@ Apply the [decision rule](DOWNSTREAM.md#how-strong-should-the-reading-penalty-be
 | h-retain-005 | 0.005 |
 
 Evaluate each on both math development sets, science development and the four text domains. Use the large unpenalized fit as the reference. Run `CUDA_VISIBLE_DEVICES='' python -m climb.arithmetic_retention expanded --weaker` after verification. This checks the previously selected winner, histories and input hashes and requires identical replay settings. The `arithmetic_retention.csv` table includes all four coefficients once the checks pass.
+
+### A combined model with a limit on text perplexity
+
+This is the [separate development study](DOWNSTREAM.md#can-one-checkpoint-keep-its-ordinary-reading-ability) with H01. Use it only after freezing the official choices and checking the four arithmetic penalties. It reads the selection receipt and ignores all test scores.
+
+Run `CUDA_VISIBLE_DEVICES='' python -m climb.reading`. If `reuse` is true, the three main combinations already answer this question. Otherwise, use the returned `science` and `math` identifiers as `SCI` and `MATH` and run these development evaluations.
+
+```bash
+base=h01-mix-73m-2500m
+for w in 25 50 75
+do
+  name="reading-joint$w"
+  CUDA_VISIBLE_DEVICES='' python -m climb.blend --name "$name" --base "$base" \
+    --component "${SCI}=0.$w" --component "${MATH}=1"
+  python -m climb.choices --source "$name" --suite dev
+  python -m climb.math_eval --source "$name" --suite dev
+  python -m climb.math_eval --source "$name" --suite proxy
+  python -m climb.paired text "$base" "$name"
+done
+```
+
+Verify the three blends using `climb.verify_blend --online` and their nine evaluations using `climb.verify_eval --online`. Run `CUDA_VISIBLE_DEVICES='' python -m climb.reading --check` whether or not you reused the original combinations. This checks the frozen development choices and writes a separate `audit/reading-comparison.json`. Never write these combinations to the primary `climb.joint` selection. If all three exceed the limit the report contains no winner.
