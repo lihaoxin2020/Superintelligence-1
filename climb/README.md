@@ -794,6 +794,8 @@ The scan produces row IDs and template hashes in `$SI_ROOT/practice/decimal-scan
 
 For a separate continuation use `tiny_decimal_plain` and `tiny_integer_plain`, or the corresponding `_named` versions, according to the earlier development result. The two matched runs start from the same parent. After their online math evaluations are verified, run `python -m climb.decimal_scores h-integer h-decimal`. The diagnostic partitions the development questions by written quantity markers. A match can reflect wording, for instance “quarter” in a time expression. It does not mean that solving the question requires decimal arithmetic. The interaction is the accuracy difference on prompts with markers minus that on all other prompts. The intervals resample questions within each subset.
 
+After the unfiltered comparison, run `python -m climb.decimal_scores h-integer h-decimal --exclude-similar` to repeat the analysis with the same question IDs excluded as in the other math sensitivity checks. This second breakdown was added after inspecting the first results. The export checks the identity of both model evaluations, the group definition, and the screening receipt. Read the `filtered` column of `fractions.csv` before comparing counts.
+
 ### How training sequences share an update
 
 The optional `--transpose-rows` setting changes which 64 sequences arrive in the same update. It never splits a sequence or changes its last label. It uses complete groups of 64 updates within one data phase and the constant part of the learning-rate schedule. Each optimizer update still sees 131,072 input positions except for the common partial update at the end.

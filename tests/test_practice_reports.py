@@ -53,7 +53,7 @@ def test_number_export_checks_every_cell_and_paired_decision(tmp_path, monkeypat
 def test_fraction_export_distinguishes_model_names_and_scores(tmp_path, monkeypatch):
     monkeypatch.setattr(report, "ROOT", tmp_path)
     assert report.fraction_records() == []
-    item = dict(reference="a", candidate="b", seed=123, reps=100, inputs={}, results={})
+    item = dict(reference="a", candidate="b", seed=123, reps=100, inputs={}, results={}, pattern="quarter")
     for suite, task, n in (("dev", "gsm8k-dev", 512), ("proxy", "openmath-proxy", 1024)):
         item["inputs"][task] = [
             fixture(tmp_path / "runs" / f"{k}-math-{suite}", task + ".json", []) for k in ("a", "b")
@@ -66,6 +66,20 @@ def test_fraction_export_distinguishes_model_names_and_scores(tmp_path, monkeypa
     fixture(tmp_path / "audit" / "fractions", "b-vs-a.json", item)
     rows = report.fraction_records()
     assert len(rows) == 6 and rows[0]["reference_name"] == "a" and rows[0]["reference"] == 0.1
+    audit = dict(
+        totals={"gsm8k-dev": 512, "openmath-proxy": 1024},
+        excluded={"gsm8k-dev": [7], "openmath-proxy": [5]},
+    )
+    assert not rows[0]["filtered"]
+    item["screen"] = fixture(tmp_path / "audit", "near-math.json", audit)
+    for result in item["results"].values():
+        result["mentioned"]["n"] = 99
+    fixture(tmp_path / "audit" / "fractions-filtered", "b-vs-a.json", item)
+    both = report.fraction_records()
+    assert len(both) == 12 and both[6]["filtered"] and both[6]["n"] == 99
+    fixture(tmp_path / "audit", "near-math.json", {})
+    with pytest.raises(ValueError, match="screening"):
+        report.fraction_records()
     fixture(tmp_path / "runs" / "a-math-dev", "gsm8k-dev.json", [0])
     with pytest.raises(ValueError, match="changed"):
         report.fraction_records()

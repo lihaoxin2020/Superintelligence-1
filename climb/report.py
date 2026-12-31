@@ -443,8 +443,19 @@ def fraction_records():
     from climb.fetch import digest
 
     rows = []
-    for path in sorted((ROOT / "audit" / "fractions").glob("*.json")):
+    paths = sorted((ROOT / "audit" / "fractions").glob("*.json"))
+    for path in paths + sorted((ROOT / "audit" / "fractions-filtered").glob("*.json")):
         report = read(path)
+        filtered = path.parent.name == "fractions-filtered"
+        if filtered:
+            screen = ROOT / "audit" / "near-math.json"
+            if digest(screen) != report.get("screen"):
+                raise ValueError("changed screening populations")
+            audit = read(screen)
+            original = read(ROOT / "audit" / "fractions" / path.name)
+            for key in ("reference", "candidate", "pattern", "inputs", "seed", "reps"):
+                if report[key] != original[key]:
+                    raise ValueError("inconsistent fraction comparison")
         models = [report[k] for k in ("reference", "candidate")]
         for suite, task, n in (("dev", "gsm8k-dev", 512), ("proxy", "openmath-proxy", 1024)):
             sources = [ROOT / "runs" / (m + "-math-" + suite) for m in models]
@@ -452,6 +463,11 @@ def fraction_records():
             if hashes != report["inputs"][task]:
                 raise ValueError("changed fraction evaluation")
             result = report["results"][task]
+            if filtered:
+                ids = audit["excluded"][task]
+                if audit["totals"][task] != n or len(ids) != len(set(ids)) or not set(ids) <= set(range(n)):
+                    raise ValueError("invalid fraction exclusions")
+                n -= len(ids)
             if (
                 set(result) != {"mentioned", "other", "interaction"}
                 or result["mentioned"]["n"] + result["other"]["n"] != n
@@ -463,6 +479,7 @@ def fraction_records():
                         reference_name=models[0],
                         candidate_name=models[1],
                         task=task,
+                        filtered=filtered,
                         group=group,
                         seed=report["seed"],
                         reps=report["reps"],
