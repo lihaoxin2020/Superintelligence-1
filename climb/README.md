@@ -1,6 +1,6 @@
 # Climbing below 100M
 
-A single-GPU pretraining experiment built on [Superintelligence-1 at cd0e9bb](https://github.com/CyberTofue/Superintelligence-1/tree/cd0e9bb6bffad345aae6ae4706d60a5a46ff9880). The original entry points are preserved. Use this directory's module commands for the 500M pilot. The upstream main.py launches the larger multi-stage pipeline.
+A single-GPU pretraining experiment built on [Superintelligence-1 at cd0e9bb](https://github.com/CyberTofue/Superintelligence-1/tree/cd0e9bb6bffad345aae6ae4706d60a5a46ff9880). The original entry points are preserved. Follow the [two-run 500M pilot](PILOT.md) for the exact commands, expected stream hashes and measurements. The upstream main.py launches the larger multi-stage pipeline.
 
 ## Target
 

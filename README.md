@@ -1,5 +1,5 @@
 ﻿> **Independent 73M single-GPU experiments**
-> For the RTX 4090 pilot, see [training and evaluation](climb/README.md) and the [comparison protocol](climb/PROTOCOL.md). Each matched pretraining run uses 500M tokens. The original model description and published benchmark claims follow below.
+> Start with the [RTX 4090 pilot](climb/PILOT.md). The [training and evaluation guide](climb/README.md) and [comparison protocol](climb/PROTOCOL.md) cover the rest of the experiments. Each matched pretraining run uses 500M tokens. The original model description and published benchmark claims follow below.
 
 <p align="center">
   <picture>
