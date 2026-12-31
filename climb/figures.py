@@ -730,6 +730,71 @@ def horizon_figure(data, out):
     figure.save(out / "cooldown.svg")
 
 
+def retention_chart(data, out):
+    rows = data.get("science_retention", [])
+    if len(rows) != 4:
+        return
+    f = Figure(
+        532,
+        "Can we teach science without losing ground on text?",
+        "Each pair starts from the same weights and has the same 729 updates on 27,183 questions.",
+    )
+    for x, heading in (
+        (42, "Science training"),
+        (289, "Science gain"),
+        (626, "Text loss increase"),
+        (1036, "Training"),
+    ):
+        f.text(x, 139, heading, 19, INK, 650, "end" if x == 1036 else "start")
+    f.text(289, 163, "Percentage points   ·   higher is better", 15)
+    f.text(626, 163, "Nats per token   ·   lower is better", 15)
+    f.text(1036, 163, "Seconds", 15, anchor="end")
+    centers = [236, 280, 352, 396]
+    for i, (r, y) in enumerate(zip(rows, centers, strict=True)):
+        if i == 2:
+            f.line(42, 316, 267, 316)
+        accent = COLORS[2] if r["kl"] else COLORS[0]
+        name = "Release" if r["parent"] == "released" else "H01"
+        label = name + (" + retention" if r["kl"] else " + ranking only")
+        f.text(42, y + 6, label, 18, accent, 600)
+        f.text(1036, y + 6, f"{r['seconds']:.0f}", 18, INK, 600, "end")
+    for key, left, right, minimum, digits in (("science_pp", 289, 490, 12, 2), ("text", 626, 827, 0.15, 3)):
+        lo = min(0, min(r[key + "_low"] for r in rows))
+        hi = max(minimum, max(r[key + "_high"] for r in rows))
+
+        def x(v):
+            return left + (v - lo) / (hi - lo) * (right - left)
+
+        for tick in (lo, (lo + hi) / 2, hi):
+            f.line(x(tick), 203, x(tick), 415)
+            label = f"{tick:g}" if key == "science_pp" else f"{tick:.3f}"
+            f.text(x(tick), 194, label, 15, anchor="middle")
+        for y, r in zip(centers, rows, strict=True):
+            v = r[key + "_delta"]
+            low, high = (r[key + "_" + side] for side in ("low", "high"))
+            accent = COLORS[2] if r["kl"] else COLORS[0]
+            f.line(x(0), y, x(v), y, accent, 8)
+            f.line(x(low), y, x(high), y, INK, 2)
+            for t in (low, high):
+                f.line(x(t), y - 6, x(t), y + 6, INK, 1.8)
+            f.dot(x(v), y, accent, 5)
+            f.text(right + 87, y + 6, f"{v:+.{digits}f}", 18, accent, 650, "end")
+    f.line(42, 434, 1036, 434)
+    f.text(
+        42,
+        462,
+        "Retention adds a penalty for changing the starting model’s predictions on sampled training text.",
+        17,
+    )
+    f.text(
+        42,
+        489,
+        "Whiskers give paired 95% intervals on development questions and text windows. Time excludes evaluation.",
+        17,
+    )
+    f.save(out / "retention.svg")
+
+
 def intervention_chart(data, out):
     rows = data.get("interventions", [])
     if not rows:
@@ -1127,6 +1192,7 @@ def export(out):
         trajectory,
         continuation_chart,
         intervention_chart,
+        retention_chart,
         final_intervals,
     ):
         chart(data, out)

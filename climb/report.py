@@ -315,6 +315,69 @@ def recipe_data():
     return records
 
 
+def science_retention(fits, effects, ledger):
+    """Matched science updates with and without replay, each compared to its own parent."""
+    verified = {r["name"]: r["checkpoint"] for r in ledger if r["status"] == "matched"}
+    observed = {r["name"]: r for r in fits if verified.get(r["name"]) == r["checkpoint"]}
+    direct = {
+        (r["reference"], r["candidate"], r["measure"], r["metric"]): r
+        for r in effects
+        if not r["clean"] and not r.get("filter") and not r.get("streams")
+    }
+    results = []
+    for parent, ordinary, kept in (
+        ("released", "r01-science", "r02-science"),
+        ("h01-mix-73m-2500m", "h01-science", "h01-science-retain"),
+    ):
+        if any(k not in observed for k in (ordinary, kept)):
+            continue
+        a, b = observed[ordinary], observed[kept]
+        same = (
+            "source",
+            "method",
+            "lr",
+            "pools",
+            "epochs",
+            "parameters",
+            "steps",
+            "positions",
+            "examples",
+            "labels",
+            "route_kernel",
+        )
+        if any(a[k] != b[k] for k in same) or a["method"] != "science":
+            raise ValueError("unmatched science training")
+        if a["retain_kl"] or a["replay_positions"] or a["replay_targets"] or b["retain_kl"] != 2:
+            raise ValueError("wrong science retention arms")
+        if b["replay_positions"] != 2048 * b["steps"] or b["replay_targets"] != 256 * b["steps"]:
+            raise ValueError("wrong retention budget")
+        pair = []
+        for k, run in ((ordinary, a), (kept, b)):
+            text = direct.get((parent, k, "text", "mean"))
+            dev = direct.get((parent + "-dev", k + "-dev", "dev", "science"))
+            if text is None or dev is None:
+                break
+            row = dict(
+                parent=parent,
+                name=k,
+                kl=run["retain_kl"],
+                seconds=run["train_seconds"],
+                steps=run["steps"],
+                examples=run["examples"],
+                replay_positions=run["replay_positions"],
+                replay_targets=run["replay_targets"],
+            )
+            for key, scale, record in (("text", 1, text), ("science_pp", 100, dev)):
+                for field in ("base", "value", "delta", "low", "high"):
+                    row[key + "_" + field] = scale * record[field]
+            pair.append(row)
+        if len(pair) == 2:
+            if any(pair[0][k] != pair[1][k] for k in ("text_base", "science_pp_base")):
+                raise ValueError("retention comparisons use different parent scores")
+            results.extend(pair)
+    return results
+
+
 def intervention_table(effects, pooled, ledger):
     """Only direct, unfiltered 500M comparisons. Do not sum effects from different parents."""
     import math
@@ -1435,6 +1498,7 @@ def assemble():
         devices=devices,
         ledger=ledger,
         interventions=intervention_table(effects, seeds, ledger),
+        science_retention=science_retention(fits, effects, ledger),
         compaction=compaction,
         occupancy=occupancy,
         seed_pairs=seeds,
@@ -1533,6 +1597,7 @@ def export(out):
         "occupancy",
         "seed_pairs",
         "interventions",
+        "science_retention",
         "confirmed",
         "confirmation_effects",
         "spikes",
