@@ -18,6 +18,15 @@ class PilotConfig(Config):
     bigram: bool = False
 
 
+def projection_widths(*, bigram=False, full_kv=False):
+    """Allocate the three feed-forward projections and two KV projections at fixed model width."""
+    if bigram and full_kv:
+        raise ValueError("choose one parameter allocation")
+    if full_kv:
+        return dict(d_ff=1152, n_kv_heads=8)
+    return dict(d_ff=1344 if bigram else 1408, n_kv_heads=2)
+
+
 def architecture(cfg):
     return BigramModel(cfg) if getattr(cfg, "bigram", False) else Model(cfg)
 

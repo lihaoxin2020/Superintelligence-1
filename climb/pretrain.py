@@ -13,7 +13,7 @@ import torch.nn.functional as F
 from torch.nn.attention.flex_attention import create_block_mask
 
 from climb import rematerialize
-from climb.architecture import PAIR_SCHEME, architecture
+from climb.architecture import PAIR_SCHEME, architecture, projection_widths
 from climb.continued import initialize
 from climb.fetch import ROOT, digest
 from climb.optim import OptimizerStep
@@ -110,7 +110,7 @@ def train(args):
         raise ValueError("invalid learning rate or cooldown")
     cfg = experiment_config(
         bigram=args.bigram,
-        d_ff=1344 if args.bigram else 1408,
+        **projection_widths(bigram=args.bigram, full_kv=getattr(args, "full_kv", False)),
         lr=args.lr,
         min_lr=args.lr / 10.0 if args.lr != 0.0006 else 0.00006,
         muon_lr=args.muon_lr,
@@ -208,6 +208,8 @@ def train(args):
         info.update(
             bigram=True, d_ff=cfg.d_ff, bigram_parameters=nparams(model.pair), bigram_scheme=PAIR_SCHEME
         )
+    if cfg.n_kv_heads == cfg.n_heads:
+        info.update(n_kv_heads=cfg.n_kv_heads, d_ff=cfg.d_ff)
     if cfg.muon_lr != 0.0006 or cfg.cooldown_fraction != 0.1:
         info.update(muon_lr=cfg.muon_lr, cooldown=cfg.cooldown_fraction)
     if args.resume:
@@ -375,7 +377,13 @@ if __name__ == "__main__":
     parser.add_argument("--data-seed", type=int, default=1337)
     parser.add_argument("--micro", type=int, default=8)
     parser.add_argument("--attn-res-blocks", type=int, default=0)
-    parser.add_argument("--bigram", action="store_true")
+    allocation = parser.add_mutually_exclusive_group()
+    allocation.add_argument("--bigram", action="store_true")
+    allocation.add_argument(
+        "--full-kv",
+        action="store_true",
+        help="Eight KV heads and a 1,152-wide feed-forward layer at fixed parameter count",
+    )
     parser.add_argument(
         "--transpose-rows",
         action="store_true",

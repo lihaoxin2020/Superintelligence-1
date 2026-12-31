@@ -122,12 +122,17 @@ def curve(folder):
         label += " + AttnRes"
     if cfg.get("bigram"):
         label += " + bigrams"
+    if cfg.get("n_kv_heads") == 8:
+        label += " · full KV"
     if cfg.get("row_order"):
         label += " · interleaved rows"
     return dict(
         name=name,
         label=label,
         parameters=cfg["parameters"],
+        n_kv_heads=cfg.get("n_kv_heads", 2),
+        d_ff=cfg.get("d_ff", 1408),
+        grad_above_one=sum(r["optim/grad_norm"] > 1.0 for r in rows),
         recipe=cfg["recipe"],
         lr=cfg["lr"],
         muon_lr=cfg.get("muon_lr", 0.0006),
@@ -1297,6 +1302,52 @@ def sampled_math():
     return records
 
 
+def head_cache_records():
+    from climb.fetch import digest
+
+    rows = []
+    for path in sorted((ROOT / "audit" / "heads").glob("heads-*.json")):
+        record = read(path)
+        folder = ROOT / "runs" / path.stem
+        cfg = record["config"]
+        run = read(folder / "run.json")
+        if (
+            record["matched"] != cfg["rounds"]
+            or record["run"] != run["id"]
+            or cfg != run["config"]
+            or record["journal"] != digest(folder / "metrics.jsonl")
+            or record["final"] != digest(folder / "complete.json")
+            or record["summary"] != read(folder / "complete.json")["summary"]
+        ):
+            raise ValueError("changed cache benchmark")
+        for key in ("grouped", "full"):
+            if (
+                cfg["parents"][key]["sha256"]
+                != read(ROOT / "runs" / cfg[key] / "complete.json")["checkpoint_sha256"]
+            ):
+                raise ValueError("changed cache parent")
+        rows.append(
+            dict(
+                name=path.stem,
+                pair=cfg["pair"],
+                grouped=cfg["grouped"],
+                full=cfg["full"],
+                batch=cfg["batch"],
+                capacity=cfg["capacity"],
+                prefix=cfg["prefix"],
+                steps=cfg["steps"],
+                rounds=cfg["rounds"],
+                warmup=cfg["warmup"],
+                positions=cfg["batch"] * cfg["steps"] * cfg["rounds"],
+                subset=cfg["input_hashes"]["subset"],
+                gpu=cfg["gpu"],
+                dtype=cfg["dtype"],
+                **{k.removeprefix("total/"): v for k, v in record["summary"].items()},
+            )
+        )
+    return rows
+
+
 def decode_records():
     records = []
     for path in sorted((ROOT / "audit" / "decode").glob("*-online.json")):
@@ -1699,6 +1750,7 @@ def assemble():
         policies=policies(),
         decode=decode,
         pooled_decode=pooled_decode(decode),
+        head_cache=head_cache_records(),
         shifts=shifts,
         pathways=pathways,
         routing_weights=routing_weights,
@@ -1742,6 +1794,7 @@ def export(out):
         "policies",
         "decode",
         "pooled_decode",
+        "head_cache",
         "shifts",
         "pathways",
         "visibility",
