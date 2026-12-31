@@ -1327,3 +1327,48 @@ This is an exploratory breakdown of the saved development responses. We devised 
 We require an entire response in the short calculation format. Each line must have a binary arithmetic expression using addition, subtraction, multiplication or division, an equals sign and a decimal or integer result. We support nested expressions. The final answer must be a single boxed number. A response is **balanced** if every line is exactly equal using rational arithmetic and the last result agrees with the final answer. **Unequal** includes rounding, incorrect equations and division by zero. **Different** means all equalities hold and the box differs from the last result. **Other** covers any syntax outside the check, including prose and incomplete answers. We make no claim that the arithmetic uses the right inputs, connects successive lines or answers the question.
 
 In the local report, `trace_checks.csv` separates these four categories by final answer accuracy. In `trace_changes.csv`, group each pair of answers according to whether they pass this check. The four groups are both models, the candidate alone, the reference alone, and neither model. Within each group, subtract lost correct answers from gained ones. Those differences sum to the change on the complete development set. These groups depend on the model outputs. The table describes where the changes occurred and cannot isolate a causal effect of calculation ability.
+
+### Does changing pretraining mean we should retune the math learning rate?
+
+Use the B01 and G08 models above and the same pools, order, seed and schedule as `b01-practice` and `g08-practice`. Run the two additional lessons in the [rate comparison](DOWNSTREAM.md#does-the-same-fine-tuning-rate-move-two-models-equally-far) before interpreting the displacement measurements.
+
+```sh
+PYTORCH_ALLOC_CONF=expandable_segments:True python -m climb.fit --name g08-practice-high --method math \
+  --source g08-rates-73m-500m --lr 0.0006 \
+  --pools 'equations*2,agreed,rephrased_equations,tiny_plain' \
+  --loss-kernel --save-every 2000 --record-order --flat-fit
+PYTORCH_ALLOC_CONF=expandable_segments:True python -m climb.fit --name b01-practice-low --method math \
+  --source b01-token-73m-500m --lr 0.00006666666666666667 \
+  --pools 'equations*2,agreed,rephrased_equations,tiny_plain' \
+  --loss-kernel --save-every 2000 --record-order --flat-fit
+for spec in g08-rates-73m-500m:g08-practice-high b01-token-73m-500m:b01-practice-low; do
+  base=${spec%:*}
+  name=${spec#*:}
+  python -m climb.math_eval --source "$name" --suite dev
+  python -m climb.math_eval --source "$name" --suite proxy
+  python -m climb.paired text "$base" "$name"
+done
+```
+
+Once the tracker has synced, run the following checks. Pair the two rates within each parent, and compare the two parents with either the original or scaled rates.
+
+```sh
+export CUDA_VISIBLE_DEVICES=''
+for model in g08-practice-high b01-practice-low; do
+  python -m climb.verify --online "$model"
+  python -m climb.verify_eval --online "$model-math-dev" "$model-math-proxy"
+  python -m climb.diagnose "$model"
+done
+python -m climb.fit_rates
+for pair in b01-practice:b01-practice-low g08-practice:g08-practice-high \
+            b01-practice-low:g08-practice b01-practice:g08-practice-high b01-practice:g08-practice; do
+  a=${pair%:*}
+  b=${pair#*:}
+  python -m climb.paired mathdev "$a-math-dev" "$b-math-dev"
+  python -m climb.paired mathproxy "$a-math-proxy" "$b-math-proxy"
+  python -m climb.near_math --compare "$a" "$b" --suite dev
+  python -m climb.near_math --compare "$a" "$b" --suite proxy
+done
+```
+
+The report's `fit_rates.csv` uses FP64 to pool squared entries. It counts 16,416,768 unique input and output weights, 13,189,120 attention weights, 43,253,760 feed-forward weights and 44,051 vector and scalar parameters. For each group, `relative` divides the root mean square change between the two endpoints by the group's original root mean square. We measure the difference between the endpoints. The total path traveled over all updates could be much longer. Text change columns measure increases in nats per token.

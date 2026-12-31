@@ -561,7 +561,7 @@ def time_trade_records():
 
 
 def lesson_records(key):
-    expected = {"arithmetic_ladder": 9, "lessons": 5, "practice_budget": 3}[key]
+    expected = {"arithmetic_ladder": 9, "lessons": 5, "practice_budget": 3, "fit_rates": 4}[key]
     path = ROOT / "audit" / (key + ".json")
     if not path.is_file():
         return []
@@ -581,6 +581,25 @@ def lesson_records(key):
         for field in ("order", "steps", "inputs", "labels", "examples"):
             if len({row[field] for row in rows}) != 1:
                 raise ValueError("unmatched arithmetic lessons")
+    elif key == "fit_rates":
+        import math
+        from climb.fit_rates import MODELS, GROUPS
+
+        if {r["name"] for r in rows} != set(MODELS) or len({r["order"] for r in rows}) != 1:
+            raise ValueError("different arithmetic lessons")
+        for row in rows:
+            parent, rate = MODELS[row["name"]]
+            if (
+                row["parent"] != parent
+                or not math.isclose(row["lr"], rate, rel_tol=1e-12)
+                or not math.isclose(row["perplexity_ratio"], math.exp(row["text"] - row["before"]))
+                or sum(row[k + "_n"] for k in GROUPS) != 72_903_699
+                or any(
+                    not math.isclose(row[k + "_relative"] * row[k + "_before"], row[k + "_change"])
+                    for k in GROUPS
+                )
+            ):
+                raise ValueError("different fine-tuning schedule or displacement")
     elif key == "practice_budget":
         if len({r["source_sha256"] for r in rows}) != 1 or any(
             abs(rows[1][k] / rows[2][k] - 1) > 0.025 for k in ("inputs", "labels")
@@ -1978,6 +1997,7 @@ def assemble():
         ranking=ranking,
         ranking_effects=ranking_effects,
         visits=visit_records(),
+        fit_rates=lesson_records("fit_rates"),
         trace_checks=trace_checks,
         trace_changes=trace_changes,
         arithmetic_ladder=lesson_records("arithmetic_ladder"),
@@ -2096,6 +2116,7 @@ def export(out):
         "ranking_effects",
         "visits",
         "arithmetic_ladder",
+        "fit_rates",
         "trace_checks",
         "trace_changes",
         "time_trade",
