@@ -264,3 +264,11 @@ First use only the three common sources. Train on the shortened original GSM8K p
 Then repeat examples from those same three pools to approximate the cost of the TinyGSM lesson. Search whole-pool counts of up to twelve per pool, retaining at least the common pool counts. Minimize the larger of the relative mismatches in total input positions and supervised labels. Break ties by the sum of those mismatches, then the repetition counts in source order. Use only pool sizes and the plain fit's training totals to choose. This gives 11, 1 and 7 copies respectively. This control has fewer examples and a different number of updates. It tests how to spend a similar token budget, including the effects of problem variety, style and repeated exposure.
 
 Report both math development sets, paired intervals, the similar-question exclusions, text loss and the realized work. Include both trials in the usual H01 math selection. Keep official roles unchanged.
+
+## How strong should the reading penalty be?
+
+After the first plain arithmetic lesson, the 0.5 penalty on changes to the parent's distributions prevented 94.5% of the increase in text loss. It cost 15 GSM8K and 34 OpenMath development answers. Repeating the unpenalized lesson four times raised the mean text loss from 2.2714 to 3.3850. This raises a question about the cost of weaker protection.
+
+Make the existing choice among the three large unpenalized practice sets before starting a penalty comparison. Use the same winner for the planned 0.5 trial. If the unpenalized model's mean text loss rose by at least 0.1 nat relative to H01, also train with 0.05 and 0.005 on fresh copies of H01. Keep the same batches, order, replay windows, target positions, optimizer and rate schedule in all three regularized runs. The only intended difference among them is the coefficient of the additional objective.
+
+Report the observed changes in text, science and both math development scores, training time and predicted targets. Use paired intervals for each coefficient versus the same unpenalized control. Include the extra models in the usual math development ordering. The integer and decimal comparison and the order comparison still use their previously specified unpenalized choices. These are exploratory development comparisons. Do not use a separate text threshold to pick a test candidate.
