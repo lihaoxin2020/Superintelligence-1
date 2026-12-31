@@ -262,7 +262,11 @@ const active=runs.find(r=>!r.complete);
 const first=(active?presets.find(([_,group])=>group.includes(active)):
  presets.find(([label])=>label==='Longer pretraining'))||presets[0];
 const marked=new Set((first?.[1]||runs.slice(0,6)).map(r=>r.name));
-if(marked.size&&!runs.some(r=>marked.has(r.name)&&r.val.length))el('metric').value='train';
+let manualMetric=false;
+function defaultMetric(){
+ if(!manualMetric&&marked.size)el('metric').value=runs.some(r=>marked.has(r.name)&&r.val.length)?'mean':'train';
+}
+defaultMetric();
 el('preset').add(new Option('Custom selection',''));
 for(const [label] of presets)el('preset').add(new Option(label,label));
 el('preset').value=first?.[0]||'';
@@ -277,6 +281,7 @@ for(const r of runs){
 function choose(group) {
  marked.clear();
  group.forEach(r=>marked.add(r.name));
+ defaultMetric();
  Array.from(el('legend').querySelectorAll('input')).forEach((box,i)=>box.checked=marked.has(runs[i].name));
  curve();
 }
@@ -290,7 +295,7 @@ const total=runs.reduce((t,r)=>t+r.tokens,0);
 el('kpis').innerHTML=[[fmt(total/1e6,1)+'M','Pretraining tokens'],[complete.length+' / '+runs.length,'Runs finished'],[best.length?fmt(Math.min(...best),3):'In progress','Best 500M from scratch'],[fmt(report.reference.mean,3),'Released model mean']].map(([v,l])=>'<div class="kpi"><strong>'+v+'</strong><span>'+l+'</span></div>').join('');
 runs.forEach((r,i)=>{
  const label=document.createElement('label'), b=document.createElement('input');b.type='checkbox';b.checked=marked.has(r.name);b.style.accentColor=colors.get(r.name);
- b.onchange=()=>{el('preset').value='';if(b.checked)marked.add(r.name);else marked.delete(r.name);curve()};label.append(b,document.createTextNode(r.name.split('-')[0].toUpperCase()+' · '+r.label+(r.budget===125000000||r.lr!==.0006||r.muon_lr!==.0006?' ('+r.lr+' / '+r.muon_lr+')':'')+(r.seed===1337?'':' · seed '+r.seed)));el('legend').append(label);
+ b.onchange=()=>{el('preset').value='';if(b.checked)marked.add(r.name);else marked.delete(r.name);defaultMetric();curve()};label.append(b,document.createTextNode(r.name.split('-')[0].toUpperCase()+' · '+r.label+(r.budget===125000000||r.lr!==.0006||r.muon_lr!==.0006?' ('+r.lr+' / '+r.muon_lr+')':'')+(r.seed===1337?'':' · seed '+r.seed)));el('legend').append(label);
  el('runs').insertAdjacentHTML('beforeend',tr(['<i class="dots" style="background:'+colors.get(r.name)+'"></i>'+link(r.url,r.name),(r.prior_tokens?'+':'')+fmt(r.tokens/1e6,1)+'M',fmt(r.steps),fmt(r.train_seconds/60,1),r.val.length?fmt(r.val.at(-1).mean,4):'—',fmt(r.tps/1000,1)+'k/s',fmt(r.allocated_gib,2),r.seed]));
 });
 function curve(){
@@ -328,7 +333,7 @@ function curve(){
  if(W>430)add('text',{x:X(phase)+5,y:m.t-7,style:'font-size:11px'},'Phase 2');}
  series.forEach(s=>{
   add('polyline',{fill:'none',stroke:s.color,'stroke-width':2.7,'stroke-dasharray':/^[ABC]02$/.test(s.id)?'4 3':'',points:s.series.map(([t,v])=>X(t)+','+Y(v)).join(' '),'stroke-linejoin':'round','stroke-linecap':'round'});
-  if(key!=='train') for(const [t,v] of s.series) add('circle',{cx:X(t),cy:Y(v),r:4.5,fill:s.color,stroke:'#fcfcf8','stroke-width':1.5});
+  if(key!=='train'||s.series.length===1) for(const [t,v] of s.series) add('circle',{cx:X(t),cy:Y(v),r:4.5,fill:s.color,stroke:'#fcfcf8','stroke-width':1.5});
  });
  const follow=line(m.l,m.t,m.l,H-m.b,'#7f908e','2 3');follow.setAttribute('visibility','hidden');
  const set=t=>{
@@ -338,7 +343,7 @@ function curve(){
  set(xmax);svg.onpointermove=e=>{const x=Math.min(W-m.r,Math.max(m.l,e.clientX-svg.getBoundingClientRect().left));follow.setAttribute('x1',x);follow.setAttribute('x2',x);follow.setAttribute('visibility','visible');set((x-m.l)/(W-m.r-m.l)*xmax)};
  svg.onpointerleave=()=>{follow.setAttribute('visibility','hidden');set(xmax)};
 }
-el('axis').onchange=curve;el('metric').onchange=curve;addEventListener('resize',curve);curve();
+el('axis').onchange=curve;el('metric').onchange=()=>{manualMetric=true;curve()};addEventListener('resize',curve);curve();
 let expanded=false;
 function bars(){
  el('bars').innerHTML='<div class="bar head"><span>Source</span><span></span><span style="color:#b74920">Nominal</span><span style="color:#20579c">Actual</span></div>';
