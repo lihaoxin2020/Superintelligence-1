@@ -1325,6 +1325,49 @@ def official_scores():
     return models, tests
 
 
+def repeat_records(tests):
+    """Publish paired seed comparisons only after reconciling them with the final receipts."""
+    if not tests:
+        return [], []
+    from climb.fetch import digest
+
+    root = ROOT / "audit"
+    record = read(root / "selection.json")
+    roles = record["roles"]
+    if "scratch_repeat" not in roles["choices"]:
+        return [], []
+    first, second = (roles["choices"][k] for k in ("scratch", "scratch_repeat"))
+    plan = root / "repeat-recipe.json"
+    proof = read(root / "repeat-recipe-verified.json")
+    if proof["plan"] != digest(plan) or read(plan)["finalists"] != digest(root / "finalists.json"):
+        raise ValueError("repetition plan changed")
+    for role, name in (("primary", first), ("repeat", second)):
+        if proof[role]["name"] != name or proof[role]["sha256"] != record["models"][name]["sha256"]:
+            raise ValueError("repeat model changed")
+    rows = read(root / "scoreboard.json")["repeat_scores"]
+    scores = {(t["name"], t["task"]): t for t in tests}
+    tasks = {t["task"] for t in tests if t["name"] == first}
+    pairs = {(name, task) for name in ("released", first) for task in tasks}
+    if len(rows) != len(pairs) or {(r["reference_model"], r["task"]) for r in rows} != pairs:
+        raise ValueError("missing repeat comparison")
+    for row in rows:
+        a, b = row["reference_model"], row["name"]
+        left, right = (scores[n, row["task"]] for n in (a, b))
+        if b != second or row["candidate"] != right["candidate"] or row["reference"] != left["candidate"]:
+            raise ValueError("incorrect repeat scores")
+        if "wide_low" in row or "filtered_wide_low" in row or "filtered_low" not in row:
+            raise ValueError("repeat interval settings")
+        if a == first:
+            if (
+                row["filtered_reference"] != left["filtered_candidate"]
+                or row["excluded"] != left["excluded"]
+            ):
+                raise ValueError("different prompt filter")
+        elif any(row[k] != right[k] for k in ("delta", "low", "high")):
+            raise ValueError("different paired comparison")
+    return rows, proof["history"]
+
+
 def specialist_records():
     rows = []
     for path in sorted((ROOT / "audit" / "shortlist").glob("*.json")):
@@ -1827,6 +1870,7 @@ def assemble():
     prefix_rates, prefix_effects = prefix_schedule()
     compaction, occupancy = replay_profile()
     final_models, final_tests = official_scores()
+    repeat_scores, repeat_stages = repeat_records(final_tests)
     rate_pilots, rate_effects, rate_gradients = rate_study()
     confirmed, confirmation_effects = rate_confirmation()
     spikes, attributions = spike_rows()
@@ -2038,6 +2082,8 @@ def assemble():
         specialists=specialist_records(),
         final_models=final_models,
         final_tests=final_tests,
+        repeat_scores=repeat_scores,
+        repeat_stages=repeat_stages,
         cross_source=transfers,
         experiments=experiments,
         effects=effects,
@@ -2155,6 +2201,8 @@ def export(out):
         "specialists",
         "final_models",
         "final_tests",
+        "repeat_scores",
+        "repeat_stages",
         "cross_source",
         "replays",
         "profiles",

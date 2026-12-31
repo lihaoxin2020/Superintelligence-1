@@ -203,16 +203,16 @@ def common_omissions(record):
     return omit, dict(science=digest(science), math=digest(arithmetic), **receipts)
 
 
-def attach_sensitivity(tests, omit):
+def attach_sensitivity(tests, omit, *, roles=PRIMARY, reference="released", adjusted=True):
     """Secondary estimates on common retained questions. Keep every primary field intact."""
     rng = np.random.default_rng(SEED)
-    for role in PRIMARY:
+    for role in roles:
         group = {r["task"]: r for r in tests if r["role"] == role}
         ensure(len(group) == 1 + sum(map(len, TASKS.values())), "incomplete primary comparison")
         for suite, tasks in TASKS.items():
             suffix = SUFFIX[suite]
             name = group[tasks[0]]["name"]
-            values = compare_items("released" + suffix, name + suffix, tasks, 417, 10000, omit=omit)
+            values = compare_items(reference + suffix, name + suffix, tasks, 417, 10000, omit=omit)
             target = "science" if suite == "choices" else "gsm8k"
             components = SCIENCE if suite == "choices" else ("gsm8k",)
             for task in tasks:
@@ -228,6 +228,8 @@ def attach_sensitivity(tests, omit):
                 score.update({"filtered_" + k: v for k, v in values["science"].items()})
                 score["excluded"] = sum(group[t]["excluded"] for t in components)
                 score["filtered_n"] = sum(group[t]["filtered_n"] for t in components)
+            if not adjusted:
+                continue
             interval = wide_interval([values[t + "/" + METRICS[t]] for t in components], rng)
             ensure(
                 abs(interval.pop("check_delta") - group[target]["filtered_delta"]) < 1e-12, "filtered score"
@@ -243,6 +245,28 @@ def attach_sensitivity(tests, omit):
             )
 
 
+def repeat_scores(roles, omit):
+    """Give the second seed two pointwise comparisons. The four original intervals stay fixed."""
+    role = "scratch_repeat"
+    if not any(role in group for group in roles.values()):
+        return []
+    common(roles)
+    second = roles["choices"].get(role)
+    first = roles["choices"]["scratch"]
+    ensure(second and roles["math"].get(role) == second, "mismatched repeat role")
+    ensure(second not in {roles["choices"][x] for x in (REFERENCE, *PRIMARY)}, "repeat must be separate")
+    rows = []
+    for reference in ("released", first):
+        group = [
+            dict(role=role, reference_model=reference, name=second, **metric)
+            for suite in TASKS
+            for metric in endpoints(reference, second, suite, False, None)
+        ]
+        attach_sensitivity(group, omit, roles=(role,), reference=reference, adjusted=False)
+        rows.extend(group)
+    return rows
+
+
 def main():
     selection.check(selection.LOCAL)
     record = read(selection.LOCAL)
@@ -250,6 +274,7 @@ def main():
     models, results = compile_results(record, jobs)
     omit, receipts = common_omissions(record)
     attach_sensitivity(results, omit)
+    repeats = repeat_scores(record["roles"], omit)
     for m in models:
         ensure(
             all(math.isfinite(m[k]) for k in ("text", "parameters", "pretraining")),
@@ -273,6 +298,7 @@ def main():
             selection=digest(selection.LOCAL),
             models=models,
             tests=results,
+            repeat_scores=repeats,
             overlap=receipts,
             bootstrap_reps=10_000,
             wide_reps=REPS,

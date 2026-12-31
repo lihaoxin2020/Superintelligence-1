@@ -1402,6 +1402,8 @@ CUDA_VISIBLE_DEVICES="" python -m climb.repeat_recipe --check --expect "$repeat_
 
 Include `--choices scratch_repeat=s-repeat --math scratch_repeat=s-repeat` alongside the original roles in the selection preview and freeze. Rerun the check against the frozen role assignments. The receipt verifies the two chains, their settings, all training schedules, exposures and online run histories. Policy tasks, if present, share the prompts and generation settings. They may produce different completions.
 
+After the frozen tests, `climb.scoreboard` includes two diagnostic comparisons when the repeat role is present. `climb.report` writes the repeat versus the public checkpoint and the repeat versus the first initialization to `repeat_scores.csv`. Both use the same question filters as the primary results. The intervals for these diagnostics are pointwise 95%. The four wider headline intervals stay fixed. The companion `repeat_stages.csv` lists the matched training stages and their measured costs.
+
 ### Starting the 500M cooldown at the phase change
 
 This comparison requires the verified K01 and K02 runs on the same 19-source data. These commands reproduce P01 and its development checks.
