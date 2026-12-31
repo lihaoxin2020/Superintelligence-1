@@ -730,6 +730,102 @@ def horizon_figure(data, out):
     figure.save(out / "cooldown.svg")
 
 
+def visit_chart(data, out):
+    rows = data.get("visits", [])
+    if len(rows) != 4:
+        return
+    f = Figure(
+        575,
+        "Which of the 131,072 attempts helped train the model?",
+        "Each update samples 512 answers. Only groups with both right and wrong answers contribute.",
+    )
+    for pos, title, detail in [
+        (42, "Attempts per visit", "× passes over the data"),
+        (287, "Attempts used", "Share of all answers"),
+        (608, "Questions used", "Distinct prompts"),
+        (844, "Solved on dev", "GSM8K     OpenMath"),
+    ]:
+        f.text(pos, 143, title, 19, INK, 650)
+        f.text(pos, 170, detail, 16)
+    for i, r in enumerate(rows):
+        y = 219 + i * 57 + (44 if i == 3 else 0)
+        color = COLORS[0] if i < 3 else COLORS[2]
+        f.text(
+            42, y + 6, f"{r['draws']} × {r['passes']}    ·    {r['questions']:,} questions", 17, INK, 550
+        )
+        f.line(287, y, 498, y, LINE, 13)
+        f.line(287, y, 287 + r["share_contributing"] * 211, y, color, 13)
+        f.text(572, y + 6, f"{r['share_contributing']:.1%}", 19, color, 650, "end")
+        f.text(693, y + 6, f"{r['ever_mixed']:,}", 20, INK, 550, "end")
+        f.text(889, y + 6, round(512 * r["gsm"]), 19, INK, 550, "end")
+        f.text(1004, y + 6, round(1024 * r["proxy"]), 19, INK, 550, "end")
+    f.line(42, 379, 1035, 379)
+    f.line(42, 479, 1035, 479)
+    f.text(42, 511, "The first three runs use the same 16,384 questions. The fourth adds 16,384 more.", 18)
+    f.text(
+        42,
+        542,
+        "Each visit samples fresh answers. We count correct answers out of 512 on GSM8K and 1,024 on OpenMath.",
+        17,
+    )
+    f.save(out / "visits.svg")
+
+
+def solution_chart(data, out):
+    """Compare the same two interventions on each model, with a common axis for both tasks."""
+    effects = {
+        (r["parent"], r["task"], r["effect"]): r
+        for r in data.get("solution_effects", [])
+        if not r["clean"] and r["effect"] != "interaction"
+    }
+    if len(effects) != 12:
+        return
+    rows = []
+    configs = (("released", "Published model"), ("h01-mix-73m-2500m", "Trained from scratch"))
+    for j, (parent, label) in enumerate(configs):
+        for i, (key, title) in enumerate(
+            (("originals", "Originals"), ("rewrites", "Rewrites"), ("both", "Both together"))
+        ):
+            a, b = (effects[parent, task, key] for task in ("gsm8k-dev", "openmath-proxy"))
+            rows.append((j, i, label, title, (a, b)))
+    limit = max(abs(r[k]) * 100 for r in effects.values() for k in ("low", "high"))
+    limit = max(5, math.ceil(limit / 5) * 5)
+    f = Figure(
+        645,
+        "What changes when we shorten the worked solutions?",
+        "Change in development accuracy in percentage points. Lines show paired 95% intervals.",
+    )
+    midpoints = (418, 830)
+    for x, task in zip(
+        midpoints, ("GSM8K   ·   512 questions", "OpenMath   ·   1,024 questions"), strict=True
+    ):
+        f.text(x, 137, task, 20, INK, 650, "middle")
+        for tick in (-limit, -limit / 2, 0, limit / 2, limit):
+            pos = x + 145 * tick / limit
+            f.text(pos, 169, f"{tick:+g}" if tick else "0", 16, GRAY, 400, "middle")
+            f.line(pos, 184, pos, 524, GRAY if tick == 0 else LINE, 1.4 if tick == 0 else 1)
+    for j, i, label, title, pair in rows:
+        color = COLORS[0 if j == 0 else 2]
+        base = 205 + 177 * j
+        if not i:
+            f.text(42, base, label, 19, color, 650)
+        y = base + 31 + i * 47
+        f.text(60, y + 6, title, 18, INK)
+        for x, r in zip(midpoints, pair, strict=True):
+            lo, mid, hi = (x + 145 * 100 * r[k] / limit for k in ("low", "delta", "high"))
+            f.line(lo, y, hi, y, color, 3)
+            f.dot(mid, y, color, 6)
+            f.text(x + 210, y + 6, f"{100 * r['delta']:+.1f}", 18, color, 650, "end")
+    f.line(42, 543, 1036, 543)
+    f.text(
+        42, 576, "Originals and rewrites each average over the two ways to train on the other source.", 18
+    )
+    f.text(
+        42, 608, "Both together compares shortening both sets of answers with keeping both as written.", 18
+    )
+    f.save(out / "solutions.svg")
+
+
 def retention_chart(data, out):
     rows = data.get("science_retention", [])
     if len(rows) != 4:
@@ -1193,6 +1289,8 @@ def export(out):
         continuation_chart,
         intervention_chart,
         retention_chart,
+        solution_chart,
+        visit_chart,
         final_intervals,
     ):
         chart(data, out)
