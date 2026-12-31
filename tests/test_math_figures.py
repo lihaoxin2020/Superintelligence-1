@@ -1,6 +1,8 @@
 from xml.etree import ElementTree as ET
 
-from climb.figures import solution_chart, visit_chart
+import pytest
+
+from climb.figures import practice_chart, solution_chart, visit_chart
 
 
 def test_short_answers_plot_uses_all_four_cells_on_both_parents(tmp_path):
@@ -41,3 +43,23 @@ def test_signal_chart_only_reports_observed_arms(tmp_path):
     content = [node.text for node in ET.parse(path).findall(".//{*}text")]
     for item in ("32.4%", "7,654", "128", "287"):
         assert content.count(item) == 4
+
+
+def test_practice_chart_uses_matched_rates_and_all_initializations(tmp_path):
+    from climb.arithmetic_ladder import PARENTS, H
+
+    rows = [
+        dict(name=k, source=p, gsm=0.875 if k == "r-practice-low" else 0.239, proxy=0.367)
+        for k, p in {**PARENTS, "h-tiny-plain": H}.items()
+    ]
+    evaluations = [
+        dict(name="released-math-dev", metrics={"gsm8k-dev/pass1": 0.3}),
+        dict(name="released-math-proxy", metrics={"openmath-proxy/pass1": 0.25}),
+    ]
+    practice_chart({"arithmetic_ladder": rows, "evaluations": evaluations}, tmp_path)
+    path = tmp_path / "practice.svg"
+    svg = path.read_text()
+    assert "87.5%" not in svg and svg.count("23.9%") == 8 and svg.count("36.7%") == 8
+    assert len(ET.parse(path).findall(".//{*}circle")) == 16
+    with pytest.raises(ValueError, match="missing"):
+        practice_chart({"arithmetic_ladder": rows[:-1], "evaluations": evaluations}, tmp_path)

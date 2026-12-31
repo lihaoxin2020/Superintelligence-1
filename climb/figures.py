@@ -771,6 +771,75 @@ def visit_chart(data, out):
     f.save(out / "visits.svg")
 
 
+def practice_chart(data, out):
+    """Hold the training question order constant and show each starting point."""
+    rows = data.get("arithmetic_ladder", [])
+    if not rows:
+        return
+    by_source = {r["source"]: r for r in rows if r["name"] != "r-practice-low"}
+    public = {
+        r["name"]: r["metrics"]
+        for r in data["evaluations"]
+        if r["name"] in ("released-math-dev", "released-math-proxy")
+    }
+    labels = (
+        ("bare-73m", "Random weights"),
+        ("a01-si1-73m-500m", "A  ·  documents"),
+        ("b01-token-73m-500m", "B  ·  token quotas"),
+        ("g08-rates-73m-500m", "G08  ·  rates"),
+        ("g09-routed-73m-500m", "G09  ·  routing"),
+        ("k01-mix-73m-500m", "K01  ·  19 sources"),
+        ("h01-mix-73m-2500m", "H01  ·  2.5B tokens"),
+        ("released", "Public weights"),
+    )
+    if len(rows) != 9 or set(by_source) != {k for k, _ in labels}:
+        raise ValueError("missing arithmetic starting point")
+    reference = (
+        public["released-math-dev"]["gsm8k-dev/pass1"],
+        public["released-math-proxy"]["openmath-proxy/pass1"],
+    )
+    limit = max(40, math.ceil(10 * max(*reference, *(max(r["gsm"], r["proxy"]) for r in rows))) * 10)
+    f = Figure(
+        715,
+        "How much did pretraining buy on word problems?",
+        "Development accuracy after the same 307,389 training examples at the same peak learning rate.",
+    )
+    panels = ((290, "gsm", "GSM8K", 512), (703, "proxy", "OpenMath", 1024))
+    for (x, key, title, n), ref in zip(panels, reference, strict=True):
+        f.text(x, 137, f"{title}   ·   {n:,} questions", 20, INK, 650)
+        span = 253
+        for tick in range(0, limit + 1, 10):
+            pos = x + span * tick / limit
+            f.text(pos, 168, f"{tick}%", 16, GRAY, 400, "middle")
+            f.line(pos, 180, pos, 582, LINE)
+        here = x + span * ref * 100 / limit
+        f.line(here, 180, here, 582, COLORS[1], 2, "6 6")
+        for i, (parent, label) in enumerate(labels):
+            y = 204 + 46 * i + (20 if i > 0 else 0) + (20 if i > 5 else 0)
+            color = COLORS[0] if 1 <= i <= 5 else COLORS[2] if i == 6 else INK
+            if key == "gsm":
+                f.text(42, y + 6, label, 19, color, 650)
+            value = by_source[parent][key] * 100
+            if not 0 <= value <= 100:
+                raise ValueError("bad development accuracy")
+            end = x + span * value / limit
+            f.line(x, y, end, y, color, 5)
+            f.dot(end, y, color, 6)
+            f.text(x + 329, y + 6, f"{value:.1f}%", 18, color, 650, "end")
+    for y in (236, 486):
+        f.line(42, y, 1038, y, LINE)
+    f.line(42, 614, 93, 614, COLORS[1], 2, "6 6")
+    f.text(107, 620, "Published checkpoint before this lesson", 18)
+    f.text(
+        42,
+        661,
+        "The five blue rows each used 500M pretraining positions. H01 kept K01’s source proportions.",
+        18,
+    )
+    f.text(42, 689, "The public model had already received both pretraining and task training.", 18)
+    f.save(out / "practice.svg")
+
+
 def solution_chart(data, out):
     """Compare the same two interventions on each model, with a common axis for both tasks."""
     effects = {
@@ -1290,6 +1359,7 @@ def export(out):
         intervention_chart,
         retention_chart,
         solution_chart,
+        practice_chart,
         visit_chart,
         final_intervals,
     ):
