@@ -59,3 +59,27 @@ python -m climb.standalone "$SI_ROOT/exports/$model" "$SI_ROOT/exports/$model.zi
 ```
 
 The final archive includes a tokenizer, tied FP32 weights, inference code and digests. It can run offline once its dependencies are installed. For chat-style word problems, start with the [arithmetic practice experiment](ARITHMETIC.md). Treat those examples and labels as additional training outside the 500M budget.
+
+## Add arithmetic practice
+
+For an optional [practice budget comparison](DOWNSTREAM.md#more-pretraining-or-more-arithmetic), use [the public arithmetic inputs](ARITHMETIC.md#build-the-questions). Before building those inputs, run `python -m climb.instruction` and `python -m climb.math_proxy --check` once after the pretraining data are ready. The original and additional practice pools are sufficient. Skip the three number substitution commands. The following two fits both start from the same K01 weights.
+
+```bash
+export PYTORCH_ALLOC_CONF=expandable_segments:True
+python -m climb.fit --name k01-practice --method math --source k01-mix-73m-500m --lr 0.0002 \
+  --pools 'equations*2,agreed,rephrased_equations,tiny_plain' \
+  --loss-kernel --save-every 2000 --record-order --flat-fit --route-kernel
+python -m climb.fit --name k01-practice-fresh --method math --source k01-mix-73m-500m --lr 0.0002 \
+  --pools 'equations*8,agreed*4,rephrased_equations*4,tiny_plain,tiny_more_plain' \
+  --loss-kernel --save-every 2000 --record-order --flat-fit --route-kernel
+for fit in k01-practice k01-practice-fresh
+do
+  python -m climb.math_eval --source "$fit" --suite dev
+  python -m climb.math_eval --source "$fit" --suite proxy
+  python -m climb.paired text k01-mix-73m-500m "$fit"
+  CUDA_VISIBLE_DEVICES='' python -m climb.verify --online "$fit"
+  CUDA_VISIBLE_DEVICES='' python -m climb.verify_eval --online "$fit-math-dev" "$fit-math-proxy"
+done
+```
+
+The shorter lesson used about six minutes of training steps on the same architecture. The longer one used about 23. The costs add if you train both. To compare with a longer pretraining budget, also train H01 and its two [matching arithmetic lessons](ARITHMETIC.md#run-four-independent-fits) named `h-tiny-plain` and `h-tiny-fresh`. Prepare the same text measurements and verify their training and development histories. Run `CUDA_VISIBLE_DEVICES='' python -m climb.time_trade` for the paired comparisons and cost table. The similar-prompt exclusions depend on the prepared pools as described in that guide.

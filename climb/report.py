@@ -526,6 +526,40 @@ def arithmetic_retention_records():
     return results
 
 
+def time_trade_records():
+    """Keep the four budgets separate and tie all 24 contrasts to their overlap audit."""
+    from climb.fetch import digest
+    file = ROOT / "audit" / "time_trade.json"
+    if not file.exists():
+        return [], []
+    from climb.time_trade import CONTRASTS, NAMES, SUITES
+
+    data = read(file)
+    rows = data["models"]
+    contrasts = data["contrasts"]
+    required = {
+        (suite, filtered, name)
+        for _, suite, _ in SUITES
+        for filtered in (True, False)
+        for name in CONTRASTS
+    }
+    if (
+        tuple(r["name"] for r in rows) != NAMES
+        or data["screen"] != digest(ROOT / "audit" / "near-math.json")
+        or len(contrasts) != len(required)
+        or {(r["task"], r["filtered"], r["comparison"]) for r in contrasts} != required
+    ):
+        raise ValueError("incomplete pretraining and practice comparison")
+    for row in rows:
+        model = read(ROOT / "runs" / row["name"] / "complete.json")
+        parent = read(ROOT / "runs" / row["parent"] / "complete.json")
+        if row["sha256"] != model["checkpoint_sha256"] or not (
+            row["source_sha256"] == model["source"]["sha256"] == parent["checkpoint_sha256"]
+        ):
+            raise ValueError("different weights in pretraining and practice comparison")
+    return rows, [dict(r, reps=data["reps"], seed=data["seed"]) for r in contrasts]
+
+
 def lesson_records(key):
     expected = {"arithmetic_ladder": 9, "lessons": 5, "practice_budget": 3}[key]
     path = ROOT / "audit" / (key + ".json")
@@ -1876,6 +1910,7 @@ def assemble():
     explanations, solution_effects = explanation_records()
     ranking, ranking_effects = ranking_records()
     numerals, numeral_effects = numeral_records()
+    time_trade, time_trade_effects = time_trade_records()
     return dict(
         generated=datetime.now(timezone.utc).isoformat(),
         devices=devices,
@@ -1894,6 +1929,8 @@ def assemble():
         ranking_effects=ranking_effects,
         visits=visit_records(),
         arithmetic_ladder=lesson_records("arithmetic_ladder"),
+        time_trade=time_trade,
+        time_trade_effects=time_trade_effects,
         practice_budget=lesson_records("practice_budget"),
         lessons=lesson_records("lessons"),
         arithmetic_retention=arithmetic_retention_records(),
@@ -2007,6 +2044,8 @@ def export(out):
         "ranking_effects",
         "visits",
         "arithmetic_ladder",
+        "time_trade",
+        "time_trade_effects",
         "practice_budget",
         "arithmetic_retention",
         "numerals",

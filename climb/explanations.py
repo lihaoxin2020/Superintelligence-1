@@ -49,7 +49,7 @@ def prompt_check(before, after):
     return reduced
 
 
-def effects(rows, excluded=(), reps=REPS):
+def effects(rows, excluded=(), reps=REPS, *, contrasts=EFFECTS):
     """Collapse repeated four-model outcomes before drawing the paired bootstrap."""
     ensure(len(rows) == 4 and len(rows[0]) > 0, "four cells required")
     n = len(rows[0])
@@ -63,11 +63,11 @@ def effects(rows, excluded=(), reps=REPS):
     ensure(np.isin(all_items, [0, 1]).all(), "non-binary outcome")
     keep = [i for i in range(n) if i not in excluded]
     categories, counts = np.unique(all_items[:, keep].T, axis=0, return_counts=True)
-    values = categories @ np.array(list(EFFECTS.values())).T
+    values = categories @ np.array(list(contrasts.values())).T
     point = counts @ values / len(keep)
     rng = np.random.default_rng(SEED)
     samples = rng.multinomial(len(keep), counts / len(keep), size=reps) @ values / len(keep)
-    return {key: dict(n=len(keep), **interval(samples[:, i], point[i])) for i, key in enumerate(EFFECTS)}
+    return {key: dict(n=len(keep), **interval(samples[:, i], point[i])) for i, key in enumerate(contrasts)}
 
 
 def analyze(parent):
