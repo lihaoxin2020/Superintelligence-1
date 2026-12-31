@@ -205,6 +205,28 @@ def near_questions():
     return rows
 
 
+def paired_counts(results):
+    """Expose the four possible paired outcomes for a single accuracy measure."""
+    if "wins" not in results and "losses" not in results:
+        return {}
+    total, wins, losses = results["n"], results["wins"], results["losses"]
+    if (
+        not all(isinstance(x, int) and not isinstance(x, bool) and x >= 0 for x in (total, wins, losses))
+        or not total
+    ):
+        raise ValueError("invalid paired outcome counts")
+    same_right = round(results["reference"] * total) - losses
+    same_wrong = total - wins - losses - same_right
+    if (
+        min(same_right, same_wrong) < 0
+        or abs(results["reference"] * total - same_right - losses) > 1e-6
+        or abs(results["candidate"] * total - same_right - wins) > 1e-6
+        or abs(results["delta"] * total - wins + losses) > 1e-6
+    ):
+        raise ValueError("paired outcomes disagree with accuracies")
+    return dict(wins=wins, losses=losses, both_correct=same_right, neither_correct=same_wrong)
+
+
 def pair_records():
     from climb.fetch import digest
 
@@ -263,6 +285,7 @@ def pair_records():
                     high=results["high"],
                     questions=results.get("n"),
                     labels=results.get("labels"),
+                    **paired_counts(results),
                 )
             )
     return effects

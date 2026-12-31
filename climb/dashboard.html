@@ -79,6 +79,9 @@ footer{margin-top:44px;border-top:1px solid var(--border);padding-top:13px}
 <select id="compare" aria-label="Choose a paired result"></select><p class="fine" id="comparelabel"></p>
 <p id="units"></p>
 <div class="scroll"><table><thead><tr><th>Measure</th><th>Reference</th><th>Candidate</th><th>Change</th><th>95% interval</th></tr></thead><tbody id="effectrows"></tbody></table></div>
+<div id="switches" hidden><h3>Which answers changed?</h3>
+<p class="fine">Gains are questions only the candidate solved. Losses are questions only the reference solved. A tie in accuracy can hide gains and losses on different questions.</p>
+<div class="scroll"><table><thead><tr><th>Measure</th><th>Questions</th><th>Both correct</th><th>Gains</th><th>Losses</th><th>Both incorrect</th></tr></thead><tbody id="switchrows"></tbody></table></div></div>
 <p class="fine">Each interval comes from 10,000 paired resamples of the same questions or text blocks. Intervals quantify sampling variation in the evaluation set. They exclude variation from initialization and model selection.</p></section>
 <section id="seedstudy" hidden><h2>Did the gains repeat at another initialization?</h2>
 <p>These comparisons average the results from two initializations of each recipe with the original data order. A uses document sampling, B uses token quotas and C is the curated recipe. Rates uses B’s data and the selected learning rates. Routed adds five residual blocks. Extended switches to 19 sources at the same 500M budget. A negative text change or a positive science change favors the second model.</p>
@@ -568,6 +571,9 @@ for(const record of report.effects){
 function comparison(){
  const selection=effects.get(el('compare').value);
  el('comparelabel').textContent=el('compare').value;
+ const changed=(selection||[]).filter(r=>Number.isInteger(r.wins));
+ el('switches').hidden=!changed.length;
+ el('switchrows').innerHTML=changed.map(r=>tr([esc(r.metric.replaceAll('_',' ')),fmt(r.questions),fmt(r.both_correct),fmt(r.wins),fmt(r.losses),fmt(r.neither_correct)])).join('');
  if(!selection){
   el('effectrows').replaceChildren();
   el('units').textContent='No matching comparisons. Try fewer words or clear the filter.';

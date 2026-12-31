@@ -112,3 +112,15 @@ def test_history_partitions_preserve_missing_events_and_every_logged_key():
             [x],
             ["progress/step", "progress/generated"],
         )
+
+
+def test_paired_counts_show_churn_on_unchanged_score():
+    from climb.report import paired_counts
+
+    counts = dict(n=299, wins=28, losses=28, reference=74 / 299, candidate=74 / 299, delta=0)
+    assert paired_counts(counts) == dict(wins=28, losses=28, both_correct=46, neither_correct=197)
+    assert paired_counts(dict(counts, wins=6, losses=5, candidate=75 / 299, delta=1 / 299))["both_correct"] == 69
+    assert paired_counts(dict(delta=-0.15)) == {}
+    for problem in (dict(wins=35), dict(losses=-1), dict(wins=80, losses=80), dict(delta=0.5)):
+        with pytest.raises(ValueError, match="paired"):
+            paired_counts(dict(counts, **problem))
