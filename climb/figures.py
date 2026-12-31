@@ -868,7 +868,7 @@ def penalty_chart(data, out):
         points = [r[key] for r in entries]
         if key == "text_change":
             points = [math.exp(v) for v in points]
-            labels = [f"{v:.2f}×" for v in points]
+            labels = [f"{v:.3f}×" for v in points]
         elif key == "science":
             labels = [f"{v:.1%}" for v in points]
         else:
@@ -881,8 +881,8 @@ def penalty_chart(data, out):
             if key == "text_change":
                 left = "Before practice" if not i else "None" if i == 1 else str(rows[i - 1]["kl"])
                 f.text(42, y + 6, left, 19, color, 650)
-            f.line(x, y, x + 111, y, LINE, 8)
-            f.line(x, y, x + 111 * v / limit, y, color, 8)
+            f.line(x, y, x + 100, y, LINE, 8)
+            f.line(x, y, x + 100 * v / limit, y, color, 8)
             f.text(x + 172, y + 6, label, 18, color, 650, "end")
     for y in (253, 484):
         f.line(42, y, 1038, y, LINE)

@@ -114,8 +114,8 @@ def test_reading_penalties_use_the_starting_model_and_common_budget(tmp_path):
     data["arithmetic_retention"] = rows + [dict(rows[0], size="initial")]
     penalty_chart(data, tmp_path)
     content = [node.text for node in ET.parse(path).findall(".//{*}text")]
-    assert content.count("128") == 9 and content.count("1.00×") == 2 and content.count("50.0%") == 1
-    assert content.index("1.30×") < content.index("1.10×")
+    assert content.count("128") == 9 and content.count("1.000×") == 2 and content.count("50.0%") == 1
+    assert content.index("1.300×") < content.index("1.100×")
     rows[0]["science_change"] = 0.2
     with pytest.raises(ValueError, match="starting"):
         penalty_chart(data, tmp_path)
