@@ -349,6 +349,32 @@ def effort(ledger):
     return results
 
 
+def lesson_records(key):
+    expected = {"arithmetic_ladder": 9, "lessons": 5}[key]
+    path = ROOT / "audit" / (key + ".json")
+    if not path.is_file():
+        return []
+    data = read(path)
+    rows = data["models"] if key == "lessons" else data
+    if len(rows) != expected or len({r["name"] for r in rows}) != expected:
+        raise ValueError("incomplete arithmetic comparison")
+    for row in rows:
+        model = read(ROOT / "runs" / row["name"] / "complete.json")
+        if (
+            row["sha256"] != model["checkpoint_sha256"]
+            or row["source_sha256"] != model["source"]["sha256"]
+            or row["parent"] != model["source"]["source"]
+        ):
+            raise ValueError("changed arithmetic model")
+    if key == "arithmetic_ladder":
+        for field in ("order", "steps", "inputs", "labels", "examples"):
+            if len({row[field] for row in rows}) != 1:
+                raise ValueError("unmatched arithmetic lessons")
+    elif data["practice"] != rows[0]["name"]:
+        raise ValueError("unexpected first lesson")
+    return rows
+
+
 def ranking_records():
     models, effects = [], []
     for path in sorted((ROOT / "audit" / "ranking").glob("*.json")):
@@ -1609,6 +1635,8 @@ def assemble():
         ranking=ranking,
         ranking_effects=ranking_effects,
         visits=visit_records(),
+        arithmetic_ladder=lesson_records("arithmetic_ladder"),
+        lessons=lesson_records("lessons"),
         confirmed=confirmed,
         confirmation_effects=confirmation_effects,
         spikes=spikes,
@@ -1710,6 +1738,8 @@ def export(out):
         "ranking",
         "ranking_effects",
         "visits",
+        "arithmetic_ladder",
+        "lessons",
         "interventions",
         "science_retention",
         "confirmed",

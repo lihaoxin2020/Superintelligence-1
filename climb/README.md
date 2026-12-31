@@ -1174,3 +1174,22 @@ python -m climb.fit --name h-practice-last --method math --source h-full-first -
 ```
 
 Complete the development evaluations, comparisons with the parent on held-out text and online verification for each fit. Run `CUDA_VISIBLE_DEVICES='' python -m climb.lessons` to reconstruct the choice of practice data, check ancestry and compare the two pairs of identical lesson schedules. Reported inputs and targets per row refer to that stage only. To get the total training work of a two-stage recipe, add its predecessor's counts.
+
+### How much does pretraining buy on arithmetic?
+
+For the [matched arithmetic comparison](DOWNSTREAM.md#how-much-of-the-arithmetic-gain-requires-pretraining), use the style chosen on H01 with the initial 262,144 TinyGSM questions. We reuse that one fit. The remaining eight rows use the same optimizer schedule and training examples, apart from a fourfold rate reduction for the last public control. The untrained checkpoint is generated locally using A01’s settings and verified by regenerating each tensor. This is a new initialization, since we did not retain the original weights from before the first update.
+
+Here is the first row with the plain style. Change `tiny_plain` to `tiny_named` throughout if the labeled solutions win on development. The `PARENTS` table in [arithmetic_ladder.py](arithmetic_ladder.py) lists the remaining names and sources. Use `--route-kernel` for the G09 and K01 fits. The last row, `r-practice-low`, uses `--lr 0.00005`.
+
+```bash
+CUDA_VISIBLE_DEVICES='' python -m climb.arithmetic_ladder --initialize
+export PYTORCH_ALLOC_CONF=expandable_segments:True
+python -m climb.fit --name zero-practice --method math --source bare-73m --lr 0.0002 --pools 'equations*2,agreed,rephrased_equations,tiny_plain' --loss-kernel --save-every 2000 --record-order --flat-fit
+python -m climb.math_eval --source zero-practice --suite dev
+python -m climb.math_eval --source zero-practice --suite proxy
+python -m climb.paired text bare-73m zero-practice
+CUDA_VISIBLE_DEVICES='' python -m climb.verify --online zero-practice
+CUDA_VISIBLE_DEVICES='' python -m climb.verify_eval --online zero-practice-math-dev zero-practice-math-proxy
+```
+
+After all rows have verified, run `CUDA_VISIBLE_DEVICES='' python -m climb.arithmetic_ladder`. This checks the starting checkpoints, all optimizer steps and both evaluations. The report exports `arithmetic_ladder.csv`. A blank pretraining count on the public rows indicates an external training run. Use the paired math commands and the similar-question exclusions for adjacent contrasts. The report exports the separate comparison of lesson order as `lessons.csv`.
