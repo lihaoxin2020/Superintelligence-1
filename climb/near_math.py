@@ -141,22 +141,9 @@ def build():
 
 
 def scores(folder, task, suite):
-    info = read(ROOT / "audit" / "evaluations" / (folder.name + "-online.json"))
-    config = read(folder / "run.json")["config"]
-    ensure(
-        info["suite"] == config["suite"] == suite
-        and info["sha256"] == config["model"]["sha256"]
-        and info["evaluator"] == config["evaluator"]
-        and info["metrics"] == digest(folder / "metrics.jsonl"),
-        "changed run or evaluator",
-    )
-    path = folder / (task + ".json")
-    ensure(info["predictions"][task] == digest(path), "predictions changed after verification")
-    settings = {k: v for k, v in config.items() if k not in ("model", "commit")}
-    # The first GSM8K development receipt predates the separate OpenMath split.
-    if suite != "proxy":
-        settings.setdefault("proxy", None)
-    return read(path), settings
+    from climb.math_changes import checked_scores
+
+    return checked_scores(ROOT, folder, task, suite)
 
 
 def compare(reference, candidate, suite):

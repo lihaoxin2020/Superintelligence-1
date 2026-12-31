@@ -1434,6 +1434,7 @@ def prefix_schedule():
 def assemble():
     from climb.ledger import completed
     from climb.policy_stats import verified as policies
+    from climb.math_changes import records as math_changes
 
     prefix_rates, prefix_effects = prefix_schedule()
     compaction, occupancy = replay_profile()
@@ -1597,6 +1598,7 @@ def assemble():
         devices=devices,
         ledger=ledger,
         effort=effort(ledger),
+        math_changes=math_changes(ROOT, effects),
         interventions=intervention_table(effects, seeds, ledger),
         science_retention=science_retention(fits, effects, ledger),
         compaction=compaction,
@@ -1699,6 +1701,7 @@ def export(out):
         "devices",
         "ledger",
         "effort",
+        "math_changes",
         "compaction",
         "occupancy",
         "seed_pairs",

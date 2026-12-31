@@ -1154,3 +1154,7 @@ CUDA_VISIBLE_DEVICES='' python -m climb.ranking_study h01-mix-73m-2500m
 ```
 
 The check matches each group’s schedule, recorded task loss and prediction hashes. It resamples the same questions across the four models using 10,000 draws and seed 44019. The two tables in the offline report are `ranking.csv` and `ranking_effects.csv`. Changes are accuracy fractions. The ARC diagnostic averages ARC-Easy and normalized ARC-Challenge equally, with no SciQ component.
+
+### Did more answers finish or did the model correct its mistakes?
+
+`math_changes.csv` in the report counts every transition between a missing prediction, an answer scored wrong and one scored correct. The rows compare verified development evaluations. They use the full paired set, even when an additional version of the comparison filters overlapping prompts. A missing prediction has no usable answer under the scoring parser. In each row, subtract correct-to-missing from missing-to-correct to get `net_missing`. The analogous calculation for wrong answers yields `net_wrong`. Their sum is the net gain in the number of correct answers. These counts describe two sets of responses to the same questions. They cannot say why the answers changed.
