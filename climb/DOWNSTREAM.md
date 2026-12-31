@@ -298,3 +298,13 @@ Use the 262,144 decimal and 262,144 integer examples as prepared for the earlier
 Each trial starts from the same fresh-problem model used in the previous comparison. Keep the additional 45,245 examples, seed, peak rate, schedule rule and batch limit. Compare each to both original second lessons on the same development sets and prompts with or without markers. Include the same similarity exclusion. Report both mixtures, even if only one appears helpful. The two fits share a starting model and a common set of examples. They test how the choice of questions affects the result and are not independent training seeds.
 
 These ordinary math candidates enter the same development-only shortlist as the existing whole-number and decimal fits. They add no official roles. Keep the previously selected arithmetic parent unchanged for the retention and order studies.
+
+## More pretraining or more arithmetic?
+
+We started with a budget of 500 million pretraining positions. The plain arithmetic lesson took six minutes in training steps on H01, and the extended lesson with fresh problems took 23 minutes. What could those 17 extra minutes buy the shorter model? Before starting the matched TinyGSM fits on 500M parents, define one extra development comparison if the remaining compute budget allows.
+
+Use the verified K01 and H01 parents, trained from scratch with proportional token quotas at a ratio of one to five in both phases. The short lesson uses 262,144 TinyGSM problems plus 45,245 examples from the common pools. The long lesson uses 1,048,576 distinct TinyGSM problems and four copies of each common pool. Both use plain calculation traces. For each lesson hold the training data, example order, input and label counts per step, seed, optimizer and learning rate schedule fixed across parents. Use no retention penalty. K01 with the longer lesson is the only additional fit.
+
+Compare the changes from each longer lesson and each longer pretraining run, and the cost of the two ways of extending K01. In particular compare short pretraining and long practice with long pretraining and short practice. On both development sets estimate the difference between the effects of the longer lesson on H01 and K01 using the same resampled questions for all four checkpoints. Also apply the same prompt similarity exclusions. Include text loss and summed times of pretraining and practice. A difference in the two ways of allocating time does not isolate a per-token effect. The longer runs change the examples as well as the number of updates.
+
+This is a follow-up to the observed H01 results. Reuse both existing H01 fits. No extra test role, selection decision or change to the primary comparisons follows from this study.
