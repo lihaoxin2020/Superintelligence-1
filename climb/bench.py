@@ -9,6 +9,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
+from climb import rematerialize
 from climb.architecture import architecture
 from climb.fetch import ROOT, digest
 from climb.optim import OptimizerStep
@@ -65,6 +66,8 @@ def benchmark(a):
         gpu=torch.cuda.get_device_name(),
         commit=revision(),
     )
+    if a.activation_budget is not None:
+        config["activation_budget"] = a.activation_budget
     if a.schedule_steps is not None:
         if a.warmup != 0 or not step + a.measure <= a.schedule_steps <= steps or a.measure < 1:
             raise ValueError("schedule replay needs zero discarded updates and a valid endpoint")
@@ -98,7 +101,7 @@ def benchmark(a):
         logits = model(ids, block_masks=blocks)
         return F.cross_entropy(logits.flatten(0, 1), labels.flatten(), reduction="sum")
 
-    compute = torch.compile(loss_sum, dynamic=False)
+    compute = torch.compile(rematerialize.with_budget(loss_sum, a.activation_budget), dynamic=False)
     times = []
     losses = []
     torch.cuda.reset_peak_memory_stats()
@@ -202,4 +205,5 @@ if __name__ == "__main__":
     ap.add_argument("--schedule-steps", type=int, help="Replay a schedule and score the final prefix")
     ap.add_argument("--window-order", choices=("same", "transpose"), help="Replay one full sequence square")
     ap.add_argument("--wandb", choices=("online", "offline", "disabled"), default="online")
+    rematerialize.add_argument(ap)
     benchmark(ap.parse_args())

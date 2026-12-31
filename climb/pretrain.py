@@ -12,6 +12,7 @@ import torch
 import torch.nn.functional as F
 from torch.nn.attention.flex_attention import create_block_mask
 
+from climb import rematerialize
 from climb.architecture import PAIR_SCHEME, architecture
 from climb.continued import initialize
 from climb.fetch import ROOT, digest
@@ -100,6 +101,9 @@ def training_execution(model, *, pack_projections=False, route_kernel=False):
 
 def train(args):
     seq = 2048
+    activation_budget = getattr(args, "activation_budget", None)
+    if activation_budget is not None and not args.compile:
+        raise ValueError("an activation budget requires a compiled loss")
     if args.micro <= 0 or 64 % args.micro:
         raise ValueError("--micro must divide 64")
     if min(args.lr, args.muon_lr) <= 0 or not 0 < args.cooldown < 1:
@@ -234,7 +238,8 @@ def train(args):
         logits = model(x, block_masks=block_masks)
         return F.cross_entropy(logits.flatten(0, 1), y.flatten(), reduction="sum")
 
-    loss_fn = torch.compile(loss_sum, dynamic=False) if args.compile else loss_sum
+    wrapped = rematerialize.with_budget(loss_sum, activation_budget)
+    loss_fn = torch.compile(wrapped, dynamic=False) if args.compile else wrapped
     print(f"Training {size:,} params; {steps} updates; starting at step {start}; {cuda_name}", flush=True)
     torch.cuda.reset_peak_memory_stats()
     model.train()
@@ -292,6 +297,8 @@ def train(args):
                 "runtime/accumulation": cfg.grad_accum_steps,
                 "runtime/graph_muon": int(update.replayed),
             }
+            if activation_budget is not None:
+                metrics["runtime/activation_budget"] = activation_budget
             if step % args.eval_every == 0 or step == steps:
                 eval_start = time.monotonic()
                 last_eval = evaluate(model, val)
@@ -389,4 +396,5 @@ if __name__ == "__main__":
     parser.add_argument("--compile", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--wandb", choices=("online", "offline", "disabled"), default="online")
     parser.add_argument("--group", default="p500")
+    rematerialize.add_argument(parser)
     train(parser.parse_args())
