@@ -278,3 +278,13 @@ Report the observed changes in text, science and both math development scores, t
 The original near-match scan recorded a union over eleven math sources. The later TinyGSM builds separately verified the decoded prompt of each stored problem against the same protected questions. They rejected near matches, checked the full token streams for exact copies, then saved their own receipts. These sets contribute zero additional exclusions. Both trace styles for each collection appear in the exported counts and may share the same prompts.
 
 During scoring, match the training data of each selected math model and its ancestors against those receipts. This includes the prompt sources used to sample answers for preference, rejection and online training. Keep the original union unchanged. A changed data digest, unverified variant or additional match makes the recorded sensitivity analysis invalid.
+
+## Can one checkpoint keep its ordinary reading ability?
+
+The main selection rule gives priority to two downstream accuracy measures. After the large arithmetic lesson we saw a 2.93-fold perplexity ratio to H01 without replay. A penalty of 0.5 brought that ratio down to 1.017, at a cost of 4.10 points on each math development set. Before trying the two weaker coefficients, add one separate practical check on H01. Keep the test plan and all official roles unchanged.
+
+Use the four coefficients for the same expanded arithmetic lesson. Among the checkpoints whose geometric mean text perplexity rose at most 5% over H01, rank by OpenMath development, then by GSM8K development and then by mean text loss. Use this math checkpoint and the exact science branch chosen for the main H01 combination. Add the same three fractions of the science change as in the main comparison, reusing any identical results.
+
+First require that a candidate is still within the 5% perplexity limit. Within that subset, minimize the worst deficit in the science mean and OpenMath score relative to the two specialists used here. Break ties by lower text loss and then lower coefficient. If all three combinations exceed the limit, report that outcome. Retain the original four-domain mean and all development scores. A 5% threshold is a practical choice for this experiment and does not guarantee general capability.
+
+This check is exploratory. It uses no official task results. Freeze the main finalists before forming any extra combinations. Do not grant any extra model a test role or replace a frozen choice.
