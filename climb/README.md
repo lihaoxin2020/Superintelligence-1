@@ -1125,3 +1125,9 @@ CUDA_VISIBLE_DEVICES='' python -m climb.visits
 ```
 
 This regrades archived attempts, checks that questions recur the correct number of times, and counts distinct questions that produced a mix of correct and incorrect attempts at least once. The middle condition and the 32,768-question run both use four samples per visit. `visits.csv` in the offline report shows their total work and scores alongside the other two groups. The optional longer run has a separate budget and stays out of this table.
+
+### Time recorded and time between updates
+
+For the extended arithmetic fits (the TinyGSM, retention, integer and decimal comparisons) add `--save-every 2000` to the training commands. We chose this interval before those fits after a checkpoint at step 1,000 of the short solution study coincided with a 48-second pause. The default interval remains 500 steps. A nondefault interval is included in the W&B configuration and in the recipe for transfer to J. Both settings save the final model. The learner takes the same planned optimizer steps in each case.
+
+The report's `effort.csv` groups training stages with verified W&B histories and saved checkpoints. Active seconds sum the recorded time inside training steps. They exclude checkpoint writes and evaluations. Generated tokens in online training and inputs for the retention loss have their own columns. Some sampled answers also appear in training inputs. The energy counter covers a separate set of time intervals, can include other work on the same card and excludes gaps above 30.1 seconds. Runs lacking a pair of energy measurements count toward the active time. The combined energy column sums the available measurements. Standalone speed tests, discarded short replays and failed launches are outside this table.

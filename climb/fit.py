@@ -113,6 +113,8 @@ def fit(a):
         precision="BF16 autocast, FP32 weights",
         torch=str(torch.__version__),
     )
+    if a.save_every != 500:
+        info.update(save_every=a.save_every)
     if a.route_kernel:
         info.update(route_kernel=True)
     if a.loss_kernel:

@@ -63,6 +63,8 @@ def options(stage, cfg):
         flags.extend(["method", "epochs", "positive_weight"])
         if "retain_kl" in cfg:
             flags.append("retain_kl")
+        if "save_every" in cfg:
+            flags.append("save_every")
         switches.extend(["loss_kernel", "flat_fit", "replay_graph"])
     args = ["-m", module, "--name", stage["name"], "--source", stage["parent"]]
     for field in flags:
