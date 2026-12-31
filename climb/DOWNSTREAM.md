@@ -228,3 +228,16 @@ Science training on H01 raised the mean score substantially, yet the number of c
 Use both H01 and the published parent. Keep the text retention weight at two. The existing retained models trained for one pass with a 0.4 coefficient on the negative log likelihood of the right answer. Repeat this with a coefficient of zero. On fresh copies of each parent run both versions for two passes, sharing one learning-rate schedule over those passes. Keep the same peak rates, ordered source list, supervised batches, seed, optimizer, retrieval of text for the extra loss and all other settings within each matched pair. Check that each pair consumed identical inputs, answer labels, rates and replay positions step by step. The zero coefficient still computes and logs the answer loss.
 
 For each parent compare the change from dropping the extra likelihood term within each duration, and the change from doubling the exposures at each coefficient. Report all three task scores, the science mean, text loss and training time. As a diagnostic use the equally weighted mean of the two ARC scores. Provide paired intervals using the same questions for all four runs, sampled independently by task. Longer training changes the schedule, total replay and the number of optimizer steps. Intervals describe variation over questions for these particular runs. Use the existing development ranking and one-point retention rule for all eight models. Keep the same H01-to-continuation transfer and final test protocol.
+
+## Which lesson should come last?
+
+On H01 the mixed 70,591-example lesson with full solutions yielded 45 correct answers on GSM8K development and 114 on the OpenMath check. Shortening solutions in both the originals and rewrites yielded 66 and 97, respectively. This led us to ask whether extra practice on simpler problems would help with the long explanations, and how much would depend on what the model saw last.
+
+Before starting TinyGSM training, plan a matched order comparison on H01. Select the arithmetic lesson by the existing rule among the three unanchored runs with 1,048,576 practice items. Compare these two paths.
+
+1. Start with that complete arithmetic run. Then train once on the 70,591 examples with full solutions, at a peak rate of 0.00005.
+2. From H01, train on the same full solutions with that same lower rate first. Then run the selected arithmetic lesson with its original 0.0002 peak rate.
+
+Reset the optimizer before each stage and use seed 1337 throughout. Keep the LR schedule attached to its lesson in both orders. Require each lesson to have the same prompt and response files, per-update examples, input and supervised token counts, learning rates and group order in both paths. Use no retention penalty in this comparison. It tests the order of whole training stages, including each stage's learning rate. A different assignment of rates could change the result.
+
+Compare full solutions last against practice last on both development sets, missing answers and text retention. Also train the forward path with solutions shortened in both pools in the last stage. Contrast that with the forward path with full solutions and with the arithmetic run alone. Use the ordinary math development ranking on all eligible fits, including the intermediate model. Keep the same rules for transfer and the final comparison.
