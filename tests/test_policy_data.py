@@ -87,3 +87,22 @@ def test_compaction_recounts_adaptive_rows_without_changing_the_loss_data():
         grade(prompts, rows, Tok(), 4, 47, minimum=2)
     with pytest.raises(ValueError):
         grade(prompts, rows, Tok(), 4, 64, minimum=3)
+
+
+def test_repeated_passes_keep_whole_buckets_without_changing_the_first_draw():
+    import random
+
+    from climb.policy_data import passes
+
+    items = [("a", "bb"), ("ccc", "dddd"), ("eeeee", "ffffff"), ("ggggggg", "hhhhhhhh")]
+    before = items.copy()
+    assert passes(items, 1, random.Random(8)) == items
+    actual = passes(items, 4, random.Random(8))
+    assert actual == passes(items, 4, random.Random(8))
+    assert before == items == actual[:4]
+    assert len(actual) == 16 and actual[4:8] != before
+    for offset in range(0, 16, 4):
+        assert sorted(actual[offset : offset + 4]) == sorted(items)
+    for bad in (True, 0, -2, 2.5):
+        with pytest.raises(ValueError, match="invalid passes"):
+            passes(items, bad, random.Random(8))

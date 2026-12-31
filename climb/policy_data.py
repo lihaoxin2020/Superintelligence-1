@@ -16,7 +16,18 @@ FORMAT = "leave-one-out-v1"
 PAD = 65535
 
 
-def question_groups(pools, count, width, seed, maximum):
+def passes(batches, epochs, rng):
+    """Preserve the first pass exactly, then reshuffle whole length buckets on each return."""
+    ensure(isinstance(epochs, int) and not isinstance(epochs, bool) and epochs >= 1, "invalid passes")
+    order = list(batches)
+    stream = order.copy()
+    for _ in range(1, epochs):
+        rng.shuffle(order)
+        stream.extend(order)
+    return stream
+
+
+def question_groups(pools, count, width, seed, maximum, epochs=1):
     ensure(width > 0 and count % width == 0 and count >= width, "invalid question count")
     sources = audited_pools(pools)
     tok = tokenizer()
@@ -46,6 +57,7 @@ def question_groups(pools, count, width, seed, maximum):
     data.sort(key=lambda row: len(row[0]))
     batches = [data[i : i + width] for i in range(0, count, width)]
     rng.shuffle(batches)
+    batches = passes(batches, epochs, rng)
     stamp = hashlib.sha256()
     for batch in batches:
         for row in batch:

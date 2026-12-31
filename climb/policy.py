@@ -68,7 +68,7 @@ def run(a):
     folder = run_dir(a.name)
     if folder.exists():
         raise FileExistsError(folder)
-    tok, tasks, source = question_groups(a.pools, a.count, a.width, a.seed, 512 - a.limit)
+    tok, tasks, source = question_groups(a.pools, a.count, a.width, a.seed, 512 - a.limit, a.epochs)
     model, parent = load_model(a.source)
     count = nparams(model)
     ensure(count < 100_000_000, "parameter limit")
@@ -94,7 +94,7 @@ def run(a):
         version=FORMAT,
         parameters=count,
         steps=len(tasks),
-        epochs=1,
+        epochs=a.epochs,
         pools=a.pools,
         seed=a.seed,
         lr=a.lr,
@@ -225,7 +225,8 @@ if __name__ == "__main__":
     parser.add_argument("--pools", default="gsm,agreed,orca")
     parser.add_argument("--width", type=int, default=128)
     parser.add_argument("--draws", type=int, default=4)
-    parser.add_argument("--count", type=int, default=8192)
+    parser.add_argument("--count", type=int, default=8192, help="Distinct questions per pass")
+    parser.add_argument("--epochs", type=int, default=1, help="Passes with fresh online draws")
     parser.add_argument("--minimum", type=int, help="Shrink the rollout batch down to this many rows")
     parser.add_argument("--limit", type=int, default=320)
     parser.add_argument("--seed", type=int, default=1337)

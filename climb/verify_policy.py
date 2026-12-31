@@ -98,8 +98,9 @@ def verify_policy(name, run, remote=False):
         "configuration",
     )
     tok, tasks, source = question_groups(
-        cfg["pools"], cfg["count"], cfg["width"], cfg["seed"], 512 - cfg["limit"]
+        cfg["pools"], cfg["count"], cfg["width"], cfg["seed"], 512 - cfg["limit"], cfg["epochs"]
     )
+    ensure(cfg["steps"] * cfg["width"] == cfg["count"] * cfg["epochs"], "question visits")
     ensure(all(cfg[k] == v for k, v in source.items()), "prompt or corpus changed")
     path = folder / "actions.u16"
     ensure(digest(path) == end["actions"], "changed action archive")

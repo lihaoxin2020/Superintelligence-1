@@ -53,6 +53,8 @@ def options(stage, cfg):
     if method == "rloo":
         module = "climb.policy"
         flags.extend(["cache", "count", "width", "draws", "limit"])
+        if cfg.get("epochs", 1) != 1:
+            flags.append("epochs")
         if "minimum" in cfg:
             flags.append("minimum")
     else:

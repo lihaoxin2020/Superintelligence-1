@@ -84,6 +84,8 @@ def test_supervision_and_policy_options_are_separate():
     assert args[:6] == ["-m", "climb.policy", "--name", "j-math-3", "--source", "j-math-2"]
     assert "--minimum" in args and "--route-kernel" in args and "--loss-kernel" not in args
     assert args[args.index("--count") + 1] == "16384"
+    repeated = transfer.options(policy, dict(cfg, epochs=4))
+    assert repeated[repeated.index("--epochs") + 1] == "4"
 
 
 def test_only_the_parent_can_change():

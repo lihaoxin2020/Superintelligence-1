@@ -43,7 +43,7 @@ def workload(source, rounds):
         cfg["cache"] == "bf16" and rounds >= 4 and rounds % 4 == 0 and WARM + rounds <= len(rows),
         "bad counts",
     )
-    _, groups, info = question_groups(cfg["pools"], cfg["count"], cfg["width"], cfg["seed"], 192)
+    _, groups, info = question_groups(cfg["pools"], cfg["count"], cfg["width"], cfg["seed"], 192, cfg["epochs"])
     ensure(info["prompt_hash"] == cfg["prompt_hash"], "different prompts")
     path = folder / "actions.u16"
     proof = read(ROOT / "audit" / "runs" / (source + "-online.json"))
