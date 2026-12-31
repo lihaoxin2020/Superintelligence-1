@@ -1,6 +1,6 @@
 # Climbing below 100M
 
-A single-GPU pretraining experiment built on [Superintelligence-1 at cd0e9bb](https://github.com/CyberTofue/Superintelligence-1/tree/cd0e9bb6bffad345aae6ae4706d60a5a46ff9880). The original entry points are preserved. Follow the [two-run 500M pilot](PILOT.md) for the exact commands, expected stream hashes and measurements. The upstream main.py launches the larger multi-stage pipeline.
+A single-GPU pretraining experiment built on [Superintelligence-1 at cd0e9bb](https://github.com/CyberTofue/Superintelligence-1/tree/cd0e9bb6bffad345aae6ae4706d60a5a46ff9880). The original entry points are preserved. Follow the [two-run 500M pilot](PILOT.md) for the exact commands, expected stream hashes and measurements. For the longer scratch run and the supervised fits on repeated, numerically changed and distinct questions, use the [arithmetic comparison](ARITHMETIC.md). The upstream main.py launches the larger multi-stage pipeline.
 
 ## Target
 
@@ -1163,14 +1163,14 @@ The check matches each group’s schedule, recorded task loss and prediction has
 
 For the [order study](DOWNSTREAM.md#which-lesson-should-come-last), add `--record-order --save-every 2000` to each TinyGSM run from its first update. The order option records a digest of the source, record index, epoch and batch boundaries. This is separate from the training data digests. Verification rebuilds the full order before checking each logged step. Distinct corpus names use different digests even where changed digits preserve every token position. The `number_match` analysis checks that latter relationship separately.
 
-Here is the command sequence **if** the selected arithmetic model used four passes with plain traces. Use the actual winner of repeat, fresh and changed quantities on development. Adjust the source for the first two commands and the last command's pool list to match the chosen arithmetic stage exactly. Keep the peak learning rate at 0.00005 for the worked solutions and 0.0002 for arithmetic practice in either order. Each command starts a fresh optimizer.
+Here is the sequence for the fresh-problem model with plain traces. If a different variant wins on your development results, adjust the source for the first two commands and the last command's pool list to match its arithmetic stage exactly. Keep the peak learning rate at 0.00005 for the worked solutions and 0.0002 for arithmetic practice in either order. Each command starts a fresh optimizer.
 
 ```bash
 export PYTORCH_ALLOC_CONF=expandable_segments:True
-python -m climb.fit --name h-full-last --method math --source h-tiny-repeat --lr 0.00005 --pools 'gsm*2,agreed,rephrased,gsm_aug,stories,orca' --loss-kernel --save-every 2000 --record-order --flat-fit --route-kernel
-python -m climb.fit --name h-short-last --method math --source h-tiny-repeat --lr 0.00005 --pools 'equations*2,agreed,rephrased_equations,gsm_aug,stories,orca' --loss-kernel --save-every 2000 --record-order --flat-fit --route-kernel
+python -m climb.fit --name h-full-last --method math --source h-tiny-fresh --lr 0.00005 --pools 'gsm*2,agreed,rephrased,gsm_aug,stories,orca' --loss-kernel --save-every 2000 --record-order --flat-fit --route-kernel
+python -m climb.fit --name h-short-last --method math --source h-tiny-fresh --lr 0.00005 --pools 'equations*2,agreed,rephrased_equations,gsm_aug,stories,orca' --loss-kernel --save-every 2000 --record-order --flat-fit --route-kernel
 python -m climb.fit --name h-full-first --method math --source h01-mix-73m-2500m --lr 0.00005 --pools 'gsm*2,agreed,rephrased,gsm_aug,stories,orca' --loss-kernel --save-every 2000 --record-order --flat-fit --route-kernel
-python -m climb.fit --name h-practice-last --method math --source h-full-first --lr 0.0002 --pools 'equations*8,agreed*4,rephrased_equations*4,tiny_plain*4' --loss-kernel --save-every 2000 --record-order --flat-fit --route-kernel
+python -m climb.fit --name h-practice-last --method math --source h-full-first --lr 0.0002 --pools 'equations*8,agreed*4,rephrased_equations*4,tiny_plain,tiny_more_plain' --loss-kernel --save-every 2000 --record-order --flat-fit --route-kernel
 ```
 
 Complete the development evaluations, comparisons with the parent on held-out text and online verification for each fit. Run `CUDA_VISIBLE_DEVICES='' python -m climb.lessons` to reconstruct the choice of practice data, check ancestry and compare the two pairs of identical lesson schedules. Reported inputs and targets per row refer to that stage only. To get the total training work of a two-stage recipe, add its predecessor's counts.
