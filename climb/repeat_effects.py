@@ -11,6 +11,7 @@ MODELS = {
     "routed": ("g09-routed-73m-500m", "g12-routed-73m-500m"),
     "extended": ("k01-mix-73m-500m", "k02-mix-73m-500m"),
     "fullkv": ("n01-fullkv-73m-500m", "n02-fullkv-73m-500m"),
+    "cool": ("p01-cool-73m-500m", "p02-cool-73m-500m"),
 }
 STUDIES = {
     ("a", "b"): "Token quotas",
@@ -21,6 +22,7 @@ STUDIES = {
     ("routed", "extended"): "Switch to 19 sources",
     ("a", "extended"): "All changes from A to K",
     ("extended", "fullkv"): "Trade MLP width for KV heads",
+    ("extended", "cool"): "Cool down for the last 30%",
 }
 
 

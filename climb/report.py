@@ -127,6 +127,8 @@ def curve(folder):
         label += " · full KV"
     if cfg.get("row_order"):
         label += " · interleaved rows"
+    if cfg.get("cooldown") == 0.30 and cfg["recipe"] == "extended":
+        label += " · 30% cooldown"
     return dict(
         name=name,
         label=label,
@@ -140,6 +142,8 @@ def curve(folder):
         pack_projections=cfg.get("pack_projections", False),
         route_kernel=cfg.get("route_kernel", False),
         cooldown=cfg.get("cooldown", 0.1),
+        adamw_sum=sum(r["optim/lr"] for r in rows),
+        adamw_phase_two_sum=sum(r["optim/lr"] for r in rows if r.get("progress/phase") == 2),
         switch=None
         if cfg["recipe"].endswith("-shuffled") or cfg.get("initial")
         else int(cfg["tokens"] * 0.7),

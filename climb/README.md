@@ -1401,3 +1401,20 @@ CUDA_VISIBLE_DEVICES="" python -m climb.repeat_recipe --check --expect "$repeat_
 ```
 
 Include `--choices scratch_repeat=s-repeat --math scratch_repeat=s-repeat` alongside the original roles in the selection preview and freeze. Rerun the check against the frozen role assignments. The receipt verifies the two chains, their settings, all training schedules, exposures and online run histories. Policy tasks, if present, share the prompts and generation settings. They may produce different completions.
+
+### Starting the 500M cooldown at the phase change
+
+This comparison requires the verified K01 and K02 runs on the same 19-source data. These commands reproduce P01 and its development checks.
+
+```bash
+PYTORCH_ALLOC_CONF=expandable_segments:True,per_process_memory_fraction:0.89 python -m climb.pretrain --name p01-cool-73m-500m --recipe extended --group cooldown --cooldown 0.30 --seed 1337 --data-seed 1337 --tokens 500000000 --micro 16 --dynamic-muon --lr 0.0048 --muon-lr 0.0024 --attn-res-blocks 5 --route-kernel --pack-projections
+python -m climb.paired text k01-mix-73m-500m p01-cool-73m-500m
+python -m climb.choices --source p01-cool-73m-500m --suite dev
+python -m climb.paired dev k01-mix-73m-500m-dev p01-cool-73m-500m-dev
+export CUDA_VISIBLE_DEVICES=''
+python -m climb.verify --online p01-cool-73m-500m
+python -m climb.verify_eval --online p01-cool-73m-500m-dev
+python -m climb.cooldown_length --first
+```
+
+For P02, change `p01-` and `k01-` to `p02-` and `k02-`, set `--seed 7331`, keep `--data-seed 1337` and omit `--first` on the final line. The audit checks both configurations and every label count and learning rate. It pools the two comparisons using identical bootstrap draws across seeds. In `pretraining.csv`, the columns `adamw_sum` and `adamw_phase_two_sum` sum the logged AdamW rates for the entire run and for updates marked as phase two. The latter includes the one update straddling the switch. The same fractions apply to Muon on these runs.
