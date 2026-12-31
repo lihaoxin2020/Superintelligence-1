@@ -315,6 +315,24 @@ def recipe_data():
     return records
 
 
+def visit_records():
+    path = ROOT / "audit" / "visits.json"
+    if not path.is_file():
+        return []
+    rows = read(path)
+    if (
+        len(rows) != 4
+        or len({r["question_set"] for r in rows[:3]}) != 1
+        or any(r["attempts"] != 131072 or r["steps"] != 256 for r in rows)
+    ):
+        raise ValueError("incomplete visit comparison")
+    for row in rows:
+        model = read(ROOT / "runs" / row["name"] / "complete.json")
+        if model["checkpoint_sha256"] != row["sha256"]:
+            raise ValueError("changed visit model")
+    return rows
+
+
 def explanation_records():
     """Only aggregate development outcomes enter the downloadable tables."""
     from climb.fetch import digest
@@ -1533,6 +1551,7 @@ def assemble():
         seed_pairs=seeds,
         explanations=explanations,
         solution_effects=solution_effects,
+        visits=visit_records(),
         confirmed=confirmed,
         confirmation_effects=confirmation_effects,
         spikes=spikes,
@@ -1629,6 +1648,7 @@ def export(out):
         "seed_pairs",
         "explanations",
         "solution_effects",
+        "visits",
         "interventions",
         "science_retention",
         "confirmed",
