@@ -186,3 +186,17 @@ The supervised science preparation excluded protected questions by normalized id
 Use the existing math similarity rule. Count literal matches after normalization, identical word sequences after masking numbers and punctuation, and pairs where both strings have at least ten distinct word trigrams and their trigram sets have Jaccard similarity of at least one half. Ignore empty passages. This can flag harmless textbook boilerplate and miss paraphrases.
 
 Keep all questions in the primary scores. In a secondary comparison apply the same exclusions to all models. Remove the union of these matches and exact prompt hits in the three pilot streams, the long stream and both continuation streams. On the math side apply the corresponding union with the math prompt audit. Report the retained counts and paired differences for the two challengers. Unknown exposure in the public weights remains a limitation even after this check.
+
+### Interpreting the control models
+
+Freeze a small set of diagnostic comparisons along with the required finalists. They give context for the two primary comparisons and stay out of model selection. Use development data alone for every selection. Each row below describes additional roles for `climb.selection`. The final receipt records the exact name and weight digest for each.
+
+| Suite | Diagnostic roles | Interpretation |
+|---|---|---|
+| Choice | `pilot`, `quota`, `rates`, `routing` | A01, B01, G08 and G09 show the effect of changing source quotas, optimizer rates and routed residuals in sequence at 500M positions. |
+| Choice | `longer`, `continued` | H01 and the qualifying J parent chosen by the development rule give a base measurement before task training. |
+| Choice | `pilot_science`, `quota_science` | Apply the same science questions and settings to A01 and B01. |
+| Math | `pilot_math`, `quota_math` | Apply the same math questions and settings to A01 and B01. |
+| Math | `stories`, `public_control` | On B01, compare the extra arithmetic stories with public examples matched for training positions and the total count of assistant labels. |
+
+Use all official items for the primary results. For the paired small-data controls, report intervals conditional on the questions and weights. The two J runs share a parent and the selected J model has the benefit of an extra 500M positions. A comparison with H01 does not isolate data novelty. For that use the direct J02 versus J01 contrast on development data.
