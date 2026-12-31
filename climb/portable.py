@@ -117,6 +117,57 @@ def export(name, out):
 
 
 @torch.inference_mode()
+def rank_options(model, tok, question, options, support=None):
+    """Score user-supplied endings with the ARC or SciQ prompt, without labels or logging."""
+    from climb.choices import batches, log_likelihoods, tokenize_option
+
+    endings = [opt.strip() for opt in options]
+    if not question.strip() or len(endings) < 2 or not all(endings) or len(set(endings)) != len(endings):
+        raise ValueError("provide a question and at least two distinct, nonempty endings")
+    if support is not None and not support.strip():
+        raise ValueError("omit --support when there is no passage")
+    prompt = (
+        (support.lstrip() + "\n" if support is not None else "") + "Question: " + question + "\nAnswer:"
+    )
+    width = model.cfg.max_seq_len
+    prefix = len(tok.encode(prompt, add_special_tokens=False).ids)
+    items = []
+    for i, option in enumerate(endings):
+        sequence, count = tokenize_option(tok, prompt, option, width)
+        if len(sequence) != prefix + count:
+            raise ValueError("shorten the question, passage or endings to avoid truncation")
+        items.append((sequence, count, 0, i))
+    values = [0.0] * len(endings)
+    for block in batches(items, 64, 8192):
+        scores = log_likelihoods(model, block)
+        if not torch.isfinite(scores).all():
+            raise ValueError("nonfinite score")
+        for (_, _, _, idx), score in zip(block, scores.tolist(), strict=True):
+            values[idx] = score
+    normalized = [v / len(end) for v, end in zip(values, endings, strict=True)]
+    return dict(
+        total=endings[max(range(len(values)), key=values.__getitem__)],
+        per_character=endings[max(range(len(normalized)), key=normalized.__getitem__)],
+        scores=[
+            dict(option=opt, tokens=count, total=values[i], per_character=normalized[i])
+            for opt, (_, count, _, i) in zip(endings, items, strict=True)
+        ],
+    )
+
+
+def rank(folder, question, options, support, device):
+    model, tok = load_bundle(folder)
+    if device == "cuda":
+        model = model.cuda().bfloat16()
+    answer = rank_options(model, tok, question, options, support)
+    print("Top by total log likelihood   ", answer["total"])
+    print("Top per character             ", answer["per_character"])
+    print("\n   Total   Per char.  Tokens   Ending")
+    for row in answer["scores"]:
+        print(f"{row['total']:8.3f}   {row['per_character']:8.3f}   {row['tokens']:5}   {row['option']}")
+
+
+@torch.inference_mode()
 def generate(folder, prompt, math, limit, device):
     m, tok = load_bundle(folder)
     if device == "cuda":
@@ -142,9 +193,17 @@ if __name__ == "__main__":
     sample.add_argument("--math", action="store_true")
     sample.add_argument("--tokens", type=int, default=64)
     sample.add_argument("--device", choices=["cpu", "cuda"], default="cpu")
+    choose = sub.add_parser("rank", help="Score possible answers to a question locally")
+    choose.add_argument("folder", type=Path)
+    choose.add_argument("question")
+    choose.add_argument("options", nargs="+")
+    choose.add_argument("--support", help="Optional SciQ-style passage")
+    choose.add_argument("--device", choices=["cpu", "cuda"], default="cpu")
     args = parser.parse_args()
     if args.task == "export":
         for name in args.name:
             export(name, args.out)
+    elif args.task == "rank":
+        rank(args.folder, args.question, args.options, args.support, args.device)
     else:
         generate(args.folder, args.prompt, args.math, args.tokens, args.device)

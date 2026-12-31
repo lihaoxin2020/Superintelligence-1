@@ -1045,3 +1045,14 @@ python -m climb.pretrain --name j02-fresh-73m-500m --recipe fresh --group contin
 ```
 
 The allocator setting is an environment variable. It is recorded here separately from the W&B launch configuration. The restart uses the original run ID. The new journal continues at step 336. A run finishing without a pause needs no restart command.
+
+### Rank your own answers offline
+
+An exported bundle can answer a multiple-choice question by scoring each supplied ending. The prompt and scoring use the same code as the development evaluator. The command accepts no answer key, logs no metrics and reads no benchmark files. Pass `--device cuda` for the benchmark's BF16 arithmetic, or use the default FP32 CPU path. Use the folder where you exported the model.
+
+```bash
+python -m climb.portable rank bundles/a01-si1-73m-500m "Which instrument measures temperature?" "a thermometer" "a compass" "a ruler"
+python -m climb.portable rank --support "Mina built a stone wall and used cedar for the roof." bundles/a01-si1-73m-500m "Which material did Mina use for the roof?" "glass" "tin" "cedar"
+```
+
+The first choice uses total log likelihood, the scoring rule for ARC-Easy and SciQ. The second uses log likelihood per character, the rule for ARC-Challenge. A higher score is better. The scores describe how the model completes the prompt and are not calibrated probabilities of correctness. The interactive command rejects inputs that would require truncating the prompt.
