@@ -22,10 +22,10 @@ SEED = 82519
 REPS = 10000
 
 
-def choices(cells, reps=REPS, seed=SEED):
+def choices(cells, reps=REPS, seed=SEED, *, effects=CONTRASTS):
     ensure(len(cells) == 4, "four models required")
     rng = np.random.default_rng(seed)
-    coefficients = np.array(list(CONTRASTS.values()), dtype=np.int32)
+    coefficients = np.array(list(effects.values()), dtype=np.int32)
     points, draws = {}, {}
     for task in SCIENCE:
         rows = [x[task] for x in cells]
@@ -42,10 +42,10 @@ def choices(cells, reps=REPS, seed=SEED):
         draws[task] = (rng.multinomial(n, counts / n, size=reps) @ outcomes) / n
     points["science"] = np.mean(list(points.values()), axis=0)
     draws["science"] = np.mean(list(draws.values()), axis=0)
-    return {k: {t: interval(draws[t][:, i], points[t][i]) for t in points} for i, k in enumerate(CONTRASTS)}
+    return {k: {t: interval(draws[t][:, i], points[t][i]) for t in points} for i, k in enumerate(effects)}
 
 
-def verify_cell(index, name, stream, selected):
+def verify_cell(index, name, stream, selected, *, fixed_rates=False):
     root = ROOT / "runs" / name
     meta = read(root / "training.json")["config"]
     run = read(root / "run.json")
@@ -62,7 +62,7 @@ def verify_cell(index, name, stream, selected):
     )
     rates = (meta["lr"], meta["muon_lr"])
     routed = index >= 2
-    ensure(rates == (selected if index % 2 else (0.0006, 0.0006)), "rate mismatch")
+    ensure(rates == (selected if fixed_rates or index % 2 else (0.0006, 0.0006)), "rate mismatch")
     ensure(
         info["data_hash"] == stream and info["data_seed"] == info["seed"] == 1337, "data or initialization"
     )

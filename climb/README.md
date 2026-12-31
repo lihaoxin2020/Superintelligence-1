@@ -1005,6 +1005,8 @@ CUDA_VISIBLE_DEVICES='' python -m climb.verify_eval --online l01-rows-routed-73m
 
 Compare both G09 and I01 to L01 with the standard paired text and development commands. The dashboard group **Batching and architecture** shows the four matched learning curves once they are available. The execution paths also differ between the two architectures. Check the timing of each run alongside its score.
 
+After the four text evaluations and online checks, run `CUDA_VISIBLE_DEVICES='' python -m climb.confirm_order`. It rechecks the order fingerprint, per-step predictions, label totals in all 51 transposed groups, learning rates and control settings. It writes `$SI_ROOT/audit/order-confirmation.json`, including the paired difference between the order effects on the two architectures. The comparison uses the same bootstrap samples for all four models.
+
 ### Repeating the selected specialist recipes on a continuation
 
 If either continuation qualifies under the original development rule, finish the H01 specialist comparison and save its shortlist. The following commands read the verified ranking, recheck H01's shortlist and print the settings to use on the winning continuation. They carry over any intermediate math fits, their order, the selected learning rates, pool repetitions, retention objective, replay mode and sampling settings.
