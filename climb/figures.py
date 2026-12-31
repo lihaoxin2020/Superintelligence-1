@@ -730,6 +730,76 @@ def horizon_figure(data, out):
     figure.save(out / "cooldown.svg")
 
 
+def intervention_chart(data, out):
+    rows = data.get("interventions", [])
+    if not rows:
+        return
+    last = 207 + len(rows) * 47
+    f = Figure(
+        last + 123,
+        "What helped at 500 million training tokens?",
+        "Higher is better in both columns. Each line compares a change against its own starting recipe.",
+    )
+    f.text(40, 136, "Change", 18, INK, 650)
+    f.text(345, 136, "Runs", 18, INK, 650, "middle")
+    f.text(553, 136, "Perplexity reduction", 18, INK, 650, "middle")
+    f.text(888, 136, "Science gain in points", 18, INK, 650, "middle")
+    for i, r in enumerate(rows):
+        y = 207 + i * 47
+        if i % 2 == 0:
+            f.out.append(f'<rect x="29" y="{y-22}" width="1021" height="44" fill="#EDF2EE"/>')
+        f.text(40, y + 6, r["change"], 16.5, INK, 540)
+        f.text(345, y + 6, r["comparison"], 15, GRAY, 500, "middle")
+    for left, right, k, field, unit in [
+        (422, 616, "perplexity", "perplexity_drop_pct", "%"),
+        (747, 948, "science", "science_change_pp", ""),
+    ]:
+        lo = min(r[k + "_low"] for r in rows)
+        hi = max(r[k + "_high"] for r in rows)
+        if k == "perplexity":
+            a, b = min(-3, math.floor(lo)), max(12, math.ceil(hi))
+        else:
+            b = max(5, math.ceil(max(abs(lo), abs(hi))))
+            a = -b
+
+        def x(v):
+            return left + (right - left) * (v - a) / (b - a)
+
+        for t in (a, 0, b):
+            f.text(x(t), 172, f"{t:+d}{unit}" if t else "0", 15, GRAY, anchor="middle")
+            f.line(x(t), 181, x(t), last - 26, GRAY if t == 0 else LINE, 1.15 if t == 0 else 1)
+        for i, r in enumerate(rows):
+            y = 207 + i * 47
+            val = r[field]
+            lower, upper = r[k + "_low"], r[k + "_high"]
+            c = COLORS[0] if lower > 0 else COLORS[1] if upper < 0 else GRAY
+            f.line(x(lower), y, x(upper), y, c, 2.3)
+            for xx in (x(lower), x(upper)):
+                f.line(xx, y - 4, xx, y + 4, c, 1.7)
+            f.dot(x(val), y, c, 5.3)
+            f.text(right + 91, y + 6, f"{val:+.2f}{unit}", 17, c, 650, "end")
+    f.line(40, last - 9, 1040, last - 9)
+    f.text(
+        40,
+        last + 20,
+        "Whiskers show paired 95% intervals over text windows or development questions, conditional on the trained weights.",
+        16,
+    )
+    f.text(
+        40,
+        last + 49,
+        "A → B and B → C average two initializations. Numbered pairs use one. The changes have different baselines.",
+        16,
+    )
+    f.text(
+        40,
+        last + 78,
+        "Perplexity uses the geometric mean over four domains. Science gives the three tasks equal weight.",
+        16,
+    )
+    f.save(out / "changes.svg")
+
+
 def continuation_chart(data, out):
     rows = data.get("continuation_loss", [])
     if not rows:
@@ -1056,6 +1126,7 @@ def export(out):
         horizon_figure,
         trajectory,
         continuation_chart,
+        intervention_chart,
         final_intervals,
     ):
         chart(data, out)

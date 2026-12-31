@@ -315,6 +315,88 @@ def recipe_data():
     return records
 
 
+def intervention_table(effects, pooled, ledger):
+    """Only direct, unfiltered 500M comparisons. Do not sum effects from different parents."""
+    import math
+
+    arms = [
+        ("Token quotas", "a", "b"),
+        ("More math in the mix", "b", "c"),
+        ("Shuffle whole documents", "a01", "f01"),
+        ("Tune optimizer rates", "b01", "g08"),
+        ("Five-block AttnRes", "b01", "d01"),
+        ("AttnRes with tuned rates", "g08", "g09"),
+        ("Trade MLP width for bigrams", "b01", "e01"),
+        ("Spread adjacent sequences", "g08", "i01"),
+        ("Spread sequences with AttnRes", "g09", "l01"),
+        ("Switch to the 19-source mix", "g09", "k01"),
+    ]
+    pilots = {}
+    wanted = {
+        arm + s for _, a, b in arms for arm in (a, b) for s in (("01", "02") if len(arm) == 1 else ("",))
+    }
+    for job in ledger:
+        if job["method"] == "pretrain" and job["tokens"] == 500_000_000 and job["status"] == "matched":
+            key = job["name"].partition("-")[0]
+            if key not in wanted:
+                continue
+            if key in pilots:
+                raise ValueError("ambiguous 500M pilot name")
+            pilots[key] = job
+    scores = {}
+    for row in effects:
+        if row["clean"] or row.get("filter") or row.get("streams"):
+            continue
+        if (row["measure"], row["metric"]) not in {("text", "mean"), ("dev", "science")}:
+            continue
+        a, b = [row[k].removesuffix("-dev") for k in ("reference", "candidate")]
+        scores[a, b, row["metric"]] = row
+    means = {(d["reference_arm"], d["candidate_arm"], d["metric"]): d for d in pooled}
+    out = []
+    for label, left, right in arms:
+        several = len(left) == 1
+        pairs = [(left + s, right + s) for s in ("01", "02")] if several else [(left, right)]
+        if not all(k in pilots for pair in pairs for k in pair):
+            continue
+        named = [(pilots[a]["name"], pilots[b]["name"]) for a, b in pairs]
+        for a, b in pairs:
+            if pilots[a]["seed"] != pilots[b]["seed"]:
+                raise ValueError("different seeds in a paired comparison")
+        if len({pilots[a]["seed"] for a, _ in pairs}) != len(pairs):
+            raise ValueError("duplicate seed in pooled comparison")
+        if not all((a, b, m) in scores for a, b in named for m in ("mean", "science")):
+            continue
+        if several and not all((left, right, m) in means for m in ("mean", "science")):
+            continue
+        metrics = []
+        for m in ("mean", "science"):
+            individual = [scores[a, b, m] for a, b in named]
+            stats = means[left, right, m] if several else individual[0]
+            if not math.isclose(
+                stats["delta"], statistics.mean(x["delta"] for x in individual), abs_tol=1e-8
+            ):
+                raise ValueError("inconsistent pair estimate")
+            metrics.append(stats)
+        text, questions = metrics
+        out.append(
+            dict(
+                change=label,
+                comparison=f"{left.upper()} → {right.upper()}",
+                reference=" ".join(a for a, _ in named),
+                candidate=" ".join(b for _, b in named),
+                seeds=len(pairs),
+                loss_change=text["delta"],
+                perplexity_drop_pct=-100 * math.expm1(text["delta"]),
+                perplexity_low=-100 * math.expm1(text["high"]),
+                perplexity_high=-100 * math.expm1(text["low"]),
+                science_change_pp=100 * questions["delta"],
+                science_low=100 * questions["low"],
+                science_high=100 * questions["high"],
+            )
+        )
+    return out
+
+
 def data_seed_pairs():
     counts = []
     for path in sorted((ROOT / "audit" / "seeds").glob("*.json")):
@@ -1345,13 +1427,17 @@ def assemble():
             stats = audited["wandb"].get("device")
             if stats and audited["wandb"]["url"] == exp["url"]:
                 devices.append(dict(name=exp["name"], **stats))
+    ledger = completed(ROOT)
+    effects = pair_records()
+    seeds = data_seed_pairs()
     return dict(
         generated=datetime.now(timezone.utc).isoformat(),
         devices=devices,
-        ledger=completed(ROOT),
+        ledger=ledger,
+        interventions=intervention_table(effects, seeds, ledger),
         compaction=compaction,
         occupancy=occupancy,
-        seed_pairs=data_seed_pairs(),
+        seed_pairs=seeds,
         confirmed=confirmed,
         confirmation_effects=confirmation_effects,
         spikes=spikes,
@@ -1379,7 +1465,7 @@ def assemble():
         final_tests=final_tests,
         cross_source=transfers,
         experiments=experiments,
-        effects=pair_records(),
+        effects=effects,
         near_questions=near_questions(),
         fits=fits,
         joint=[row for file in sorted((ROOT / "audit" / "joint").glob("*.json")) for row in read(file)],
@@ -1446,6 +1532,7 @@ def export(out):
         "compaction",
         "occupancy",
         "seed_pairs",
+        "interventions",
         "confirmed",
         "confirmation_effects",
         "spikes",
