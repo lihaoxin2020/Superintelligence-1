@@ -155,6 +155,8 @@ def train(args):
     model = architecture(cfg).to(device)
     initial = initialize(vars(args), vars(cfg), metadata, model)
     training_execution(model, pack_projections=args.pack_projections, route_kernel=args.route_kernel)
+    if getattr(args, "recompute_mlp", False):
+        rematerialize.checkpoint_feed_forward(model)
     size = nparams(model)
     if size >= 100_000_000 or (cfg.attn_res_blocks == 0 and size != 72_903_699):
         raise ValueError(f"Unexpected model size: {size}")
@@ -297,6 +299,8 @@ def train(args):
                 "runtime/accumulation": cfg.grad_accum_steps,
                 "runtime/graph_muon": int(update.replayed),
             }
+            if getattr(args, "recompute_mlp", False):
+                metrics["runtime/recompute_mlp"] = 1
             if activation_budget is not None:
                 metrics["runtime/activation_budget"] = activation_budget
             if step % args.eval_every == 0 or step == steps:

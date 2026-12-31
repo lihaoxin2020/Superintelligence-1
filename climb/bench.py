@@ -41,6 +41,8 @@ def benchmark(a):
     torch.set_float32_matmul_precision("high")
     model = architecture(cfg).to(device).train()
     training_execution(model, pack_projections=a.pack_projections, route_kernel=a.route_kernel)
+    if a.recompute_mlp:
+        rematerialize.checkpoint_feed_forward(model)
     opts = build_optimizers(model, cfg)
     update = OptimizerStep(opts, a.graph_muon, a.dynamic_muon)
     ckpt = parent / "latest.pt"
@@ -66,6 +68,8 @@ def benchmark(a):
         gpu=torch.cuda.get_device_name(),
         commit=revision(),
     )
+    if a.recompute_mlp:
+        config["recompute_mlp"] = True
     if a.activation_budget is not None:
         config["activation_budget"] = a.activation_budget
     if a.schedule_steps is not None:

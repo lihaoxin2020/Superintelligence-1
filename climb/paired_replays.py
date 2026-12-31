@@ -24,6 +24,7 @@ OPTIONS = dict(
     pack_projections=False,
     loss_kernel=False,
     activation_budget=None,
+    recompute_mlp=False,
 )
 HISTORY = (
     "progress/tokens",
