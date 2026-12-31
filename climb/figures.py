@@ -667,7 +667,7 @@ def horizon_figure(data, out):
     final = next(v["tokens"] for v in records if v["step"] == last)
     figure = Figure(
         565,
-        "What if we had stopped at the first checkpoint?",
+        "What if we had stopped at 524 million tokens?",
         f"Same weights and optimizers at step {first-1:,}. Both replays finish at {final:,} positions.",
     )
     figure.text(42, 142, "Rate as a share of the peak", 20, INK, 650)
