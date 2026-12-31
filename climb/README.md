@@ -2,6 +2,8 @@
 
 A single-GPU pretraining experiment built on [Superintelligence-1 at cd0e9bb](https://github.com/CyberTofue/Superintelligence-1/tree/cd0e9bb6bffad345aae6ae4706d60a5a46ff9880). The original entry points are preserved. Follow the [two-run 500M pilot](PILOT.md) for the exact commands, expected stream hashes and measurements. For the longer scratch run and the supervised fits on repeated, numerically changed and distinct questions, use the [arithmetic comparison](ARITHMETIC.md). The upstream main.py launches the larger multi-stage pipeline.
 
+To run the strongest text recipe from the first 500M search directly, follow [one 19-source run on the 4090](ONE_RUN.md). It starts from random weights and includes development evaluation and an offline CPU export.
+
 ## Target
 
 Match the 72,903,699-parameter released v1.1.0 architecture, including tied Phi-3 embeddings and ordinary residuals (attn_res_blocks=0). Train fresh weights with 500,000,000 input positions on one CUDA GPU. Compare development loss at fixed parameter and token counts. The 20B-token post-trained release is a separate reference. Training and evaluation examples stay local.

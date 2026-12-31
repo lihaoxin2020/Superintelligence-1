@@ -83,4 +83,4 @@ python -m climb.portable export b02-token-73m-500m --out "$SI_ROOT/exports"
 python -m climb.portable generate "$SI_ROOT/exports/b02-token-73m-500m" "A telescope works by" --tokens 48
 ```
 
-For the next experiment, keep the quota stream fixed and [tune the rates for AdamW and Muon](PROTOCOL.md#comparing-the-four-rate-settings). The [19-source run](README.md#holding-the-data-proportions-fixed-at-500m) changes the data, rates and residual path relative to A. Its full improvement cannot be assigned to any one of those changes.
+For the next experiment, keep the quota stream fixed and [tune the rates for AdamW and Muon](PROTOCOL.md#comparing-the-four-rate-settings). The [19-source run](ONE_RUN.md) changes the data, rates and residual path relative to A. Its full improvement cannot be assigned to any one of those changes.
