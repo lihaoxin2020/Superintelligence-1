@@ -901,6 +901,82 @@ def penalty_chart(data, out):
     f.save(out / "penalties.svg")
 
 
+def lesson_chart(data, out):
+    """Compare the same two stages in opposite orders with a shorter second-stage control."""
+    rows = data.get("lessons", [])
+    if not rows:
+        return
+    if len(rows) != 5:
+        raise ValueError("incomplete lesson order")
+    practice, full, full_last, short_last, practice_last = rows
+    if [r["name"] for r in rows[1:]] != [
+        "h-full-first",
+        "h-full-last",
+        "h-short-last",
+        "h-practice-last",
+    ] or (
+        practice["parent"] != full["parent"]
+        or full_last["parent"] != short_last["parent"]
+        or full_last["parent"] != practice["name"]
+        or practice_last["parent"] != full["name"]
+    ):
+        raise ValueError("inconsistent lesson order")
+    paths = (
+        ("Arithmetic", "Full solutions", practice, full_last),
+        ("Full solutions", "Arithmetic", full, practice_last),
+        ("Arithmetic", "Short solutions", practice, short_last),
+    )
+    limit = max(
+        10, max(math.ceil(abs(b[k] - a[k]) * 10) * 10 for _, _, a, b in paths for k in ("gsm", "proxy"))
+    )
+    f = Figure(
+        515,
+        "What changed after the second lesson?",
+        "Counts show correct development answers after the first and second lessons. Bars show the net change.",
+    )
+    f.text(40, 140, "Lesson order", 20, INK, 650)
+    f.text(40, 170, "First  →  second", 16)
+    for i, (start, finish, a, b) in enumerate(paths):
+        y = 220 + 76 * i
+        if i == 1:
+            f.out.append(f'<rect x="25" y="{y-35}" width="1028" height="70" fill="#EDF2EE"/>')
+        f.text(40, y - 2, f"{start} → {finish}", 17, INK, 650)
+        f.text(40, y + 22, f"{(a['seconds']+b['seconds'])/60:.1f} min in both stages", 16)
+    for left, k, title, n in ((311, "gsm", "GSM8K", 512), (691, "proxy", "OpenMath", 1024)):
+        f.text(left, 140, f"{title}   ·   {n:,} questions", 20, INK, 650)
+        f.text(left, 170, "Answers", 16)
+        x0 = left + 208
+        for j, label in enumerate(("Fewer", "0", "More")):
+            pos = x0 + 79 * (j - 1)
+            f.text(pos, 170, label, 15, GRAY, 550, "middle")
+            f.line(pos, 184, pos, 404, GRAY if j == 1 else LINE)
+        for i, (_, _, a, b) in enumerate(paths):
+            y = 220 + 76 * i
+            counts = [round(r[k] * n) for r in (a, b)]
+            if not all(0 <= v <= n for v in counts):
+                raise ValueError("invalid development accuracy")
+            d = counts[1] - counts[0]
+            tone = COLORS[0] if d > 0 else COLORS[1] if d < 0 else GRAY
+            end = x0 + 79 * d / n * 100 / limit
+            f.text(left, y + 6, f"{counts[0]} → {counts[1]}", 18, INK, 580)
+            f.line(x0, y, end, y, tone, 9)
+            f.text(left + 343, y + 6, f"{d:+d}" if d else "0", 18, tone, 650, "end")
+    f.line(40, 405, 1038, 405)
+    f.text(
+        40,
+        441,
+        "The first two rows switch the order of identical lessons. We reset the optimizer between lessons.",
+        17,
+    )
+    f.text(
+        40,
+        474,
+        f"Both axes run from −{limit} to +{limit} accuracy points. Times sum training steps across the two stages.",
+        17,
+    )
+    f.save(out / "lessons.svg")
+
+
 def practice_chart(data, out):
     """Hold the training question order constant and show each starting point."""
     rows = data.get("arithmetic_ladder", [])
@@ -1559,6 +1635,7 @@ def export(out):
         retention_chart,
         solution_chart,
         practice_chart,
+        lesson_chart,
         budget_chart,
         penalty_chart,
         visit_chart,

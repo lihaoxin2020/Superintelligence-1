@@ -119,3 +119,26 @@ def test_reading_penalties_use_the_starting_model_and_common_budget(tmp_path):
     rows[0]["science_change"] = 0.2
     with pytest.raises(ValueError, match="starting"):
         penalty_chart(data, tmp_path)
+
+
+def test_order_plot_keeps_whole_stage_totals_and_predecessors(tmp_path):
+    from climb.figures import lesson_chart
+
+    rows = [
+        dict(name=k, parent=p, gsm=g / 512, proxy=o / 1024, seconds=s)
+        for k, p, g, o, s in (
+            ("start", "base", 180, 312, 1400),
+            ("h-full-first", "base", 50, 100, 160),
+            ("h-full-last", "start", 75, 225, 165),
+            ("h-short-last", "start", 121, 252, 142),
+            ("h-practice-last", "h-full-first", 191, 368, 1401),
+        )
+    ]
+    path = tmp_path / "lessons.svg"
+    lesson_chart({"lessons": rows}, tmp_path)
+    labels = [v.text for v in ET.parse(path).findall(".//{*}text")]
+    assert "180 → 75" in labels and "100 → 368" in labels
+    assert "-105" in labels and "+268" in labels
+    rows[4]["parent"] = "start"
+    with pytest.raises(ValueError, match="lesson order"):
+        lesson_chart({"lessons": rows}, tmp_path)
