@@ -349,6 +349,23 @@ def effort(ledger):
     return results
 
 
+def ranking_records():
+    models, effects = [], []
+    for path in sorted((ROOT / "audit" / "ranking").glob("*.json")):
+        data = read(path)
+        if data["parent"] != path.stem or len(data["models"]) != 4 or len(data["effects"]) != 20:
+            raise ValueError("incomplete science comparison")
+        for row in data["models"]:
+            model = read(ROOT / "runs" / row["name"] / "complete.json")
+            if row["sha256"] != model["checkpoint_sha256"] or row["parent"] != path.stem:
+                raise ValueError("changed science model")
+            models.append(row)
+        effects.extend(
+            dict(r, parent=path.stem, reps=data["reps"], seed=data["seed"]) for r in data["effects"]
+        )
+    return models, effects
+
+
 def visit_records():
     path = ROOT / "audit" / "visits.json"
     if not path.is_file():
@@ -1574,6 +1591,7 @@ def assemble():
     effects = pair_records()
     seeds = data_seed_pairs()
     explanations, solution_effects = explanation_records()
+    ranking, ranking_effects = ranking_records()
     return dict(
         generated=datetime.now(timezone.utc).isoformat(),
         devices=devices,
@@ -1586,6 +1604,8 @@ def assemble():
         seed_pairs=seeds,
         explanations=explanations,
         solution_effects=solution_effects,
+        ranking=ranking,
+        ranking_effects=ranking_effects,
         visits=visit_records(),
         confirmed=confirmed,
         confirmation_effects=confirmation_effects,
@@ -1684,6 +1704,8 @@ def export(out):
         "seed_pairs",
         "explanations",
         "solution_effects",
+        "ranking",
+        "ranking_effects",
         "visits",
         "interventions",
         "science_retention",

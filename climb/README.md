@@ -1131,3 +1131,26 @@ This regrades archived attempts, checks that questions recur the correct number 
 For the extended arithmetic fits (the TinyGSM, retention, integer and decimal comparisons) add `--save-every 2000` to the training commands. We chose this interval before those fits after a checkpoint at step 1,000 of the short solution study coincided with a 48-second pause. The default interval remains 500 steps. A nondefault interval is included in the W&B configuration and in the recipe for transfer to J. Both settings save the final model. The learner takes the same planned optimizer steps in each case.
 
 The report's `effort.csv` groups training stages with verified W&B histories and saved checkpoints. Active seconds sum the recorded time inside training steps. They exclude checkpoint writes and evaluations. Generated tokens in online training and inputs for the retention loss have their own columns. Some sampled answers also appear in training inputs. The energy counter covers a separate set of time intervals, can include other work on the same card and excludes gaps above 30.1 seconds. Runs lacking a pair of energy measurements count toward the active time. The combined energy column sums the available measurements. Standalone speed tests, discarded short replays and failed launches are outside this table.
+
+### Science ranking with and without the extra answer loss
+
+Keep the existing one-pass retention models for the published and H01 parents. Fit the other six models in the [comparison](DOWNSTREAM.md#does-predicting-the-right-answer-help-beyond-ranking-the-options) from the same two parents.
+
+```bash
+export PYTORCH_ALLOC_CONF=expandable_segments:True
+python -m climb.fit --name r-rank-only --method science --source released --lr 0.00002 --pools 'arc_easy,arc_challenge,sciq,obqa,qasc' --retain-kl 2 --positive-weight 0 --epochs 1
+python -m climb.fit --name r-rank-twice --method science --source released --lr 0.00002 --pools 'arc_easy,arc_challenge,sciq,obqa,qasc' --retain-kl 2 --positive-weight 0.4 --epochs 2
+python -m climb.fit --name r-rank-only-twice --method science --source released --lr 0.00002 --pools 'arc_easy,arc_challenge,sciq,obqa,qasc' --retain-kl 2 --positive-weight 0 --epochs 2
+python -m climb.fit --name h-rank-only --method science --source h01-mix-73m-2500m --lr 0.00005 --pools 'arc_easy,arc_challenge,sciq,obqa,qasc' --retain-kl 2 --positive-weight 0 --epochs 1 --route-kernel
+python -m climb.fit --name h-rank-twice --method science --source h01-mix-73m-2500m --lr 0.00005 --pools 'arc_easy,arc_challenge,sciq,obqa,qasc' --retain-kl 2 --positive-weight 0.4 --epochs 2 --route-kernel
+python -m climb.fit --name h-rank-only-twice --method science --source h01-mix-73m-2500m --lr 0.00005 --pools 'arc_easy,arc_challenge,sciq,obqa,qasc' --retain-kl 2 --positive-weight 0 --epochs 2 --route-kernel
+```
+
+Run the usual science development and text measurements for each model. Verify the training and development histories online. Run the following paired analysis after all four models from the corresponding parent are available.
+
+```bash
+CUDA_VISIBLE_DEVICES='' python -m climb.ranking_study released
+CUDA_VISIBLE_DEVICES='' python -m climb.ranking_study h01-mix-73m-2500m
+```
+
+The check matches each group’s schedule, recorded task loss and prediction hashes. It resamples the same questions across the four models using 10,000 draws and seed 44019. The two tables in the offline report are `ranking.csv` and `ranking_effects.csv`. Changes are accuracy fractions. The ARC diagnostic averages ARC-Easy and normalized ARC-Challenge equally, with no SciQ component.
