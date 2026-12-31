@@ -4,6 +4,8 @@ A single-GPU pretraining experiment built on [Superintelligence-1 at cd0e9bb](ht
 
 To run the strongest text recipe from the first 500M search directly, follow [one 19-source run on the 4090](ONE_RUN.md). It starts from random weights and includes development evaluation and an offline CPU export.
 
+To run one math lesson on the published checkpoint, use the [short practice guide](SHORT_LESSON.md). It uses TinyGSM shards 0, 4, 8 and 12, avoids a pretraining run and takes about five minutes of training steps after preparing the data.
+
 ## Target
 
 Match the 72,903,699-parameter released v1.1.0 architecture, including tied Phi-3 embeddings and ordinary residuals (attn_res_blocks=0). Train fresh weights with 500,000,000 input positions on one CUDA GPU. Compare development loss at fixed parameter and token counts. The 20B-token post-trained release is a separate reference. Training and evaluation examples stay local.

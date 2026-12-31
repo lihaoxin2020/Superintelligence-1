@@ -36,7 +36,7 @@ The four intermediate snapshots support separate analyses and take extra disk sp
 
 ## Build the questions
 
-Generate the compact traces and verify the intermediate arithmetic. The first four TinyGSM shards yield the shared 262,144 questions. The other thirteen contribute 786,432 more. Use the same held-out question identities throughout.
+Generate the compact traces and verify the intermediate arithmetic. The [initial TinyGSM shards](tinygsm.json), numbered 0, 4, 8 and 12, yield the shared 262,144 questions. The other thirteen contribute 786,432 more. Use the same held-out question identities throughout.
 
 ```bash
 (
