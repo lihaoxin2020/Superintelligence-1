@@ -354,6 +354,93 @@ def effort(ledger):
     return results
 
 
+def numeral_records():
+    """Include the independent paired arithmetic diagnostic only after online verification."""
+    from climb.fetch import digest
+
+    folder = ROOT / "audit" / "numerals-dev"
+    path = folder / "results.json"
+    if not path.exists():
+        return [], []
+    result = read(path)
+    if result["source"] != digest(folder / "verified.json"):
+        raise ValueError("changed number questions")
+    scores = []
+    for row in result["records"]:
+        name = row["name"]
+        base = ROOT / "runs" / name
+        details = base.with_name(name + "-numerals")
+        done = read(details / "complete.json")
+        observed = read(details / "run.json")
+        if (
+            digest(details / "complete.json") != row["receipt"]
+            or digest(details / "run.json") != row["run"]
+            or digest(details / "answers.json") != row["answers"]
+            or digest(details / "outputs.jsonl") != done["outputs"]
+            or read(base / "complete.json")["checkpoint_sha256"] != row["model"]
+            or observed["id"] != row["wandb"]["id"]
+            or row["wandb"]["state"] != "finished"
+            or row["summary"] != done["result"]
+            or row["wandb"]["matched"] != len(row["summary"])
+        ):
+            raise ValueError("changed paired number evaluation")
+        scores.append(
+            dict(
+                name=name,
+                sha256=row["model"],
+                **{k.removeprefix("pairs/"): v for k, v in row["summary"].items()},
+            )
+        )
+    names = [r["name"] for r in scores]
+    expected = {
+        (names[i], names[j], metric)
+        for i in range(len(names))
+        for j in range(i + 1, len(names))
+        for metric in ("original", "variant", "both", "parseable", "same")
+    }
+    effects = result["effects"]
+    if (
+        names != ["h-tiny-repeat", "h-tiny-numbers", "h-tiny-fresh"]
+        or len(effects) != len(expected)
+        or {(r["reference"], r["candidate"], r["metric"]) for r in effects} != expected
+    ):
+        raise ValueError("missing number comparisons")
+    return scores, [dict(r, reps=result["reps"], seed=result["seed"]) for r in effects]
+
+
+def fraction_records():
+    from climb.fetch import digest
+
+    rows = []
+    for path in sorted((ROOT / "audit" / "fractions").glob("*.json")):
+        report = read(path)
+        models = [report[k] for k in ("reference", "candidate")]
+        for suite, task, n in (("dev", "gsm8k-dev", 512), ("proxy", "openmath-proxy", 1024)):
+            sources = [ROOT / "runs" / (m + "-math-" + suite) for m in models]
+            hashes = [digest(x / (task + ".json")) for x in sources]
+            if hashes != report["inputs"][task]:
+                raise ValueError("changed fraction evaluation")
+            result = report["results"][task]
+            if (
+                set(result) != {"mentioned", "other", "interaction"}
+                or result["mentioned"]["n"] + result["other"]["n"] != n
+            ):
+                raise ValueError("missing fraction questions")
+            for group in ("mentioned", "other", "interaction"):
+                rows.append(
+                    dict(
+                        reference_name=models[0],
+                        candidate_name=models[1],
+                        task=task,
+                        group=group,
+                        seed=report["seed"],
+                        reps=report["reps"],
+                        **result[group],
+                    )
+                )
+    return rows
+
+
 def arithmetic_retention_records():
     results = []
     for size in ("initial", "expanded"):
@@ -1699,6 +1786,7 @@ def assemble():
     seeds = data_seed_pairs()
     explanations, solution_effects = explanation_records()
     ranking, ranking_effects = ranking_records()
+    numerals, numeral_effects = numeral_records()
     return dict(
         generated=datetime.now(timezone.utc).isoformat(),
         devices=devices,
@@ -1719,6 +1807,9 @@ def assemble():
         practice_budget=lesson_records("practice_budget"),
         lessons=lesson_records("lessons"),
         arithmetic_retention=arithmetic_retention_records(),
+        numerals=numerals,
+        numeral_effects=numeral_effects,
+        fractions=fraction_records(),
         confirmed=confirmed,
         confirmation_effects=confirmation_effects,
         spikes=spikes,
@@ -1825,6 +1916,9 @@ def export(out):
         "arithmetic_ladder",
         "practice_budget",
         "arithmetic_retention",
+        "numerals",
+        "numeral_effects",
+        "fractions",
         "lessons",
         "interventions",
         "science_retention",
