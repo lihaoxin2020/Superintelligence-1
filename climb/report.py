@@ -379,7 +379,7 @@ def arithmetic_retention_records():
 
 
 def lesson_records(key):
-    expected = {"arithmetic_ladder": 9, "lessons": 5}[key]
+    expected = {"arithmetic_ladder": 9, "lessons": 5, "practice_budget": 3}[key]
     path = ROOT / "audit" / (key + ".json")
     if not path.is_file():
         return []
@@ -399,6 +399,11 @@ def lesson_records(key):
         for field in ("order", "steps", "inputs", "labels", "examples"):
             if len({row[field] for row in rows}) != 1:
                 raise ValueError("unmatched arithmetic lessons")
+    elif key == "practice_budget":
+        if len({r["source_sha256"] for r in rows}) != 1 or any(
+            abs(rows[1][k] / rows[2][k] - 1) > 0.025 for k in ("inputs", "labels")
+        ):
+            raise ValueError("unmatched practice budgets")
     elif data["practice"] != rows[0]["name"]:
         raise ValueError("unexpected first lesson")
     return rows
@@ -1711,6 +1716,7 @@ def assemble():
         ranking_effects=ranking_effects,
         visits=visit_records(),
         arithmetic_ladder=lesson_records("arithmetic_ladder"),
+        practice_budget=lesson_records("practice_budget"),
         lessons=lesson_records("lessons"),
         arithmetic_retention=arithmetic_retention_records(),
         confirmed=confirmed,
@@ -1817,6 +1823,7 @@ def export(out):
         "ranking_effects",
         "visits",
         "arithmetic_ladder",
+        "practice_budget",
         "arithmetic_retention",
         "lessons",
         "interventions",

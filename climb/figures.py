@@ -771,6 +771,59 @@ def visit_chart(data, out):
     f.save(out / "visits.svg")
 
 
+def budget_chart(data, out):
+    """Show comparable optimization time and the two question sets on shared accuracy scales."""
+    rows = data.get("practice_budget", [])
+    if not rows:
+        return
+    names = ("h-math-common", "h-math-repeats", "h-tiny-plain")
+    if tuple(r["name"] for r in rows) != names:
+        raise ValueError("unexpected budget arms")
+    f = Figure(
+        514,
+        "What could we do with six minutes of math training?",
+        "Each run started from the same model trained on 2.5B tokens. Scores are on development questions.",
+    )
+    styles = (("Shared examples", GRAY), ("Repeat examples", COLORS[0]), ("Add TinyGSM", COLORS[2]))
+    fields = (
+        (285, "Training time", "seconds", 1),
+        (558, "GSM8K", "gsm", 512),
+        (823, "OpenMath", "proxy", 1024),
+    )
+    ceiling = max(0.30, math.ceil(max(r[k] for r in rows for k in ("gsm", "proxy")) * 10) / 10)
+    seconds = math.ceil(max(r["seconds"] for r in rows) / 100) * 100
+    for x, title, k, count in fields:
+        f.text(x, 142, title, 21, INK, 650)
+        f.text(x, 169, "Seconds in updates" if k == "seconds" else f"Right out of {count:,}", 17, GRAY)
+        limit = seconds if k == "seconds" else ceiling
+        for i, (r, (label, color)) in enumerate(zip(rows, styles, strict=True)):
+            y = 218 + i * 63 + (16 if i else 0)
+            if k == "seconds":
+                f.text(42, y + 7, label, 20, color, 650)
+            value = r[k]
+            if not 0 <= value <= limit:
+                raise ValueError("invalid question score or time")
+            f.line(x, y, x + 153, y, LINE, 12)
+            f.line(x, y, x + 153 * value / limit, y, color, 12)
+            f.text(x + 209, y + 6, round(value * count), 19, color, 650, "end")
+    f.line(42, 252, 1038, 252)
+    f.line(42, 403, 1038, 403)
+    f.text(
+        42,
+        444,
+        f"The last two lessons used {rows[1]['inputs']/1e6:.2f}M and {rows[2]['inputs']/1e6:.2f}M input tokens. "
+        f"They had {rows[1]['labels']/1e6:.2f}M and {rows[2]['labels']/1e6:.2f}M targets.",
+        18,
+    )
+    f.text(
+        42,
+        478,
+        f"Time bars run from zero to {seconds} seconds. Both accuracy scales run from zero to {ceiling:.0%}.",
+        18,
+    )
+    f.save(out / "budget.svg")
+
+
 def practice_chart(data, out):
     """Hold the training question order constant and show each starting point."""
     rows = data.get("arithmetic_ladder", [])
@@ -1360,6 +1413,7 @@ def export(out):
         retention_chart,
         solution_chart,
         practice_chart,
+        budget_chart,
         visit_chart,
         final_intervals,
     ):

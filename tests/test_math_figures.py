@@ -63,3 +63,19 @@ def test_practice_chart_uses_matched_rates_and_all_initializations(tmp_path):
     assert len(ET.parse(path).findall(".//{*}circle")) == 16
     with pytest.raises(ValueError, match="missing"):
         practice_chart({"arithmetic_ladder": rows[:-1], "evaluations": evaluations}, tmp_path)
+
+
+def test_practice_budget_uses_time_and_shared_fraction_scale(tmp_path):
+    from climb.figures import budget_chart
+
+    inputs = [
+        dict(name=name, inputs=2_000_000 * i, labels=830_000 * i, seconds=91 * i, gsm=i / 8, proxy=i / 16)
+        for i, name in enumerate(("h-math-common", "h-math-repeats", "h-tiny-plain"), 1)
+    ]
+    budget_chart({"practice_budget": inputs}, tmp_path)
+    source = (tmp_path / "budget.svg").read_text()
+    assert "4.00M and 6.00M" in source and "1.66M and 2.49M" in source
+    assert "zero to 300 seconds" in source and "zero to 40%" in source
+    assert source.count(">192</text>") == 2
+    with pytest.raises(ValueError, match="arms"):
+        budget_chart({"practice_budget": inputs[::-1]}, tmp_path)
