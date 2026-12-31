@@ -117,7 +117,60 @@ def build(verify=False):
     print("verified", source["examples"], "examples per mixture", digest(AUDIT))
 
 
+def check_runs(rows):
+    """Verify the four completed fits against their screened pools before summarizing them."""
+    names = ("h-integer", "h-decimal", "h-mixed-a", "h-mixed-b")
+    sources = (NAMES["integer"][0], NAMES["decimal"][0], *NAMES_OUT)
+    base = "equations*2,agreed,rephrased_equations,"
+    controls = {"pools", "datasets", "order_sha256", "steps", "repetitions"}
+    fixed = None
+    ensure(len(rows) == len(names), "expected four math fits")
+    for (summary, config), run, source in zip(rows, names, sources, strict=True):
+        ensure(
+            summary["name"] == run
+            and summary["parent"] == "h-tiny-fresh"
+            and config["lr"] == 0.00005
+            and config["pools"] == base + source,
+            "math comparison configuration",
+        )
+        settings = {k: v for k, v in config.items() if k not in controls}
+        settings["shared"] = {k: v for k, v in config["datasets"].items() if k != source}
+        if fixed is None:
+            fixed = settings
+        ensure(settings == fixed, "shared model, examples or execution changed")
+    for key in ("labels", "inputs"):
+        a, b, c, d = [item[key] for item, _ in rows]
+        ensure(a + b == c + d, "complementary token budgets do not add up")
+
+
+def study():
+    from climb.lessons import lesson
+    from climb.near_math import check_training_sets
+
+    names = ("h-integer", "h-decimal", "h-mixed-a", "h-mixed-b")
+    models = [lesson(n) for n in names]
+    check_runs(models)
+    check_training_sets(ROOT, {n: dict(kind="math") for n in names})
+    for row, _ in models:
+        print(
+            row["name"],
+            row["steps"],
+            row["inputs"],
+            row["labels"],
+            round(row["seconds"], 1),
+            round(row["text"], 5),
+            round(row["gsm"] * 512),
+            round(row["proxy"] * 1024),
+        )
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--verify", action="store_true")
-    build(**vars(parser.parse_args()))
+    methods = parser.add_mutually_exclusive_group()
+    methods.add_argument("--verify", action="store_true")
+    methods.add_argument("--results", action="store_true")
+    args = parser.parse_args()
+    if args.results:
+        study()
+    else:
+        build(args.verify)

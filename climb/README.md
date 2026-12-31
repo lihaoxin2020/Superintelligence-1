@@ -1283,3 +1283,25 @@ done
 ```
 
 Verify the three blends using `climb.verify_blend --online` and their nine evaluations using `climb.verify_eval --online`. Run `CUDA_VISIBLE_DEVICES='' python -m climb.reading --check` whether or not you reused the original combinations. This checks the frozen development choices and writes a separate `audit/reading-comparison.json`. Never write these combinations to the primary `climb.joint` selection. If all three exceed the limit the report contains no winner.
+
+### Balancing integers and decimals
+
+This is a [follow-up to the decimal comparison](DOWNSTREAM.md#can-mixed-practice-preserve-both-kinds-of-math). It uses the two already verified collections. Within each source file and number of calculations the script pairs the two types, then assigns one problem per pair to each output. It checks every input token, target boundary and per-shard total, including the even split across both mixtures.
+
+```bash
+CUDA_VISIBLE_DEVICES='' python -m climb.mixed_practice
+CUDA_VISIBLE_DEVICES='' python -m climb.mixed_practice --verify
+export PYTORCH_ALLOC_CONF=expandable_segments:True
+for tag in a b
+do
+  name="h-mixed-$tag"
+  pools="equations*2,agreed,rephrased_equations,tiny_mixed_${tag}_plain"
+  python -m climb.fit --name "$name" --source h-tiny-fresh --lr 0.00005 --method math \
+    --pools "$pools" --flat-fit --loss-kernel --save-every 2000 --record-order --route-kernel
+  python -m climb.math_eval --source "$name" --suite dev
+  python -m climb.math_eval --source "$name" --suite proxy
+  python -m climb.paired text h-tiny-fresh "$name"
+done
+```
+
+Run the online checks for all four fits and both development sets. Use `CUDA_VISIBLE_DEVICES='' python -m climb.mixed_practice --results` to verify common settings and the summed token budgets. Compare each mixture against `h-integer` and `h-decimal` using [the decimal analysis](#extra-arithmetic-with-decimals-and-an-integer-control). The four runs start from the same checkpoint. The two mixtures use every problem in the other two collections once between them.

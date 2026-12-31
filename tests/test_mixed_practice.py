@@ -36,3 +36,28 @@ def test_groups_use_only_the_assistant_tokens_and_check_each_shard():
         groups(records[::-1][:1] + records[:1] + records[1:2], tok, counts)
     with pytest.raises(ValueError, match="missing"):
         groups(records, tok, counts[:1])
+
+
+def test_four_fits_require_the_same_training_settings_and_total_token_counts():
+    from climb.mixed_practice import check_runs
+
+    fits = []
+    for key, count in zip(("integer", "decimal", "mixed_a", "mixed_b"), (140, 160, 151, 149), strict=True):
+        data = f"tiny_{key}_plain"
+        row = dict(name="h-" + key.replace("_", "-"), parent="h-tiny-fresh", labels=count, inputs=count * 2)
+        cfg = dict(
+            lr=0.00005,
+            pools="equations*2,agreed,rephrased_equations," + data,
+            datasets={data: count, "agreed": 123},
+            initial="parent",
+            steps=count,
+        )
+        fits.append((row, cfg))
+    check_runs(fits)
+    fits[-1][0]["inputs"] += 1
+    with pytest.raises(ValueError, match="budgets"):
+        check_runs(fits)
+    fits[-1][0]["inputs"] -= 1
+    fits[-1][1]["datasets"]["agreed"] = 12
+    with pytest.raises(ValueError, match="shared"):
+        check_runs(fits)
