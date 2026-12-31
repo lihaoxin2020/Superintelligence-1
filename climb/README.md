@@ -1018,3 +1018,30 @@ CUDA_VISIBLE_DEVICES="" python -m climb.transfer
 To run one printed stage on the GPU, use `python -m climb.transfer --run j-science-1` or `python -m climb.transfer --run j-math-1`. Follow dependencies in the printed order. If the selected recipe includes a second or third math stage, apply each to its own transferred predecessor. Evaluate each stage on the same development tasks and held-out text as its counterpart. Verify training and evaluation histories online. Then run `CUDA_VISIBLE_DEVICES="" python -m climb.transfer --check` to compare the full configurations and ancestry across the two parents. The output receipt is `$SI_ROOT/audit/transfer.json`.
 
 Use the ordinary shortlist and joint selection procedure for the continuation. A retention loss always uses the immediate input model for that stage. The parent weights change, and on-policy samples can also change. The result measures whether the selected recipes transfer to this continuation.
+
+### Sharing the device
+
+The optimizer step spans 64 full sequences of 2,048 input tokens until the final partial update. Use a checkpoint replay to test memory settings. Make a separate folder with hard links to `training.json` and the atomically saved `latest.pt` while the source is paused. Using the name `snapshot-j02-fresh-73m-500m-0335`, we restored the optimizer, data cursor and weights at step 335 for these measurements.
+
+```bash
+SRC=snapshot-j02-fresh-73m-500m-0335
+OPTS=(--source "$SRC" --dynamic-muon --route-kernel --pack-projections --warmup 4 --measure 20)
+PYTORCH_ALLOC_CONF=expandable_segments:True python -m climb.bench "${OPTS[@]}" --micro 8 --name bench-j02-m8
+PYTORCH_ALLOC_CONF=expandable_segments:True,per_process_memory_fraction:0.89 python -m climb.bench "${OPTS[@]}" --micro 16 --name bench-j02-m16
+PYTORCH_ALLOC_CONF=expandable_segments:True,per_process_memory_fraction:0.81 python -m climb.bench "${OPTS[@]}" --micro 16 --name bench-j02-m16-mlp --recompute-mlp
+CUDA_VISIBLE_DEVICES="" python -m climb.paired_replays bench-j02-m8 bench-j02-m16 --online
+CUDA_VISIBLE_DEVICES="" python -m climb.paired_replays bench-j02-m16 bench-j02-m16-mlp --online
+```
+
+The first replay shared the GPU with another workload. The last two ran after it released memory. Each replay discards the new weights. The memory fractions above are ceilings for the caching allocator in the pinned PyTorch build. Allow space for CUDA, the display driver and other applications. Measure the time per step along with the memory use.
+
+`--recompute-mlp` checkpoints only the gated feed-forward modules. The alternatives are the ordinary compiled loss and `--activation-budget`, which delegates the decision of which intermediate tensors to recompute to PyTorch. The budget sets a fraction of the compiler's default activation budget. The backward pass may need much more memory than the saved tensors. We tried 0.55 in a disposable copy during the shared period and interrupted it inside the first backward pass under memory pressure. That attempt has no measured throughput.
+
+We resumed J02 from the saved optimizer state with the original 16 × 4 batch and the usual compiled loss. The replay commands above leave that checkpoint alone. The shells for the restart and subsequent large-batch experiments set the allocator as follows.
+
+```bash
+export PYTORCH_ALLOC_CONF=expandable_segments:True,per_process_memory_fraction:0.89
+python -m climb.pretrain --name j02-fresh-73m-500m --recipe fresh --group continuation --start-from h01-mix-73m-2500m --micro 16 --dynamic-muon --pack-projections --lr 0.0012 --muon-lr 0.0006 --cooldown 0.4 --attn-res-blocks 5 --route-kernel --resume
+```
+
+The allocator setting is an environment variable. It is recorded here separately from the W&B launch configuration. The restart uses the original run ID. The new journal continues at step 336. A run finishing without a pause needs no restart command.
