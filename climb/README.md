@@ -1237,3 +1237,14 @@ CUDA_VISIBLE_DEVICES='' python -m climb.head_cache --pair 1 --batch 128 --capaci
 To replicate with seed 7331, change K01 to K02, N01 to N02, the model seed to 7331 and `--pair 1` to `--pair 2`. Keep data seed 1337. After both seeds, omit `--first` so that `climb.head_pairs` checks both sets of training histories and recomputes paired intervals over common windows and questions for the two seeds together. The report exports the training results in `pretraining.csv`, the comparison as fullkv versus extended in `seed_pairs.csv` and the verified time and allocation measurements in `head_cache.csv`.
 
 Each decode timing run takes one span per training document. The two models receive the same BF16 cache implementation and the same input tokens even if they predict different next tokens. We allocate the complete cache for all 20 layers. After prefill and eight warmup positions, decode 12 groups of 16 tokens with both models. Alternate which model goes first in each group and reverse the starting order for the second seed. Timings include the input copy and full argmax, and exclude prefix loading and graph capture. `grouped_speedup` equals elapsed full-head time divided by grouped-head time, minus one. This measures whole-model decoding for two allocations of the same weight budget. It cannot isolate cache bandwidth.
+
+### An offline copy of a single model
+
+The export directory from `climb.portable` can be turned into a self-contained model archive with Python inference code. It requires Python 3.12 and the PyTorch, NumPy, safetensors and tokenizers versions listed in the archive. No W&B login, training datasets, training checkpoint, internet access or repository checkout is needed for inference after installing dependencies.
+
+```bash
+CUDA_VISIBLE_DEVICES='' python -m climb.portable export h-tiny-plain --out "$SI_ROOT/exports"
+CUDA_VISIBLE_DEVICES='' python -m climb.standalone "$SI_ROOT/exports/h-tiny-plain" "$SI_ROOT/h-tiny-plain.zip"
+```
+
+Extract the archive, enter its model directory and use `python run.py --help`. The archive has an explicit list of files, checks every file against its digest and never uploads the model. The inference modules use the same definitions as `climb.portable`. The default device is CPU. Use `--device cuda` for BF16. The source code license and model provenance are described separately in the archive.
