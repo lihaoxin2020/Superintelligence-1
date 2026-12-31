@@ -380,6 +380,84 @@ def rate_confirmation():
     return table["arms"], effects
 
 
+def training_intervals(repeated, fresh):
+    """Form label-weighted intervals ending at each common text validation."""
+    if not repeated or len(repeated) != len(fresh):
+        raise ValueError("both complete histories required")
+    same = (
+        "progress/step",
+        "progress/tokens",
+        "train/labels",
+        "optim/lr",
+        "optim/muon_lr",
+        "runtime/micro",
+        "runtime/accumulation",
+    )
+    result = []
+    previous = start = labels = 0
+    sums = [0.0, 0.0]
+    for step, (a, b) in enumerate(zip(repeated, fresh, strict=True), 1):
+        if a["progress/step"] != step or any(a[k] != b[k] for k in same):
+            raise ValueError("continuation histories differ in batches or rates")
+        tokens = a["progress/tokens"]
+        n = a["train/labels"]
+        if not 0 < n <= tokens - previous:
+            raise ValueError("invalid label count")
+        previous = tokens
+        labels += n
+        for i, row in enumerate((a, b)):
+            sums[i] += row["train/loss"] * n
+        key = "val/mean_loss"
+        if (key in a) != (key in b):
+            raise ValueError("different validation schedules")
+        if key not in a:
+            continue
+        left, right = (s / labels for s in sums)
+        result.append(
+            dict(
+                start=start,
+                tokens=tokens,
+                end_step=step,
+                labels=labels,
+                repeated_train=left,
+                fresh_train=right,
+                train_gap=right - left,
+                repeated_val=a[key],
+                fresh_val=b[key],
+                val_gap=b[key] - a[key],
+            )
+        )
+        start = tokens
+        labels = 0
+        sums = [0.0, 0.0]
+    if labels:
+        raise ValueError("missing final validation")
+    return result
+
+
+def continuation_loss(points):
+    if len(points) < 7:
+        return []
+    from climb.fetch import digest
+    from climb.trajectory import CHILDREN
+
+    histories = []
+    for name, point in zip(CHILDREN, points[5:], strict=True):
+        folder = ROOT / "runs" / name
+        proof = read(ROOT / "audit" / "runs" / (name + "-online.json"))
+        if (
+            name != point["name"]
+            or proof["sha256"] != point["checkpoint"]
+            or proof["metrics"] != digest(folder / "metrics.jsonl")
+        ):
+            raise ValueError("wrong continuation training journal")
+        histories.append(journal(folder))
+    intervals = training_intervals(*histories)
+    if intervals[-1]["tokens"] != 500_000_000 or sum(x["labels"] for x in intervals) != 499_523_019:
+        raise ValueError("incorrect continuation budget")
+    return intervals
+
+
 def science_timeline():
     from climb.fetch import digest
 
@@ -1281,6 +1359,7 @@ def assemble():
         row_groups=row_groups,
         row_traces=row_traces,
         milestones=milestones,
+        continuation_loss=continuation_loss(milestones),
         stability=stability,
         transitions=transitions,
         rate_pilots=rate_pilots,
@@ -1374,6 +1453,7 @@ def export(out):
         "row_groups",
         "row_traces",
         "milestones",
+        "continuation_loss",
         "stability",
         "transitions",
         "rate_pilots",

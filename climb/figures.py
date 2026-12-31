@@ -730,6 +730,49 @@ def horizon_figure(data, out):
     figure.save(out / "cooldown.svg")
 
 
+def continuation_chart(data, out):
+    rows = data.get("continuation_loss", [])
+    if not rows:
+        return
+    f = Figure(
+        568,
+        "Fresh documents were harder to predict during training",
+        "Loss for the fresh run minus loss for the repeat run, in nats per valid label. Below zero favors fresh data.",
+    )
+    f.text(41, 137, "Each pair ends at one validation", 19, INK, 600)
+    for x0, label, color in [(482, "Training interval", COLORS[1]), (760, "Held-out text", COLORS[0])]:
+        f.line(x0, 131, x0 + 32, 131, color, 10)
+        f.text(x0 + 44, 137, label, 18, color, 600)
+    bound = max(abs(d[k]) for d in rows for k in ("train_gap", "val_gap"))
+    step = max(0.001, math.ceil(bound * 250) / 1000)
+    low = min(-1, math.floor(min(d[k] for d in rows for k in ("train_gap", "val_gap")) / step))
+
+    def y(v):
+        return 180 + (4 - v / step) * 243 / (4 - low)
+
+    for i in range(low, 5):
+        v = i * step
+        f.line(138, y(v), 1029, y(v), GRAY if i == 0 else LINE, 1.7 if i == 0 else 1)
+        f.text(123, y(v) + 6, f"{v:+.3f}" if i else "0", 17, INK if i == 0 else GRAY, anchor="end")
+    for i, r in enumerate(rows):
+        center = 138 + 891 * (i + 0.5) / len(rows)
+        for shift, key, color in [(-10, "train_gap", COLORS[1]), (10, "val_gap", COLORS[0])]:
+            x = center + shift
+            v = y(r[key])
+            f.line(x, y(0), x, v, color, 13)
+            f.dot(x, v, color, 3)
+        f.text(center, 462, f"{r['tokens']/1e6:.1f}M", 16, INK, 500, "middle")
+    f.text(580, 492, "Additional training positions", 17, anchor="middle")
+    f.line(41, 511, 1037, 511)
+    f.text(
+        41,
+        544,
+        "Each training interval covers 500 updates except the last, which covers 315. Both models began at 2.5B positions.",
+        16,
+    )
+    f.save(out / "continuation.svg")
+
+
 def trajectory(data, out):
     rows = data.get("milestones", [])[:5]
     if not rows:
@@ -1012,6 +1055,7 @@ def export(out):
         row_figure,
         horizon_figure,
         trajectory,
+        continuation_chart,
         final_intervals,
     ):
         chart(data, out)
