@@ -57,3 +57,21 @@ def test_kit_is_deterministic_and_ignores_unrelated_files(tmp_path):
     tok.write_text("{}")
     with pytest.raises(ValueError, match="tokenizer"):
         archive(folder, tmp_path / "bad.zip")
+
+
+@pytest.mark.parametrize("stage", ["pretrain", "science", "math", "rloo", "blend"])
+def test_standalone_examples_follow_training_stage(stage):
+    from climb.standalone import guide
+
+    text = guide(
+        {
+            "name": "experiment",
+            "parameters": 72945683,
+            "model": {"max_seq_len": 2048},
+            "checkpoint": {"stage": stage, "step": 1234},
+        }
+    )
+    assert ("--math" in text) == (stage in ("math", "rloo", "blend"))
+    assert ("without task training" in text) == (stage == "pretrain")
+    assert "1,234" in text or stage == "blend"
+    assert "--choices" in text and "--support" in text and "--tokens 32" in text

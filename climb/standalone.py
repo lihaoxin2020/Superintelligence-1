@@ -181,10 +181,28 @@ def archive(folder, target):
 
 
 def guide(meta):
+    checkpoint = meta.get("checkpoint", {})
+    stage = checkpoint.get("stage")
+    steps = checkpoint.get("step", 0)
+    sides = {
+        "pretrain": f"This is a base model without task training. Its last pretraining stage ran for {steps:,} updates. Try a sentence beginning or a few possible endings.",
+        "science": f"The last stage trained the model to rank answers to science questions for {steps:,} updates. Try scoring the same choices with and without supporting text.",
+        "math": f"The last stage trained the model on worked solutions for {steps:,} updates. Use the math prompt for short word problems.",
+        "rloo": f"The last stage used {steps:,} scheduled policy updates on sampled math answers. Use the math prompt for short word problems.",
+        "blend": "This checkpoint combines two updates to a shared parent in one set of weights. It needs only one forward pass per token. Try the math prompt for short word problems and option ranking for science questions.",
+    }
+    usage = sides.get(stage, "Try a sentence beginning or a choice question.")
+    example = ""
+    limit = ""
+    if stage in ("math", "rloo", "blend", "preference", "rejection"):
+        example = 'python run.py "A shop had 54 pencils and sold 16. How many pencils remain?" --math\n'
+        limit = " For the math evaluation budget use `--tokens 512`."
     return f"""# {meta["name"]}
 
 This archive contains a single experimental language model with {meta["parameters"]:,} parameters.
 Its weights are FP32 safetensors. It can make arithmetic errors, repeat itself and give confidently incorrect answers.
+
+{usage}
 
 ## Running it locally
 
@@ -194,14 +212,13 @@ a compatible PyTorch build already, you can install the three other requirements
 The following examples work without an account or internet connection after installation.
 
 ```sh
-python run.py "A shop had 54 pencils and sold 16. How many pencils remain?" --math
-python run.py "Which instrument measures temperature?" --choices "a thermometer" "a compass" "a ruler"
+{example}python run.py "Which instrument measures temperature?" --choices "a thermometer" "a compass" "a ruler"
 python run.py "Which material did Mina use for the roof?" --choices glass tin cedar --support "Mina built a stone wall and used cedar for the roof."
 python run.py "A telescope works by" --tokens 32
 ```
 
 The default device is CPU. Add `--device cuda` for BF16 inference on a compatible GPU.
-The default generation budget is 128 tokens. For the math evaluation budget use `--tokens 512`.
+The default generation budget is 128 tokens.{limit}
 Generation is greedy. Combined prompt and generation must fit in {meta["model"]["max_seq_len"]:,} tokens.
 Option scoring shows both the total log likelihood and the score per character. The development
 evaluations used different prompts and scoring rules by task. CPU scores can differ from GPU scores.
