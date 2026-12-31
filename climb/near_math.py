@@ -147,6 +147,7 @@ def checked_practice(root):
         "practice-extra": ("_more",),
         "practice-numbers": ("_number1", "_number2", "_number3"),
         "practice-decimal": ("_integer", "_decimal"),
+        "practice-mixed": ("_mixed_a", "_mixed_b"),
     }
     datasets, receipts = {}, {}
     for tag, variants in groups.items():
@@ -154,7 +155,15 @@ def checked_practice(root):
         if not path.is_file():
             continue
         report = read(path)
-        expected = {f"tiny{v}_{style}" for v in variants for style in ("plain", "named")}
+        styles = ("plain",) if tag == "practice-mixed" else ("plain", "named")
+        expected = {f"tiny{v}_{style}" for v in variants for style in styles}
+        if tag == "practice-mixed":
+            ensure(
+                report["checked"] == receipts.get("practice-decimal")
+                and report["examples"] == 262144
+                and report["each_kind"] == 131072,
+                "unverified mixture inputs",
+            )
         ensure(set(report["datasets"]) == expected, "missing arithmetic variants")
         ensure(report["near_matches"] == report["exact_matches"] == 0, "arithmetic overlaps changed")
         for name, meta in report["datasets"].items():

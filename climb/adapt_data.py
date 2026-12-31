@@ -101,6 +101,7 @@ def get_sources(method, spec, *, use_cache=False):
         for variant in ("", "_more", "_integer", "_decimal", "_number1", "_number2", "_number3")
         for style in ("plain", "named")
     }
+    extra.update(("tiny_mixed_a_plain", "tiny_mixed_b_plain"))
     math_pools = {
         *extra,
         "equations",
