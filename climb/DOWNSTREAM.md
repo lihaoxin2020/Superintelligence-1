@@ -254,3 +254,13 @@ Give that lesson to each of the following starting points.
 - The released weights. Also try 0.00005 on that same parent to check for damage from too large a step. Include both in the existing development selection for the release family. The released model already had task training and much more pretraining.
 
 Require the same data hashes, batch order, per-update exposure counts and learning rates for every equal-rate comparison. Use the rate ratio to check the lower-rate trial. Measure the two math development accuracies, missing answers, held-out text and active training time. Report the changes between successive scratch models using paired questions, both before and after the existing similar-prompt exclusions. Contrast the public derivatives with their own parent and with one another. This is a development study. The additional 500M fits and zero-pretraining control receive no official test roles and cannot change the scratch finalists.
+
+## Could we spend those positions on the existing math questions?
+
+The 307,389-example lesson with plain arithmetic raised H01's GSM8K development score from 66 to 146 relative to training on the compact mix. It also used a different selection of pools and over twice as many input positions. Check those changes in two steps, using the same H01 parent and the same peak rate, batch settings, optimizer, seed and single pass as the first TinyGSM arithmetic lesson.
+
+First use only the three common sources. Train on the shortened original GSM8K pool twice, the agreement pool once and the shortened rewrites once. Compare this with the compact lesson, which also includes the remaining three sources, and with the plain TinyGSM lesson.
+
+Then repeat examples from those same three pools to approximate the cost of the TinyGSM lesson. Search whole-pool counts of up to twelve per pool, retaining at least the common pool counts. Minimize the larger of the relative mismatches in total input positions and supervised labels. Break ties by the sum of those mismatches, then the repetition counts in source order. Use only pool sizes and the plain fit's training totals to choose. This gives 11, 1 and 7 copies respectively. This control has fewer examples and a different number of updates. It tests how to spend a similar token budget, including the effects of problem variety, style and repeated exposure.
+
+Report both math development sets, paired intervals, the similar-question exclusions, text loss and the realized work. Include both trials in the usual H01 math selection. Keep official roles unchanged.
