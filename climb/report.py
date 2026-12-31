@@ -591,6 +591,55 @@ def lesson_records(key):
     return rows
 
 
+def trace_records():
+    from climb.trace_checks import GROUPS, KINDS
+
+    path = ROOT / "audit" / "trace_checks.json"
+    if not path.exists():
+        return [], []
+    records = read(path)
+    totals = {}
+    size = {"gsm8k-dev": 512, "openmath-proxy": 1024}
+    for row in records["counts"]:
+        name, task = row["name"], row["task"]
+        if (name, task) in totals or task not in size or row["n"] != size[task]:
+            raise ValueError("unexpected trace coverage")
+        if read(ROOT / "runs" / name / "complete.json")["checkpoint_sha256"] != row["sha256"]:
+            raise ValueError("different trace weights")
+        values = [row[k + "_" + result] for k in KINDS for result in ("right", "wrong")]
+        if min(values) < 0 or sum(values) != row["n"] or sum(values[::2]) != row["correct"]:
+            raise ValueError("incorrect trace counts")
+        totals[name, task] = row
+    seen = set()
+    for row in records["changes"]:
+        a, b, task = row["reference"], row["candidate"], row["task"]
+        x, y = totals[a, task], totals[b, task]
+        seen.add((a, b, task))
+        for group in GROUPS:
+            n, gains, losses = [row[group + "_" + suffix] for suffix in ("n", "gains", "losses")]
+            if min(gains, losses) < 0 or gains + losses > n:
+                raise ValueError("impossible trace transitions")
+        change = sum(row[g + "_gains"] - row[g + "_losses"] for g in GROUPS)
+        if (
+            sum(row[g + "_n"] for g in GROUPS) != row["n"]
+            or row["n"] != size[task]
+            or row["both_n"] + row["lost_n"] != x["balanced_right"] + x["balanced_wrong"]
+            or row["both_n"] + row["new_n"] != y["balanced_right"] + y["balanced_wrong"]
+            or change != row["delta"]
+            or change != y["correct"] - x["correct"]
+        ):
+            raise ValueError("incorrect trace changes")
+    if (
+        len(totals) != 20
+        or len({n for n, _ in totals}) != 10
+        or len(seen) != 12
+        or len(records["changes"]) != 12
+        or len({(a, b) for a, b, _ in seen}) != 6
+    ):
+        raise ValueError("incomplete development trace study")
+    return records["counts"], records["changes"]
+
+
 def ranking_records():
     models, effects = [], []
     for path in sorted((ROOT / "audit" / "ranking").glob("*.json")):
@@ -1908,6 +1957,7 @@ def assemble():
     effects = pair_records()
     seeds = data_seed_pairs()
     explanations, solution_effects = explanation_records()
+    trace_checks, trace_changes = trace_records()
     ranking, ranking_effects = ranking_records()
     numerals, numeral_effects = numeral_records()
     time_trade, time_trade_effects = time_trade_records()
@@ -1928,6 +1978,8 @@ def assemble():
         ranking=ranking,
         ranking_effects=ranking_effects,
         visits=visit_records(),
+        trace_checks=trace_checks,
+        trace_changes=trace_changes,
         arithmetic_ladder=lesson_records("arithmetic_ladder"),
         time_trade=time_trade,
         time_trade_effects=time_trade_effects,
@@ -2044,6 +2096,8 @@ def export(out):
         "ranking_effects",
         "visits",
         "arithmetic_ladder",
+        "trace_checks",
+        "trace_changes",
         "time_trade",
         "time_trade_effects",
         "practice_budget",

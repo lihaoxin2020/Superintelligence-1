@@ -1313,3 +1313,17 @@ Run the online checks for all four fits and both development sets. Use `CUDA_VIS
 Open the seed comparison in the [local report](#paired-comparisons-and-the-offline-report). Choose perplexity reduction or science gain and select a result under either seed to open the underlying pair. The text detail table reports the change in log loss, where lower is better. The summary reports the percentage reduction in perplexity, where higher is better.
 
 `repeat_effects.csv` reconciles the two individual comparisons with each available paired study in `seed_pairs.csv`. Missing studies add no rows. Each row requires two verified 500M pairs with seeds 1337 and 7331 and both unfiltered comparisons for each seed. Average the log loss changes before converting to a single perplexity reduction. The combined intervals condition on these two seeds and resample the same windows or questions for both. They leave out variation across initializations. `figures/repeat.svg` displays each observation separately.
+
+### Are wrong answers just arithmetic errors?
+
+After `climb.arithmetic_ladder`, with the long run on fresh problems also complete, run the following CPU check.
+
+```sh
+CUDA_VISIBLE_DEVICES='' python -m climb.trace_checks
+```
+
+This is an exploratory breakdown of the saved development responses. We devised it after looking at the run with no pretraining and several of its completions. It has no role in selection or scoring. It uses the two sets of 512 and 1,024 questions and checks the model, prediction and completion file digests. The inputs are the nine short arithmetic runs and H01 after the extended arithmetic lesson on fresh examples. Keep all ten sets of local answers, the verified online evaluation receipts, and the `climb.diagnose` output for each.
+
+We require an entire response in the short calculation format. Each line must have a binary arithmetic expression using addition, subtraction, multiplication or division, an equals sign and a decimal or integer result. We support nested expressions. The final answer must be a single boxed number. A response is **balanced** if every line is exactly equal using rational arithmetic and the last result agrees with the final answer. **Unequal** includes rounding, incorrect equations and division by zero. **Different** means all equalities hold and the box differs from the last result. **Other** covers any syntax outside the check, including prose and incomplete answers. We make no claim that the arithmetic uses the right inputs, connects successive lines or answers the question.
+
+In the local report, `trace_checks.csv` separates these four categories by final answer accuracy. In `trace_changes.csv`, group each pair of answers according to whether they pass this check. The four groups are both models, the candidate alone, the reference alone, and neither model. Within each group, subtract lost correct answers from gained ones. Those differences sum to the change on the complete development set. These groups depend on the model outputs. The table describes where the changes occurred and cannot isolate a causal effect of calculation ability.
