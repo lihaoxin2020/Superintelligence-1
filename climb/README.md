@@ -1374,3 +1374,30 @@ done
 ```
 
 The report's `fit_rates.csv` uses FP64 to pool squared entries. It counts 16,416,768 unique input and output weights, 13,189,120 attention weights, 43,253,760 feed-forward weights and 44,051 vector and scalar parameters. For each group, `relative` divides the root mean square change between the two endpoints by the group's original root mean square. We measure the difference between the endpoints. The total path traveled over all updates could be much longer. Text change columns measure increases in nats per token.
+
+### Repeating the selected scratch recipe
+
+The development selection determines a single training path to repeat. After verifying all three families and before running the test suites, generate the plan once.
+
+```bash
+CUDA_VISIBLE_DEVICES="" python -m climb.finalists
+CUDA_VISIBLE_DEVICES="" python -m climb.repeat_recipe --save
+```
+
+Record both SHA-256 values before starting the second initialization. Set `repeat_digest` to the digest printed beside `repeat-recipe.json`. Set `stage` to each target name in the printed plan, in order. Run one stage at a time. Use the original pretraining allocator setting for the 4090 and allow the task stages to expand as needed.
+
+```bash
+export PYTORCH_ALLOC_CONF=expandable_segments:True
+case "$stage" in
+  h02-*|j03-*|j04-*) export PYTORCH_ALLOC_CONF=expandable_segments:True,per_process_memory_fraction:0.89 ;;
+esac
+python -m climb.repeat_recipe --expect "$repeat_digest" --run "$stage"
+```
+
+Follow each training job with the ordinary development evaluations and online verification. Compare text loss with the immediate parent and the paired original model. The combined model needs all three development evaluations, the text comparison with the pretraining parent and the online blend verification. The first initialization keeps its original role even if the second scores higher. Keep the recipe and the coefficient fixed.
+
+```bash
+CUDA_VISIBLE_DEVICES="" python -m climb.repeat_recipe --check --expect "$repeat_digest"
+```
+
+Include `--choices scratch_repeat=s-repeat --math scratch_repeat=s-repeat` alongside the original roles in the selection preview and freeze. Rerun the check against the frozen role assignments. The receipt verifies the two chains, their settings, all training schedules, exposures and online run histories. Policy tasks, if present, share the prompts and generation settings. They may produce different completions.
