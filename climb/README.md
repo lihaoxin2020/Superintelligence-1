@@ -1199,3 +1199,15 @@ After all rows have verified, run `CUDA_VISIBLE_DEVICES='' python -m climb.arith
 After verifying both solution styles for the first arithmetic lesson and the retained fit for the winning style, run `CUDA_VISIBLE_DEVICES='' python -m climb.arithmetic_retention initial`. This requires science development evaluation on both members of the matched pair as well as both math evaluations. It uses verified development scores on the ordinary fits to reconstruct which lesson to compare.
 
 Repeat with `expanded` after the three larger lessons and the retained winner. The script checks training order, parent, every optimizer step and extra text positions. The report writes `arithmetic_retention.csv`. Each row measures changes relative to H01 before any math training. Compare the two rows within a budget to isolate the additional text objective. `seconds` includes warmup and compilation inside steps. It excludes checkpoint writes and separate evaluations.
+
+### Matching the cost of the first arithmetic lesson
+
+Run `CUDA_VISIBLE_DEVICES='' python -m climb.practice_budget` after verifying the H01 fit with plain calculations. The planner reads counts alone. It subtracts one input position per example for the final token and finds whole numbers of repetitions for the three shared pools. The two resources are total input positions and the positions with supervised targets.
+
+```bash
+export PYTORCH_ALLOC_CONF=expandable_segments:True
+python -m climb.fit --name h-math-common --method math --source h01-mix-73m-2500m --lr 0.0002 --pools 'equations*2,agreed,rephrased_equations' --loss-kernel --save-every 2000 --record-order --flat-fit --route-kernel
+python -m climb.fit --name h-math-repeats --method math --source h01-mix-73m-2500m --lr 0.0002 --pools 'equations*11,agreed,rephrased_equations*7' --loss-kernel --save-every 2000 --record-order --flat-fit --route-kernel
+```
+
+Evaluate both fits on math development, OpenMath and held-out text as for the plain fit. After online verification run `CUDA_VISIBLE_DEVICES='' python -m climb.practice_budget --check`. The closest training counts are 36,933,086 inputs and 16,147,746 labels. The plain TinyGSM run used 37,700,067 and 15,758,074. Use the paired evaluations between the repeated control and the plain fit for the main comparison. See the [plan](DOWNSTREAM.md#could-we-spend-those-positions-on-the-existing-math-questions) for the two smaller comparisons.
