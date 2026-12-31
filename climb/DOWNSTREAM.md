@@ -241,3 +241,16 @@ Before starting TinyGSM training, plan a matched order comparison on H01. Select
 Reset the optimizer before each stage and use seed 1337 throughout. Keep the LR schedule attached to its lesson in both orders. Require each lesson to have the same prompt and response files, per-update examples, input and supervised token counts, learning rates and group order in both paths. Use no retention penalty in this comparison. It tests the order of whole training stages, including each stage's learning rate. A different assignment of rates could change the result.
 
 Compare full solutions last against practice last on both development sets, missing answers and text retention. Also train the forward path with solutions shortened in both pools in the last stage. Contrast that with the forward path with full solutions and with the arithmetic run alone. Use the ordinary math development ranking on all eligible fits, including the intermediate model. Keep the same rules for transfer and the final comparison.
+
+## How much of the arithmetic gain requires pretraining?
+
+After 262,144 TinyGSM problems and the other short training pools, H01 with plain calculations solved 146 of 512 GSM8K development questions and 291 of 1,024 OpenMath questions. How much of that result can we reach on a base model trained for 500M positions? Use the already specified choice of plain or labeled calculations. Retain the initial pass with 307,389 examples, the same prompt and label files, seed, order, batch sizes and 0.0002 peak rate. Do this before selecting any test checkpoint.
+
+Give that lesson to each of the following starting points.
+
+- A new 72,903,699-parameter initialization using A01's recorded configuration, CPU generator and seed, without pretraining. This estimates what the math lesson can teach on its own. We did not store the original step-zero weights.
+- A01, B01, G08 and G09. These trace the document sampling, token budget, rate and residual changes at the original 500M positions.
+- K01. Compare G09 with K01 to change the mixture at 500M and K01 with the chosen H01 result to compare the two lengths on the same planned proportions. The long run changes the schedule and the documents.
+- The released weights. Also try 0.00005 on that same parent to check for damage from too large a step. Include both in the existing development selection for the release family. The released model already had task training and much more pretraining.
+
+Require the same data hashes, batch order, per-update exposure counts and learning rates for every equal-rate comparison. Use the rate ratio to check the lower-rate trial. Measure the two math development accuracies, missing answers, held-out text and active training time. Report the changes between successive scratch models using paired questions, both before and after the existing similar-prompt exclusions. Contrast the public derivatives with their own parent and with one another. This is a development study. The additional 500M fits and zero-pretraining control receive no official test roles and cannot change the scratch finalists.
