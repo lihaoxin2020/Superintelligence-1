@@ -140,6 +140,80 @@ def build():
     return record
 
 
+def checked_practice(root):
+    """Later arithmetic sets were screened before packing and rechecked on their stored tokens."""
+    groups = {
+        "practice": ("",),
+        "practice-extra": ("_more",),
+        "practice-numbers": ("_number1", "_number2", "_number3"),
+        "practice-decimal": ("_integer", "_decimal"),
+    }
+    datasets, receipts = {}, {}
+    for tag, variants in groups.items():
+        path = root / "audit" / (tag + ".json")
+        if not path.is_file():
+            continue
+        report = read(path)
+        expected = {f"tiny{v}_{style}" for v in variants for style in ("plain", "named")}
+        ensure(set(report["datasets"]) == expected, "missing arithmetic variants")
+        ensure(report["near_matches"] == report["exact_matches"] == 0, "arithmetic overlaps changed")
+        for name, meta in report["datasets"].items():
+            manifest = read(root / "practice" / name / "manifest.json")
+            ensure(
+                meta == manifest and meta["name"] == name and meta["records"] > 0,
+                "arithmetic data differ from screened data",
+            )
+            datasets[name] = meta
+        receipts[tag] = digest(path)
+    return datasets, receipts
+
+
+def check_training_sets(root, models):
+    """Connect math training in the selected lineages to both sets of overlap checks."""
+    original = root / "audit" / "math-supervision.json"
+    prior = read(original)["pools"]
+    near = read(root / "audit" / "near-math.json")["pools"]
+    ensure(set(prior) == set(near), "inconsistent math pools")
+    practice, files = checked_practice(root)
+
+    def check_source(key, sha256, records=None):
+        ensure(key in prior, "unverified math source")
+        exact, similar = prior[key], near[key]
+        ensure(
+            not exact["hits"]
+            and exact["records"] == similar["records"]
+            and (records is None or records == exact["records"])
+            and exact["sha256"] == similar["sha256"] == sha256,
+            "different math supervision",
+        )
+
+    for name, node in models.items():
+        kind = node["kind"]
+        if kind not in ("math", "rloo", "preference", "rejection"):
+            continue
+        cfg = read(root / "runs" / name / "run.json")["config"]
+        if kind == "rloo":
+            ensure(cfg["corpora"] and set(cfg["corpora"]) == set(cfg["pools"].split(",")), "policy pools")
+            for key, values in cfg["corpora"].items():
+                check_source(key, values["tokens.u16"])
+            continue
+        data = cfg["datasets"]
+        ensure(data, "no supervised questions")
+        for key, meta in data.items():
+            if kind in ("preference", "rejection"):
+                hashes = meta["source_hashes"]
+                ensure(
+                    hashes and set(hashes) == set(meta["settings"]["pools"].split(",")), "sampling pools"
+                )
+                for source, sha in hashes.items():
+                    check_source(source, sha)
+            elif key in practice:
+                ensure(meta == practice[key], "different arithmetic training set")
+            else:
+                check_source(key, meta["digests"]["tokens.u16"], meta["records"])
+    return dict(supervision=digest(original), **files)
+
+
 def scores(folder, task, suite):
     from climb.math_changes import checked_scores
 

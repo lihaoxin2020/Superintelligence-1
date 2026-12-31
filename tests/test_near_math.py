@@ -115,3 +115,71 @@ def test_filtered_score_reads_original_ids_and_same_decoder(tmp_path, monkeypatc
     path.write_text("[]")
     with pytest.raises(ValueError, match="predictions"):
         nm.compare("left", "right", "dev")
+
+
+def test_arithmetic_checks_cover_the_sets_in_the_selected_training_history(tmp_path, monkeypatch):
+    from climb import report
+    from climb.near_math import check_training_sets
+    from climb.runtime import write_json
+
+    monkeypatch.setattr(report, "ROOT", tmp_path)
+    audit = tmp_path / "audit"
+    audit.mkdir()
+    tiny = {}
+    for style in ("plain", "named"):
+        key = "tiny_" + style
+        item = dict(name=key, records=2, digests={"tokens.u16": "test-" + style})
+        tiny[key] = item
+        folder = tmp_path / "practice" / key
+        folder.mkdir(parents=True)
+        write_json(folder / "manifest.json", item)
+    practice = dict(datasets=tiny, exact_matches=0, near_matches=0)
+    write_json(audit / "practice.json", practice)
+    common = dict(records=3, sha256="base")
+    write_json(audit / "math-supervision.json", dict(pools={"first": dict(common, hits=[])}))
+    near = dict(
+        pools={"first": dict(common, hits=dict(literal={}, template={}, trigrams={"m": [2]}))},
+        totals={"m": 10},
+        excluded={"m": [2]},
+    )
+    write_json(audit / "near-math.json", near)
+    folder = tmp_path / "runs" / "fit"
+    folder.mkdir(parents=True)
+    sources = dict(tiny_plain=tiny["tiny_plain"], first=dict(records=3, digests={"tokens.u16": "base"}))
+
+    def check():
+        write_json(folder / "run.json", dict(config=dict(datasets=sources)))
+        return check_training_sets(tmp_path, {"fit": {"kind": "math"}, "base": {"kind": "pretrain"}})
+
+    assert set(check()) == {"practice", "supervision"}
+    hashes = {"first": "base"}
+    rollouts = dict(corpora={"first": {"tokens.u16": "base"}}, pools="first")
+    pairs = dict(datasets={"p": dict(settings={"pools": "first"}, source_hashes=hashes)})
+    for kind, cfg in [("rloo", rollouts), ("preference", pairs), ("rejection", pairs)]:
+        write_json(folder / "run.json", dict(config=cfg))
+        assert check_training_sets(tmp_path, {"fit": {"kind": kind}}) == check()
+    for key in (hashes, rollouts["corpora"]["first"]):
+        field = next(iter(key))
+        key[field] = "mismatch"
+        write_json(folder / "run.json", dict(config=pairs if key is hashes else rollouts))
+        kind = "rejection" if key is hashes else "rloo"
+        with pytest.raises(ValueError, match="math supervision"):
+            check_training_sets(tmp_path, {"fit": {"kind": kind}})
+        key[field] = "base"
+    rows = report.near_questions()
+    assert len(rows) == 4 and rows[-1]["kept"] == 9
+    assert all(r["matched"] == 0 for r in rows if r["source"].startswith("tiny_"))
+    sources["first"]["records"] = 2
+    with pytest.raises(ValueError, match="math supervision"):
+        check()
+    sources["first"]["records"] = 3
+    sources["tiny_plain"] = tiny["tiny_named"]
+    with pytest.raises(ValueError, match="arithmetic training"):
+        check()
+    write_json(audit / "practice.json", dict(practice, near_matches=1))
+    with pytest.raises(ValueError, match="overlaps"):
+        report.near_questions()
+    write_json(audit / "practice.json", practice)
+    write_json(tmp_path / "practice" / "tiny_plain" / "manifest.json", {})
+    with pytest.raises(ValueError, match="screened data"):
+        report.near_questions()

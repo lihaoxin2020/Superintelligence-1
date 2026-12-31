@@ -272,3 +272,9 @@ After the first plain arithmetic lesson, the 0.5 penalty on changes to the paren
 Make the existing choice among the three large unpenalized practice sets before starting a penalty comparison. Use the same winner for the planned 0.5 trial. If the unpenalized model's mean text loss rose by at least 0.1 nat relative to H01, also train with 0.05 and 0.005 on fresh copies of H01. Keep the same batches, order, replay windows, target positions, optimizer and rate schedule in all three regularized runs. The only intended difference among them is the coefficient of the additional objective.
 
 Report the observed changes in text, science and both math development scores, training time and predicted targets. Use paired intervals for each coefficient versus the same unpenalized control. Include the extra models in the usual math development ordering. The integer and decimal comparison and the order comparison still use their previously specified unpenalized choices. These are exploratory development comparisons. Do not use a separate text threshold to pick a test candidate.
+
+## Coverage of the prompt checks
+
+The original near-match scan recorded a union over eleven math sources. The later TinyGSM builds separately verified the decoded prompt of each stored problem against the same protected questions. They rejected near matches, checked the full token streams for exact copies, then saved their own receipts. These sets contribute zero additional exclusions. Both trace styles for each collection appear in the exported counts and may share the same prompts.
+
+During scoring, match the training data of each selected math model and its ancestors against those receipts. This includes the prompt sources used to sample answers for preference, rejection and online training. Keep the original union unchanged. A changed data digest, unverified variant or additional match makes the recorded sensitivity analysis invalid.

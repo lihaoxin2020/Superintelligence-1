@@ -178,7 +178,7 @@ EXTRA = ("extended-2500000000-1337", "repeat-500000000-1337", "fresh-500000000-1
 
 def common_omissions(record):
     """Use one fixed set of question indices for both sides of each comparison."""
-    from climb.near_math import RECEIPT as arithmetic
+    from climb.near_math import RECEIPT as arithmetic, check_training_sets
     from climb.near_science import RECEIPT as science
     from climb.paired import exclusions
     from climb.checkpoint import run_dir
@@ -199,7 +199,8 @@ def common_omissions(record):
     for k, n in [("gsm8k", 1319), ("math500", 500)]:
         ensure(ma["totals"][k] == n, "different math test counts")
         omit.setdefault((k, "test"), set()).update(ma["excluded"][k])
-    return omit, dict(science=digest(science), math=digest(arithmetic))
+    receipts = check_training_sets(ROOT, record["models"])
+    return omit, dict(science=digest(science), math=digest(arithmetic), **receipts)
 
 
 def attach_sensitivity(tests, omit):

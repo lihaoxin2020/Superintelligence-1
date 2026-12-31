@@ -170,14 +170,22 @@ def curve(folder):
 
 
 def near_questions():
+    from climb.near_math import checked_practice
+
     path = ROOT / "audit" / "near-math.json"
     if not path.exists():
         return []
     receipt = read(path)
+    practice, _ = checked_practice(ROOT)
+    pools = dict(receipt["pools"])
+    for name, item in practice.items():
+        if name in pools:
+            raise ValueError("duplicate audited source")
+        pools[name] = dict(records=item["records"], hits=dict(literal={}, template={}, trigrams={}))
     rows = []
     for task, total in receipt["totals"].items():
         union = set()
-        for key, meta in receipt["pools"].items():
+        for key, meta in pools.items():
             counts = {k: set(v.get(task, [])) for k, v in meta["hits"].items()}
             matched = set().union(*counts.values())
             union.update(matched)
@@ -1126,6 +1134,14 @@ def official_scores():
     if digest(ticket) != scores["selection"]:
         raise ValueError("the frozen test selection has changed")
     frozen = read(ticket)
+    if "overlap" in scores:
+        from climb.near_math import check_training_sets
+
+        checks = check_training_sets(ROOT, frozen["models"])
+        for suffix in ("math", "science"):
+            checks[suffix] = digest(ROOT / "audit" / f"near-{suffix}.json")
+        if checks != scores["overlap"]:
+            raise ValueError("prompt checks changed after scoring")
     models = scores["models"]
     tests = scores["tests"]
     if [r["role"] for r in models[:3]] != ["reference", "scratch", "derivative"]:
