@@ -1103,3 +1103,25 @@ CUDA_VISIBLE_DEVICES='' python -m climb.explanations h01-mix-73m-2500m
 ```
 
 The files in `$SI_ROOT/audit/explanations` give changes in fractions correct, with a common bootstrap draw for all four arms within each task and parent. The effect of shortening one source averages over the two settings for the other source. The two parents use different training settings.
+
+### Splitting eight answers across several visits
+
+The [online math comparison](DOWNSTREAM.md#how-often-should-the-learner-revisit-a-question) holds the number of generated **answers** fixed. It allows the number of generated tokens and the number of tokens used for learning to change. Use the same four audited pools, seed, BF16 storage and sampling settings for all four runs.
+
+```bash
+export PYTORCH_ALLOC_CONF=expandable_segments:True
+python -m climb.policy --name r-online-32k --source released --cache bf16 --minimum 32 --count 32768 --pools gsm,agreed,orca,gsm_aug
+python -m climb.policy --name r-visit-two --source released --cache bf16 --minimum 32 --count 16384 --pools gsm,agreed,orca,gsm_aug --draws 2 --width 256 --epochs 4
+python -m climb.policy --name r-visit-four --source released --cache bf16 --minimum 32 --count 16384 --pools gsm,agreed,orca,gsm_aug --draws 4 --width 128 --epochs 2
+python -m climb.policy --name r-visit-eight --source released --cache bf16 --minimum 32 --count 16384 --pools gsm,agreed,orca,gsm_aug --draws 8 --width 64 --epochs 1
+```
+
+In this command, `--count` gives the number of distinct prompts in one pass. A later pass shuffles their length buckets, samples fresh completions and continues the same optimizer and schedule. With the default single pass, earlier runs keep exactly the same questions and order.
+
+Run both math development evaluations, paired text evaluation, and the online training and evaluation checks for each checkpoint. Then run the following check on CPU.
+
+```bash
+CUDA_VISIBLE_DEVICES='' python -m climb.visits
+```
+
+This regrades archived attempts, checks that questions recur the correct number of times, and counts distinct questions that produced a mix of correct and incorrect attempts at least once. The middle condition and the 32,768-question run both use four samples per visit. `visits.csv` in the offline report shows their total work and scores alongside the other two groups. The optional longer run has a separate budget and stays out of this table.
