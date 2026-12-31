@@ -77,6 +77,17 @@ def benchmark(a):
 
         config["loss_kernel"] = True
     group = "throughput" if a.schedule_steps is None else "cooldown"
+    swapped = None
+    if a.window_order:
+        from climb.row_order import shuffled_batch
+        from climb.window_replay import layout
+
+        if a.schedule_steps != config.get("original_steps") or a.schedule_steps is None or a.varlen:
+            raise ValueError("window replay requires the complete original schedule and ordinary masks")
+        order, config["window"] = layout(params, step, a.measure, a.window_order)
+        if a.window_order == "transpose":
+            swapped = order
+        group = "row-replay"
     log = Journal(folder, config, "benchmark", a.wandb, group=group)
 
     def loss_sum(ids, labels, blocks):
@@ -99,7 +110,10 @@ def benchmark(a):
             _set_lr(opts, mult)
             for opt in opts:
                 opt.zero_grad(set_to_none=True)
-            x, y, n, count = step_batch(buf, cursor, span, seq, a.micro, device)
+            if swapped is None:
+                x, y, n, count = step_batch(buf, cursor, span, seq, a.micro, device)
+            else:
+                x, y, n, count = shuffled_batch(buf, swapped[i], seq, a.micro, device)
             total = torch.zeros((), device=device)
             blocks_for_step = (
                 packed_masks(buf, cursor, n, a.micro, seq, cfg.sliding_window, device, a.varlen)
@@ -186,5 +200,6 @@ if __name__ == "__main__":
     ap.add_argument("--warmup", type=int, default=4)
     ap.add_argument("--measure", type=int, default=30)
     ap.add_argument("--schedule-steps", type=int, help="Replay a schedule and score the final prefix")
+    ap.add_argument("--window-order", choices=("same", "transpose"), help="Replay one full sequence square")
     ap.add_argument("--wandb", choices=("online", "offline", "disabled"), default="online")
     benchmark(ap.parse_args())

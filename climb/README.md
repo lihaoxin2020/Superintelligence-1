@@ -966,3 +966,28 @@ CUDA_VISIBLE_DEVICES="" python -m climb.clip_warning score
 ```
 
 The primary row uses either condition. The separate document and token rows overlap, so use the row for both conditions when computing their union. A norm of exactly one counts as an update within the limit.
+
+### Replaying an affected group from identical saved weights
+
+The [local experiment](PROTOCOL.md#restarting-immediately-before-the-two-spikes) requires G09, its snapshots at 820 and 1,205 and its verified training receipt. Each 64-update window has two unchanged controls and one treatment. Only the treatment changes which rows share an update. No replay supplies a checkpoint for later training. The CPU check reconstructs each row with its lookahead target under both orders.
+
+```bash
+CUDA_VISIBLE_DEVICES='' python -m climb.window_replay inputs
+for prefix in 0820 1205
+do
+    first=$((10#$prefix + 1))
+    for run in first spread second
+    do
+        order=same
+        if test "$run" = spread; then order=transpose; fi
+        python -m climb.bench --source "snapshot-g09-routed-73m-500m-$prefix" \
+            --micro 16 --dynamic-muon --route-kernel --pack-projections \
+            --warmup 0 --measure 64 --schedule-steps 3815 \
+            --name "window-$first-$run" --window-order "$order"
+    done
+done
+CUDA_VISIBLE_DEVICES='' python -m climb.window_replay local
+CUDA_VISIBLE_DEVICES='' python -m climb.window_replay online
+```
+
+Both checks compare the original G09 history and initial optimizer state, all rows, the label count of each update, learning rates, validation block totals and the execution settings. The online mode additionally checks each W&B history after synchronization. The paired validation differences use the first unchanged replay as their reference. See `$SI_ROOT/audit/window-replay` for the results.
