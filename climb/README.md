@@ -1004,3 +1004,17 @@ CUDA_VISIBLE_DEVICES='' python -m climb.verify_eval --online l01-rows-routed-73m
 ```
 
 Compare both G09 and I01 to L01 with the standard paired text and development commands. The dashboard group **Batching and architecture** shows the four matched learning curves once they are available. The execution paths also differ between the two architectures. Check the timing of each run alongside its score.
+
+### Repeating the selected specialist recipes on a continuation
+
+If either continuation qualifies under the original development rule, finish the H01 specialist comparison and save its shortlist. The following commands read the verified ranking, recheck H01's shortlist and print the settings to use on the winning continuation. They carry over any intermediate math fits, their order, the selected learning rates, pool repetitions, retention objective, replay mode and sampling settings.
+
+```bash
+CUDA_VISIBLE_DEVICES="" python -m climb.trajectory --continuations
+CUDA_VISIBLE_DEVICES="" python -m climb.shortlist h01-mix-73m-2500m --save
+CUDA_VISIBLE_DEVICES="" python -m climb.transfer
+```
+
+To run one printed stage on the GPU, use `python -m climb.transfer --run j-science-1` or `python -m climb.transfer --run j-math-1`. Follow dependencies in the printed order. If the selected recipe includes a second or third math stage, apply each to its own transferred predecessor. Evaluate each stage on the same development tasks and held-out text as its counterpart. Verify training and evaluation histories online. Then run `CUDA_VISIBLE_DEVICES="" python -m climb.transfer --check` to compare the full configurations and ancestry across the two parents. The output receipt is `$SI_ROOT/audit/transfer.json`.
+
+Use the ordinary shortlist and joint selection procedure for the continuation. A retention loss always uses the immediate input model for that stage. The parent weights change, and on-policy samples can also change. The result measures whether the selected recipes transfer to this continuation.
