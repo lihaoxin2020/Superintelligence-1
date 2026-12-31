@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from climb.fetch import ROOT, SOURCES as CATALOG
+from climb.repeat_effects import summarize as repeat_effects
 
 DOMAINS = ("mean", "wikitext", "fineweb_edu", "finemath", "stackv2_edu")
 FRIENDLY = {
@@ -1886,6 +1887,7 @@ def assemble():
         compaction=compaction,
         occupancy=occupancy,
         seed_pairs=seeds,
+        repeat_effects=repeat_effects(effects, seeds, ledger),
         explanations=explanations,
         solution_effects=solution_effects,
         ranking=ranking,
@@ -1998,6 +2000,7 @@ def export(out):
         "compaction",
         "occupancy",
         "seed_pairs",
+        "repeat_effects",
         "explanations",
         "solution_effects",
         "ranking",

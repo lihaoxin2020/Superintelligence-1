@@ -1305,3 +1305,9 @@ done
 ```
 
 Run the online checks for all four fits and both development sets. Use `CUDA_VISIBLE_DEVICES='' python -m climb.mixed_practice --results` to verify common settings and the summed token budgets. Compare each mixture against `h-integer` and `h-decimal` using [the decimal analysis](#extra-arithmetic-with-decimals-and-an-integer-control). The four runs start from the same checkpoint. The two mixtures use every problem in the other two collections once between them.
+
+### Which gains repeated?
+
+Open the seed comparison in the [local report](#paired-comparisons-and-the-offline-report). Choose perplexity reduction or science gain and select a result under either seed to open the underlying pair. The text detail table reports the change in log loss, where lower is better. The summary reports the percentage reduction in perplexity, where higher is better.
+
+`repeat_effects.csv` reconciles the two individual comparisons with each available paired study in `seed_pairs.csv`. Missing studies add no rows. Each row requires two verified 500M pairs with seeds 1337 and 7331 and both unfiltered comparisons for each seed. Average the log loss changes before converting to a single perplexity reduction. The combined intervals condition on these two seeds and resample the same windows or questions for both. They leave out variation across initializations. `figures/repeat.svg` displays each observation separately.

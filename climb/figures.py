@@ -1160,6 +1160,74 @@ def intervention_chart(data, out):
     f.save(out / "changes.svg")
 
 
+def repeat_chart(data, out):
+    rows = data.get("repeat_effects", [])
+    if not rows:
+        return
+    bottom = 199 + 57 * len(rows)
+    f = Figure(
+        bottom + 97,
+        "Did the same change help twice?",
+        "Each pair compares 500M-token runs at two initializations. Positive values favor the new recipe.",
+    )
+    f.text(40, 130, "Training change", 19, INK, 650)
+    f.text(474, 130, "Perplexity reduction", 19, INK, 650, "middle")
+    f.text(857, 130, "Science gain in points", 19, INK, 650, "middle")
+    for i, r in enumerate(rows):
+        y = 199 + i * 57
+        if i % 2 == 0:
+            f.out.append(f'<rect x="29" y="{y-27}" width="1021" height="54" fill="#EDF2EE"/>')
+        f.text(40, y + 6, r["change"], 16.5, INK, 550)
+
+    def mark(x, y, i):
+        if i == 0:
+            f.dot(x, y, COLORS[0], 5)
+        else:
+            f.out.append(f'<polygon points="{x},{y-6} {x+6},{y} {x},{y+6} {x-6},{y}" fill="{COLORS[1]}"/>')
+
+    for x0, x1, key, unit in [(300, 475, "ppl_drop_pct", "%"), (690, 865, "science_pp", "")]:
+        fields = ("first_" + key, "second_" + key)
+        values = [r[k] for r in rows for k in fields]
+        lo, hi = min(-2, math.floor(min(values))), max(2, math.ceil(max(values)))
+        if not unit:
+            hi = max(hi, -lo)
+            lo = -hi
+
+        def scale(v):
+            return x0 + (v - lo) * (x1 - x0) / (hi - lo)
+
+        for t in (lo, 0, hi):
+            f.text(scale(t), 161, f"{t:+d}{unit}" if t else "0", 15, GRAY, anchor="middle")
+            f.line(scale(t), 173, scale(t), bottom - 31, GRAY if t == 0 else LINE, 1.25)
+        for j, seed in enumerate((1337, 7331)):
+            x = x1 + 89 + 83 * j
+            mark(x - 55, 156, j)
+            f.text(x, 161, str(seed), 16, COLORS[j], 620, "end")
+        for i, r in enumerate(rows):
+            y = 199 + i * 57
+            a, b = [scale(r[k]) for k in fields]
+            f.line(a, y - 7, b, y + 7, GRAY, 1.5)
+            for j, key2 in enumerate(fields):
+                val = r[key2]
+                mark(scale(val), y - 7 + j * 14, j)
+                f.text(x1 + 89 + 83 * j, y + 6, f"{val:+.2f}{unit}", 17, COLORS[j], 630, "end")
+
+    f.line(40, bottom - 15, 1040, bottom - 15)
+    f.text(
+        40,
+        bottom + 16,
+        "Blue circles show seed 1337. Orange diamonds show seed 7331. We kept the data order fixed between seeds.",
+        16,
+    )
+    f.text(
+        40,
+        bottom + 47,
+        "Perplexity is a geometric mean over four sources. Science averages three development accuracies.",
+        16,
+    )
+    f.save(out / "repeat.svg")
+
+
 def continuation_chart(data, out):
     rows = data.get("continuation_loss", [])
     if not rows:
@@ -1487,6 +1555,7 @@ def export(out):
         trajectory,
         continuation_chart,
         intervention_chart,
+        repeat_chart,
         retention_chart,
         solution_chart,
         practice_chart,

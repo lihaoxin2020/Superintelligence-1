@@ -84,7 +84,13 @@ footer{margin-top:44px;border-top:1px solid var(--border);padding-top:13px}
 <div class="scroll"><table><thead><tr><th>Measure</th><th>Questions</th><th>Both correct</th><th>Gains</th><th>Losses</th><th>Both incorrect</th></tr></thead><tbody id="switchrows"></tbody></table></div></div>
 <p class="fine">Each interval comes from 10,000 paired resamples of the same questions or text blocks. Intervals quantify sampling variation in the evaluation set. They exclude variation from initialization and model selection.</p></section>
 <section id="seedstudy" hidden><h2>Did the gains repeat at another initialization?</h2>
-<p>These comparisons average the results from two initializations of each recipe with the original data order. A uses document sampling, B uses token quotas and C is the curated recipe. Rates uses B’s data and the selected learning rates. Routed adds five residual blocks. Extended switches to 19 sources at the same 500M budget. A negative text change or a positive science change favors the second model.</p>
+<div id="repeatui" hidden>
+<div class="info"><h3>Compare the two seeds</h3><select id="repeatmetric" aria-label="Measure by initialization"><option value="ppl">Perplexity reduction</option><option value="science">Science gain in points</option></select></div>
+<p class="fine">Positive values favor the new recipe. Select a seed result to inspect its paired comparison. Perplexity reductions use the mean log loss across domains. For the combined result we average log loss across seeds before converting to percentages.</p>
+<div class="scroll"><table><thead><tr><th>Change</th><th>Seed 1337</th><th>Seed 7331</th><th>Combined</th><th>95% interval</th></tr></thead><tbody id="seedchanges"></tbody></table></div>
+<p class="fine">The intervals reflect variation in evaluation items with the two initializations fixed. <a href="data/repeat_effects.csv" download>Individual and combined effects</a></p>
+<h3>Paired changes across questions</h3></div>
+<p>These comparisons average the results from two initializations of each recipe with the original data order. A uses document sampling, B uses token quotas and C is the curated recipe. Rates uses B’s data and the selected learning rates. Routed adds five residual blocks. Extended switches to 19 sources at the same 500M budget. FullKV reallocates some feed-forward weights to give every attention head separate keys and values. A negative text change or a positive science change favors the second model.</p>
 <div class="scroll"><table><thead><tr><th>Recipes</th><th>Text change</th><th>95% interval</th><th>Science change</th><th>95% interval</th><th>Both gained</th><th>Both lost</th><th>Opposite</th><th>One changed</th><th>Neither changed</th></tr></thead><tbody id="seedrows"></tbody></table></div>
 <p class="fine">Science changes are in percentage points. The last five columns count questions across the three development tasks. The score gives equal weight to each task. We resample the same items in both seeds and keep the trained models fixed. <a href="data/seed_pairs.csv" download>Domain results and paired counts</a></p></section>
 <section id="rates" hidden><h2>Which optimizer moved the loss?</h2>
@@ -622,6 +628,36 @@ for(const r of report.shifts)el('shiftrows').insertAdjacentHTML('beforeend',tr([
 if(report.cooldown.length===2){
  const [before,after]=report.cooldown;
  el('coolnote').innerHTML='At checkpoint '+fmt(before.step)+', a second replay measured '+link(before.url,fmt(before.tps))+' tokens/s during cooldown. Keeping just the rate-dependent part of Muon outside the graph reached '+link(after.url,fmt(after.tps))+' tokens/s over '+after.steps+' timed steps. That is a '+pct(after.tps/before.tps-1)+' change during cooldown.';
+}
+if(report.repeat_effects?.length){
+ el('repeatui').hidden=false;
+ const redraw=()=>{
+  const metric=el('repeatmetric').value, text=metric==='ppl', value=text?'ppl_drop_pct':'science_pp';
+  const pretty=v=>(v>0?'+':'')+fmt(v,2)+(text?'%':'');
+  const cell=(r,key)=>{
+   const suffix=text?'':'-dev', lhs=r[key+'_reference'], rhs=r[key+'_candidate'];
+   const pair=rhs+suffix+' vs '+lhs+suffix+' · '+(text?'text':'dev');
+   if(!effects.has(pair))throw Error('Missing comparison '+pair);
+   const label=pretty(r[key+'_'+value]);
+   return '<button type="button" data-pair="'+esc(pair)+'" aria-label="'+esc(r.change+' seed '+r[key+'_seed']+', '+label+', inspect comparison')+'">'+label+'</button>';
+  };
+  el('seedchanges').innerHTML=report.repeat_effects.map(r=>tr([
+   esc(r.change), cell(r,'first'),cell(r,'second'),pretty(r[value]),
+   '['+pretty(r[metric+'_low'])+', '+pretty(r[metric+'_high'])+']'
+  ])).join('');
+ };
+ el('repeatmetric').onchange=redraw;
+ el('seedchanges').onclick=e=>{
+  const pair=e.target.dataset.pair;
+  if(!pair)return;
+  el('filterpairs').value=pair;
+  el('filterpairs').dispatchEvent(new Event('input'));
+  el('compare').value=pair;
+  comparison();
+  el('compare').focus({preventScroll:true});
+  el('effects').scrollIntoView({block:'start'});
+ };
+ redraw();
 }
 for(const s of (report.seed_pairs||[]).filter(x=>x.metric==='science')){
  el('seedstudy').hidden=false;
