@@ -991,3 +991,16 @@ CUDA_VISIBLE_DEVICES='' python -m climb.window_replay online
 ```
 
 Both checks compare the original G09 history and initial optimizer state, all rows, the label count of each update, learning rates, validation block totals and the execution settings. The online mode additionally checks each W&B history after synchronization. The paired validation differences use the first unchanged replay as their reference. See `$SI_ROOT/audit/window-replay` for the results.
+
+### Combining row transposition with five residual blocks
+
+I01 improved all four losses over G08, by 0.01526 nats on average. This triggered the [additional 500M comparison](PROTOCOL.md#does-the-batching-improvement-transfer-to-the-stronger-500m-architecture). After the audited I01 permutation and G09 are available, the only change to the G09 training command besides identifiers and diagnostic snapshots is `--transpose-rows`.
+
+```bash
+python -m climb.pretrain --name l01-rows-routed-73m-500m --recipe quota --group row-order --micro 16 --dynamic-muon --lr 0.0048 --muon-lr 0.0024 --attn-res-blocks 5 --route-kernel --pack-projections --transpose-rows
+python -m climb.choices --source l01-rows-routed-73m-500m --suite dev
+CUDA_VISIBLE_DEVICES='' python -m climb.verify --online l01-rows-routed-73m-500m
+CUDA_VISIBLE_DEVICES='' python -m climb.verify_eval --online l01-rows-routed-73m-500m-dev
+```
+
+Compare both G09 and I01 to L01 with the standard paired text and development commands. The dashboard group **Batching and architecture** shows the four matched learning curves once they are available. The execution paths also differ between the two architectures. Check the timing of each run alongside its score.
