@@ -288,3 +288,13 @@ Use the four coefficients for the same expanded arithmetic lesson. Among the che
 First require that a candidate is still within the 5% perplexity limit. Within that subset, minimize the worst deficit in the science mean and OpenMath score relative to the two specialists used here. Break ties by lower text loss and then lower coefficient. If all three combinations exceed the limit, report that outcome. Retain the original four-domain mean and all development scores. A 5% threshold is a practical choice for this experiment and does not guarantee general capability.
 
 This check is exploratory. It uses no official task results. Freeze the main finalists before forming any extra combinations. Do not grant any extra model a test role or replace a frozen choice.
+
+## Can mixed practice preserve both kinds of math?
+
+We observed an interaction between the second lesson and whether a development prompt mentions a decimal or fraction. The decimal lesson gained 13 OpenMath answers among 341 such prompts and lost 41 elsewhere relative to the integer lesson. Before starting another fit, add a follow-up on two complementary 50/50 mixes. This is an exploratory study motivated by development scores.
+
+Use the 262,144 decimal and 262,144 integer examples as prepared for the earlier comparison. Group by source shard and count of calculations. Randomly match within each group using seed 78221. Assign one member of each pair to each mixture. Balance the types within each group to within one, alternating the extra member across odd groups. Both new sets must have 131,072 decimal and 131,072 integer questions. Across the two sets each original example must occur exactly once. Preserve each token, prompt boundary and target. Check the stored records against the screened inputs.
+
+Each trial starts from the same fresh-problem model used in the previous comparison. Keep the additional 45,245 examples, seed, peak rate, schedule rule and batch limit. Compare each to both original second lessons on the same development sets and prompts with or without markers. Include the same similarity exclusion. Report both mixtures, even if only one appears helpful. The two fits share a starting model and a common set of examples. They test how the choice of questions affects the result and are not independent training seeds.
+
+These ordinary math candidates enter the same development-only shortlist as the existing whole-number and decimal fits. They add no official roles. Keep the previously selected arithmetic parent unchanged for the retention and order studies.
