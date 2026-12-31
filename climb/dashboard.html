@@ -18,8 +18,9 @@ p{max-width:745px;color:var(--muted);margin:9px 0 16px}a{color:var(--blue);text-
 .kpi{padding:0 20px;border-right:1px solid var(--border)}.kpi:last-child{border:0}
 .kpi span{display:block;color:var(--muted);font-size:12px} .kpi strong{font-size:clamp(22px,3.1vw,33px);font-weight:580;font-variant-numeric:tabular-nums;letter-spacing:-.055em}
 svg{display:block;width:100%;height:auto;max-height:430px;overflow:visible}svg text{font-family:system-ui,sans-serif;fill:var(--muted);font-size:13px}
-select,button{border:1px solid #adbdba;color:var(--text);padding:8px 11px;background:white;border-radius:5px;font-size:14px}
-select{max-width:100%;min-width:0;text-overflow:ellipsis} .good{color:#08735a;font-weight:650}.bad{color:#a03f1b;font-weight:650} .muted{color:#516870}button{cursor:pointer}button:hover{background:var(--panel)}
+select,button,input[type="search"]{border:1px solid #adbdba;color:var(--text);padding:8px 11px;background:white;border-radius:5px;font-size:14px}
+select,input[type="search"]{max-width:100%;min-width:0;text-overflow:ellipsis}
+#compare{width:100%;margin-top:10px}#comparelabel{overflow-wrap:anywhere}#filterpairs{width:min(265px,100%)}#paircontrols{display:flex;align-items:center;flex-wrap:wrap;gap:8px;max-width:100%} .good{color:#08735a;font-weight:650}.bad{color:#a03f1b;font-weight:650} .muted{color:#516870}button{cursor:pointer}button:hover{background:var(--panel)}
 .scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 th,td{padding:10px 12px;white-space:nowrap;text-align:right;border-bottom:1px solid var(--border)}
 th{color:var(--muted);vertical-align:bottom}td{font-size:14px}td:first-child,th:first-child{text-align:left;padding-left:0}
@@ -36,9 +37,13 @@ footer{margin-top:44px;border-top:1px solid var(--border);padding-top:13px}
 [hidden]{display:none!important}
 @media(max-width:670px){main{padding:22px 18px 65px}header{flex-wrap:wrap}.grid{grid-template-columns:1fr 1fr;row-gap:18px}.kpi:nth-child(2){border:0}.kpi{padding:0 14px}
 .bar{grid-template-columns:100px 1fr 49px 49px;gap:8px;font-size:11px}.bar.head{font-size:10px}.lead{font-size:16px}td{font-size:12px}.info{gap:10px}section{margin-top:34px}}
-@media print{body{background:white}main{padding:0 15px}section{break-inside:avoid}button{display:none}}
+#jumpform{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;background:var(--paper);border-bottom:1px solid var(--border);padding:10px 0;margin:12px 0 24px}
+#jump{flex:0 1 415px;min-width:0}#jumpform button{color:white;background:var(--text);border-color:var(--text)}#jumpform button:hover{background:var(--blue)}
+#jumpform a{margin-left:auto;font-size:14px}#jumpform label{white-space:nowrap}#curves,section{scroll-margin-top:70px}
+@media(max-width:500px){#jumpform label{position:absolute;clip-path:inset(50%)}}
+@media print{#jumpform{display:none}body{background:white}main{padding:0 15px}section{break-inside:avoid}button{display:none}}
 </style></head><body><main>
-<header><span class="tag">Sub-100M &nbsp;/&nbsp; Experiment notebook</span><small id="stamp"></small></header>
+<header id="top"><span class="tag">Sub-100M &nbsp;/&nbsp; Experiment notebook</span><small id="stamp"></small></header>
 <h1>Climbing below 100M</h1>
 <p class="lead">What can a 73M-parameter language model learn on a single RTX 4090? Follow the experiments from raw text to held-out performance.</p>
 <div id="kpis" class="grid"></div>
@@ -48,6 +53,7 @@ footer{margin-top:44px;border-top:1px solid var(--border);padding-top:13px}
 <div class="scroll"><table><thead><tr><th>Training</th><th>Runs</th><th>Steps</th><th>Inputs</th><th>Labels</th><th>Replay</th><th>Generated</th><th>Active min</th><th>Metered runs</th><th>Metered min</th><th>GPU kWh</th></tr></thead><tbody id="effortrows"></tbody></table></div>
 <p class="fine">We count each completed training run once, including controls and continuations. Labels are a subset of inputs. The replay and generation columns count positions separately. Some generated tokens enter the learner inputs. Active minutes sum step times including online sampling. Metered minutes follow the device energy counter during runs, including any other GPU work. We skip gaps longer than 30 seconds and leave missing readings blank. These totals exclude separate evaluations and benchmark runs.</p>
 </details>
+<form id="jumpform"><label for="jump">Jump to</label><select id="jump"></select><button type="submit">Go</button><a href="#top">Top</a></form>
 <section id="finals" hidden><h2>Final results on held-out questions</h2>
 <p>The two main challengers each use one checkpoint for both math and science. The scratch model began with random weights. The derivative began with the public release. Its pretraining total includes the 20B positions reported by its authors.</p>
 <div class="scroll"><table><thead><tr><th>Model</th><th>Parameters</th><th>Pretraining</th><th>Science</th><th>GSM8K</th><th>MATH-500</th><th>Text loss</th></tr></thead><tbody id="finalrows"></tbody></table></div>
@@ -55,7 +61,7 @@ footer{margin-top:44px;border-top:1px solid var(--border);padding-top:13px}
 <p class="fine" id="finalomissions" hidden>Both challengers and the public checkpoint are scored on the same retained questions. This check drops exact training prompts and similar questions or supporting passages. We cannot audit all of the public model’s training data. The main scores above keep every question.</p>
 <div class="scroll"><table><thead><tr><th>Task</th><th>Questions</th><th>Correct</th><th>Public</th><th>Model</th><th>Points</th><th>95% interval</th><th>98.75% interval</th><th>Gains</th><th>Losses</th></tr></thead><tbody id="finalmetrics"></tbody></table></div>
 <p class="fine">Science gives equal weight to ARC-Easy, normalized ARC-Challenge and SciQ. We count a gain when the model alone gets a question right and a loss when only the public checkpoint does. Wider intervals adjust for four primary comparisons. Both intervals resample questions within tasks and hold trained weights fixed. The remaining checkpoints are controls and specialists. <a href="data/final_models.csv" download>Checkpoints and costs</a> · <a href="data/final_tests.csv" download>All task scores</a></p></section>
-<div class="info"><h2>Learning curves</h2>
+<div id="curves" class="info"><h2>Learning curves</h2>
 <select aria-label="Horizontal axis" id="axis"><option value="tokens">Input positions</option><option value="time">Training minutes</option><option value="loop">Minutes including validation and saves</option></select>
 <select aria-label="Chart metric" id="metric">
 <option value="mean">Mean validation loss</option><option value="wikitext">WikiText-103</option>
@@ -67,7 +73,10 @@ footer{margin-top:44px;border-top:1px solid var(--border);padding-top:13px}
 <div id="reading" aria-live="polite"></div>
 <div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>Tokens</th><th>Steps</th><th>Minutes</th><th>Mean loss</th><th>Speed</th><th>Peak GiB</th><th>Seed</th></tr></thead><tbody id="runs"></tbody></table></div>
 <p class="fine">Each row links to the original training log. Short-run legend entries show the peak AdamW and Muon rates in parentheses. Speed is the median over the last 100 updates, excluding evaluation and checkpoint writes. Memory is peak PyTorch tensor allocation. This snapshot works offline.</p>
-<section id="effects" hidden><div class="info"><h2>Paired comparisons</h2><select id="compare" aria-label="Choose a paired result"></select></div>
+<section id="effects" hidden><div class="info"><h2>Paired comparisons</h2><div id="paircontrols">
+<input id="filterpairs" type="search" aria-label="Filter comparisons by model and measure" placeholder="Filter by name or measure">
+<small id="matches" aria-live="polite"></small></div></div>
+<select id="compare" aria-label="Choose a paired result"></select><p class="fine" id="comparelabel"></p>
 <p id="units"></p>
 <div class="scroll"><table><thead><tr><th>Measure</th><th>Reference</th><th>Candidate</th><th>Change</th><th>95% interval</th></tr></thead><tbody id="effectrows"></tbody></table></div>
 <p class="fine">Each interval comes from 10,000 paired resamples of the same questions or text blocks. Intervals quantify sampling variation in the evaluation set. They exclude variation from initialization and model selection.</p></section>
@@ -109,14 +118,14 @@ footer{margin-top:44px;border-top:1px solid var(--border);padding-top:13px}
 <p>Each checkpoint starts with the math specialist and adds a fraction of the change learned by the science specialist from the same parent. The deficit is the larger of the two accuracy drops from the respective specialists on science and OpenMath development questions. Gains have zero deficit.</p>
 <div class="scroll"><table><thead><tr><th>Model · W&amp;B</th><th>Parent</th><th>Science weight</th><th>Science</th><th>GSM8K dev</th><th>OpenMath</th><th>Deficit in points</th><th>Text loss change</th><th>Choice</th></tr></thead><tbody id="jointrows"></tbody></table></div>
 <p class="fine">The smallest deficit wins within each family. Lower mean text loss breaks ties. The last loss column compares each checkpoint with the original parent, in nats. <a href="data/joint.csv" download>Parent models, measurements and coefficients</a></p></section>
-<section id="science" hidden><div class="info"><h2>Science questions</h2><select aria-label="Data split" id="split"><option value="dev">Development</option><option value="test">Final test</option></select></div>
+<section id="science" hidden><div class="info"><h2>Science questions</h2><select id="scisort" aria-label="Science ordering"><option value="score">Highest mean first</option><option value="name">Run name</option></select><select aria-label="Data split" id="split"><option value="dev">Development</option><option value="test">Final test</option></select></div>
 <p>Each model scores one answer at a time. The science score averages raw ARC-Easy accuracy, length-normalized ARC-Challenge accuracy and raw SciQ accuracy.</p>
 <div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>ARC-Easy</th><th>ARC-Challenge</th><th>SciQ</th><th>Mean</th></tr></thead><tbody id="scorerows"></tbody></table></div></section>
-<section id="arithmetic" hidden><h2>Greedy math accuracy</h2><p>One generated answer per question, up to 512 new tokens. Missing or invalid answers count as errors. The development holdout comes from the GSM8K training split and may be familiar to the release. The proxy consists of 1,024 separate numeric problems from OpenMathInstruct-2.</p>
+<section id="arithmetic" hidden><div class="info"><h2>Greedy math accuracy</h2><select id="mathorder" aria-label="Math ordering"><option value="score">Highest accuracy first</option><option value="name">Run name</option></select><select id="mathtask" aria-label="Math question set"></select></div><p>One generated answer per question, up to 512 new tokens. Missing or invalid answers count as errors. The development holdout comes from the GSM8K training split and may be familiar to the release. The proxy consists of 1,024 separate numeric problems from OpenMathInstruct-2.</p>
 <div class="scroll"><table><thead><tr><th>Run · W&amp;B</th><th>Split</th><th>Questions</th><th>Correct</th><th>Invalid</th><th>Accuracy</th></tr></thead><tbody id="mathrows"></tbody></table></div></section>
 <section id="policies" hidden><h2>Cache precision in online RL</h2>
-<p>Four attempts per question. The learner updates after each fresh batch. Only groups with differing rewards contribute gradients. These scores refer to training prompts.</p>
-<div class="scroll"><table><thead><tr><th>Policy · W&amp;B</th><th>Cache</th><th>Minimum rows</th><th>Responses</th><th>Tokens per response</th><th>Rewarded</th><th>Mixed groups</th><th>Useful slots</th><th>Decoding tokens/s</th><th>Generation min</th><th>Updates min</th><th>Loop min</th><th>Peak tensor GiB</th></tr></thead><tbody id="policyrows"></tbody></table></div>
+<p>The learner samples a group of answers to each prompt in a batch. Only groups with differing rewards contribute gradients. These scores refer to training prompts.</p>
+<div class="scroll"><table><thead><tr><th>Policy · W&amp;B</th><th>Cache</th><th>Attempts per visit</th><th>Minimum rows</th><th>Responses</th><th>Tokens per response</th><th>Rewarded</th><th>Mixed groups</th><th>Useful slots</th><th>Decoding tokens/s</th><th>Generation min</th><th>Updates min</th><th>Loop min</th><th>Peak tensor GiB</th></tr></thead><tbody id="policyrows"></tbody></table></div>
 <p class="fine">Decoding speed includes prefill and sampling. Loop time includes grading, weight synchronization, local archiving and logging between batches. It excludes initial setup and final checkpointing. <a href="data/policies.csv">Full totals and measurements after warmup</a></p></section>
 <section id="compaction" hidden><h2>What if we drop completed answers?</h2>
 <p>We replayed the same 512 answers in each batch with the published model. Every 16 tokens we could keep all the rows or move the unfinished ones into a smaller batch. Both methods include the cost of sampling and replacing every draw with the saved token.</p>
@@ -558,7 +567,12 @@ for(const record of report.effects){
 }
 function comparison(){
  const selection=effects.get(el('compare').value);
- if(!selection)return;
+ el('comparelabel').textContent=el('compare').value;
+ if(!selection){
+  el('effectrows').replaceChildren();
+  el('units').textContent='No matching comparisons. Try fewer words or clear the filter.';
+  return;
+ }
  const loss=selection[0].measure==='text',f=loss?1:100, decimals=loss?4:2;
  el('units').textContent=loss?'Negative changes indicate lower loss, in nats per valid target.':'Positive changes indicate higher accuracy. Accuracy is shown as a percentage. Changes are in percentage points.';
  el('effectrows').replaceChildren();
@@ -570,11 +584,27 @@ function comparison(){
   el('effectrows').insertAdjacentHTML('beforeend',tr([label,fmt(r.base*f,decimals),fmt(r.value*f,decimals),change,interval(r,f,decimals)]));
  }
 }
-for(const name of effects.keys())el('compare').append(new Option(name,name));
 el('effects').hidden=!effects.size;
-if(effects.size){const head=[...effects.keys()].find(x=>x.startsWith('b01-')&&x.includes(' vs a01-')&&x.endsWith(' · text'));if(head)el('compare').value=head;el('compare').onchange=comparison;comparison()}
+if(effects.size){
+ const pick=el('compare'), input=el('filterpairs'), names=[...effects.keys()];
+ const head=names.find(x=>x.startsWith('b01-')&&x.includes(' vs a01-')&&x.endsWith(' · text'));
+ function filterPairs(){
+  const current=pick.value;
+  const words=input.value.trim().toLowerCase().split(/\s+/);
+  const visible=names.filter(n=>words.every(w=>n.toLowerCase().includes(w)));
+  pick.replaceChildren(...visible.map(name=>new Option(name,name)));
+  if(visible.includes(current))pick.value=current;
+  else if(visible.includes(head))pick.value=head;
+  pick.disabled=!visible.length;
+  el('matches').textContent=fmt(visible.length)+' of '+fmt(names.length);
+  comparison();
+ }
+ input.oninput=filterPairs;
+ pick.onchange=comparison;
+ filterPairs();
+}
 el('fits').hidden=!report.fits.length;
-for(const r of report.fits)el('fitrows').insertAdjacentHTML('beforeend',tr([link(r.url,r.name),esc(r.source),esc(r.method),fmt(r.positions),r.replay_positions?fmt(r.replay_positions):"—",r.retain_kl?fmt(r.retain_kl,2):"—",fmt(r.steps),r.lr.toExponential(1)]));
+for(const r of report.fits)el('fitrows').insertAdjacentHTML('beforeend',tr([link(r.url,r.name),esc(r.source),esc(r.method),fmt(r.positions),r.replay_positions?fmt(r.replay_positions):"—",r.retain_kl?esc(r.retain_kl):"—",fmt(r.steps),r.lr.toExponential(1)]));
 const modes={fixed:'Fixed mean weights',uniform:'Uniform weights',no_lookup:'Disable pair lookup'};
 for(const r of report.pathways||[]){
  if(r.domain!=='mean')continue;
@@ -597,7 +627,7 @@ for(const s of (report.seed_pairs||[]).filter(x=>x.metric==='science')){
 }
 for(const r of (report.policies||[]).filter(x=>x.warmup===0)){
  el('policies').hidden=false;
- el('policyrows').insertAdjacentHTML('beforeend',tr([link(r.url,r.name),esc(r.cache.toUpperCase()),fmt(r.minimum),fmt(r.attempts),fmt(r.mean_length,1),pct(r.success),fmt(r.mixed),pct(r.useful_fraction),fmt(r.generated_per_s),fmt(r.rollout_s/60,2),fmt(r.learn_s/60,2),fmt(r.loop_s/60,2),fmt(r.peak_live_gib,2)]));
+ el('policyrows').insertAdjacentHTML('beforeend',tr([link(r.url,r.name),esc(r.cache.toUpperCase()),fmt(r.draws),fmt(r.minimum),fmt(r.attempts),fmt(r.mean_length,1),pct(r.success),fmt(r.mixed),pct(r.useful_fraction),fmt(r.generated_per_s),fmt(r.rollout_s/60,2),fmt(r.learn_s/60,2),fmt(r.loop_s/60,2),fmt(r.peak_live_gib,2)]));
 }
 for(const r of report.compaction||[]){
  el('compaction').hidden=false;
@@ -617,16 +647,49 @@ for(const r of report.joint||[]){
 const science=report.evaluations.filter(x=>x.metrics['science/score']!==undefined);
 el('science').hidden=!science.length;
 function scores(){
- const subset=science.filter(x=>x.suite===el('split').value);el('scorerows').innerHTML='';
+ const subset=science.filter(x=>x.suite===el('split').value);
+ subset.sort((a,b)=>(el('scisort').value==='score'?b.metrics['science/score']-a.metrics['science/score']:0)||a.name.localeCompare(b.name));el('scorerows').innerHTML='';
  if(!subset.length)el('scorerows').innerHTML='<tr><td colspan="5">No scores recorded for this split yet.</td></tr>';
  subset.forEach(x=>el('scorerows').insertAdjacentHTML('beforeend',tr([link(x.url,x.name),...['arc_easy/acc','arc_challenge/acc_norm','sciq/acc','science/score'].map(k=>pct(x.metrics[k]))])));
 }
-if(science.some(x=>x.suite==='test'))el('split').value='test';el('split').onchange=scores;scores();
-for(const x of report.evaluations){
- for(const task of ['gsm8k-dev','openmath-proxy','gsm8k','math500']){
-  const get=k=>x.metrics[task+'/'+k];if(get('n')===undefined) continue;
-  el('arithmetic').hidden=false;
-  el('mathrows').insertAdjacentHTML('beforeend',tr([link(x.url,x.name),esc(task.toUpperCase()),fmt(get('n')),fmt(get('correct')),fmt(get('invalid')),pct(get('pass1'))]));
+if(science.some(x=>x.suite==='test'))el('split').value='test';el('split').onchange=el('scisort').onchange=scores;scores();
+const mathTask=el('mathtask'), mathOrder=el('mathorder');
+const mathTasks={'gsm8k-dev':'GSM8K development','openmath-proxy':'OpenMath proxy','gsm8k':'GSM8K test','math500':'MATH-500 test'};
+const mathResults=[];
+for(const [task,label] of Object.entries(mathTasks)){
+ const rows=report.evaluations.filter(x=>x.metrics[task+'/n']!==undefined);
+ if(!rows.length)continue;
+ mathTask.add(new Option(label,task));
+ for(const x of rows){
+  const get=k=>x.metrics[task+'/'+k];
+  mathResults.push({task,label,name:x.name,url:x.url,n:get('n'),correct:get('correct'),invalid:get('invalid'),score:get('pass1')});
  }
 }
+if(mathResults.length){
+ el('arithmetic').hidden=false;
+ mathTask.add(new Option('All question sets','all'));
+ if(mathResults.some(x=>x.task==='gsm8k'))mathTask.value='gsm8k';
+ function renderMath(){
+  const rows=mathResults.filter(r=>mathTask.value==='all'||mathTask.value===r.task);
+  const rank=r=>Object.keys(mathTasks).indexOf(r.task);
+  rows.sort((a,b)=>rank(a)-rank(b)||(mathOrder.value==='score'?b.score-a.score:0)||a.name.localeCompare(b.name));
+  el('mathrows').innerHTML=rows.map(r=>tr([link(r.url,r.name),esc(r.label),fmt(r.n),fmt(r.correct),fmt(r.invalid),pct(r.score)])).join('');
+ }
+ mathTask.onchange=mathOrder.onchange=renderMath;
+ renderMath();
+}
+const jump=el('jump');
+for(const part of document.querySelectorAll('#curves, main > section:not([hidden])')){
+ const h=part.querySelector('h2');
+ if(h)jump.add(new Option(h.textContent,part.id));
+}
+el('jumpform').onsubmit=event=>{
+ event.preventDefault();
+ const part=el(jump.value);
+ if(part){
+  part.tabIndex=-1;
+  part.focus({preventScroll:true});
+  part.scrollIntoView({block:'start'});
+ }
+};
 </script></body></html>
