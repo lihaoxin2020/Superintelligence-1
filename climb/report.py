@@ -315,6 +315,34 @@ def recipe_data():
     return records
 
 
+def explanation_records():
+    """Only aggregate development outcomes enter the downloadable tables."""
+    from climb.fetch import digest
+
+    rows, effects = [], []
+    for file in sorted((ROOT / "audit" / "explanations").glob("*.json")):
+        record = read(file)
+        if (
+            record["parent"] != file.stem
+            or record["excluded_digest"] != digest(ROOT / "audit" / "near-math.json")
+            or len(record["models"]) != 4
+            or len(record["contrasts"]) != 16
+        ):
+            raise ValueError("incomplete explanation comparison")
+        for i, item in enumerate(record["models"]):
+            if read(ROOT / "runs" / item["name"] / "complete.json")["checkpoint_sha256"] != item["sha256"]:
+                raise ValueError("changed explanation model")
+            row = dict(item)
+            row.update(parent=file.stem, short_originals=bool(i % 2), short_rewrites=i >= 2)
+            for task in ("gsm8k-dev", "openmath-proxy"):
+                details = row.pop(task)
+                for k, v in details.items():
+                    row[task + "/" + k] = v
+            rows.append(row)
+        effects.extend(dict(r, reps=record["reps"], seed=record["seed"]) for r in record["contrasts"])
+    return rows, effects
+
+
 def science_retention(fits, effects, ledger):
     """Matched science updates with and without replay, each compared to its own parent."""
     verified = {r["name"]: r["checkpoint"] for r in ledger if r["status"] == "matched"}
@@ -1493,6 +1521,7 @@ def assemble():
     ledger = completed(ROOT)
     effects = pair_records()
     seeds = data_seed_pairs()
+    explanations, solution_effects = explanation_records()
     return dict(
         generated=datetime.now(timezone.utc).isoformat(),
         devices=devices,
@@ -1502,6 +1531,8 @@ def assemble():
         compaction=compaction,
         occupancy=occupancy,
         seed_pairs=seeds,
+        explanations=explanations,
+        solution_effects=solution_effects,
         confirmed=confirmed,
         confirmation_effects=confirmation_effects,
         spikes=spikes,
@@ -1596,6 +1627,8 @@ def export(out):
         "compaction",
         "occupancy",
         "seed_pairs",
+        "explanations",
+        "solution_effects",
         "interventions",
         "science_retention",
         "confirmed",

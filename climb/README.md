@@ -1079,3 +1079,27 @@ CUDA_VISIBLE_DEVICES='' python -m climb.replication                     # all fo
 ```
 
 The script checks data, weight and evaluation digests, training settings and per-step labels, positions and rates. The seed comparison in the dashboard includes each verified result. The file `data/seed_pairs.csv` lists the individual changes for seeds 1337 and 7331 and paired intervals for their average. The numbered comparisons in `data/interventions.csv` retain the original single-seed estimates for comparison.
+
+### Solution length and question wording
+
+The [paired study](DOWNSTREAM.md#do-short-solutions-have-the-same-effect-across-question-styles) uses 70,591 training examples per model. It changes the type of solution independently for the original GSM8K training questions (included twice) and a separate collection of rephrasings. All eight fits are listed here, including the compact H01 recipe. Keep the original seed, label masks and order of the source arguments.
+
+```bash
+PYTORCH_ALLOC_CONF=expandable_segments:True python -m climb.fit --name r06-math-full --method math --source released --lr 0.00001 --pools 'gsm*2,agreed,rephrased,gsm_aug,stories,orca' --retain-kl 1 --loss-kernel --flat-fit --replay-graph
+PYTORCH_ALLOC_CONF=expandable_segments:True python -m climb.fit --name r03-math --method math --source released --lr 0.00001 --pools 'equations*2,agreed,rephrased,gsm_aug,stories,orca' --retain-kl 1 --loss-kernel --flat-fit --replay-graph
+PYTORCH_ALLOC_CONF=expandable_segments:True python -m climb.fit --name r07-math-rewrites --method math --source released --lr 0.00001 --pools 'gsm*2,agreed,rephrased_equations,gsm_aug,stories,orca' --retain-kl 1 --loss-kernel --flat-fit --replay-graph
+PYTORCH_ALLOC_CONF=expandable_segments:True python -m climb.fit --name r05-math --method math --source released --lr 0.00001 --pools 'equations*2,agreed,rephrased_equations,gsm_aug,stories,orca' --retain-kl 1 --loss-kernel --flat-fit --replay-graph
+PYTORCH_ALLOC_CONF=expandable_segments:True python -m climb.fit --name h01-math-full --method math --source h01-mix-73m-2500m --lr 0.0002 --pools 'gsm*2,agreed,rephrased,gsm_aug,stories,orca' --loss-kernel --flat-fit --route-kernel
+PYTORCH_ALLOC_CONF=expandable_segments:True python -m climb.fit --name h01-math-originals --method math --source h01-mix-73m-2500m --lr 0.0002 --pools 'equations*2,agreed,rephrased,gsm_aug,stories,orca' --loss-kernel --flat-fit --route-kernel
+PYTORCH_ALLOC_CONF=expandable_segments:True python -m climb.fit --name h01-math-rewrites --method math --source h01-mix-73m-2500m --lr 0.0002 --pools 'gsm*2,agreed,rephrased_equations,gsm_aug,stories,orca' --loss-kernel --flat-fit --route-kernel
+PYTORCH_ALLOC_CONF=expandable_segments:True python -m climb.fit --name h01-math-compact --method math --source h01-mix-73m-2500m --lr 0.0002 --pools 'equations*2,agreed,rephrased_equations,gsm_aug,stories,orca' --loss-kernel --flat-fit --route-kernel
+```
+
+Score each model with `climb.math_eval` on both development suites, `dev` and `proxy`, and run `climb.paired text` against the parent. Verify each training and evaluation history online. The analysis reads only the completed development scores and checks all training prompts. The study uses both the original item counts and a second set of comparisons excluding prompts with similar wording.
+
+```bash
+CUDA_VISIBLE_DEVICES='' python -m climb.explanations released
+CUDA_VISIBLE_DEVICES='' python -m climb.explanations h01-mix-73m-2500m
+```
+
+The files in `$SI_ROOT/audit/explanations` give changes in fractions correct, with a common bootstrap draw for all four arms within each task and parent. The effect of shortening one source averages over the two settings for the other source. The two parents use different training settings.
