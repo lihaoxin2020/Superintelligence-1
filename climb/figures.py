@@ -748,7 +748,7 @@ def trajectory(data, out):
     high = math.ceil(max(score)) + 1
 
     def x(i):
-        return 115 + i * 215
+        return 143 + i * 208
 
     def y(v):
         return 326 - 147 * (v - low) / (high - low)
