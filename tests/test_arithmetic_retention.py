@@ -65,3 +65,65 @@ def test_retention_export_rechecks_comparability(tmp_path, monkeypatch):
         path.write_text(json.dumps([a, dict(b, **{field: value})]))
         with pytest.raises(ValueError):
             report.arithmetic_retention_records()
+
+
+def test_weaker_coefficients_do_not_change_replay():
+    from climb.arithmetic_retention import check_replay
+
+    cfg = dict(retain_kl=0.5, replay={"positions": 2048, "seed": 1337}, reference="hash", replay_graph=True)
+    for k in 0.005, 0.05:
+        reduced = dict(cfg, retain_kl=k)
+        check_replay(cfg, reduced, k)
+        for field, value in (
+            ("replay_graph", False),
+            ("replay", {}),
+            ("reference", "other"),
+            ("retain_kl", 0.1),
+        ):
+            with pytest.raises(ValueError, match="coefficient"):
+                check_replay(cfg, dict(reduced, **{field: value}), k)
+    with pytest.raises(ValueError, match="unknown"):
+        check_replay(cfg, cfg, 0.5)
+
+
+def test_expanded_sweep_requires_exact_original_comparison(tmp_path, monkeypatch):
+    monkeypatch.setattr(report, "ROOT", tmp_path)
+    fixture = dict(
+        parent="H",
+        source_sha256="h",
+        order="x",
+        steps=4,
+        lr=0.0002,
+        inputs=7,
+        labels=3,
+        examples=2,
+        size="expanded",
+        replay_positions=8192,
+        replay_targets=1024,
+    )
+    rows = []
+    for name, weight in (
+        ("trial", 0),
+        ("trial-retain", 0.5),
+        ("h-retain-050", 0.05),
+        ("h-retain-005", 0.005),
+    ):
+        row = dict(fixture, name=name, kl=weight, sha256=name, text_change=0.3)
+        if not weight:
+            row.update(replay_positions=0, replay_targets=0)
+        path = tmp_path / "runs" / name / "complete.json"
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps(dict(checkpoint_sha256=name, source=dict(sha256="h"))))
+        rows.append(row)
+    out = tmp_path / "audit" / "arithmetic_retention"
+    out.mkdir(parents=True)
+    (out / "expanded.json").write_text(json.dumps(rows[:2]))
+    extra = out / "expanded-weaker.json"
+    extra.write_text(json.dumps(rows))
+    assert report.arithmetic_retention_records() == rows
+    extra.write_text(json.dumps([*rows[:-1], dict(rows[-1], replay_targets=2)]))
+    with pytest.raises(ValueError, match="replay budget"):
+        report.arithmetic_retention_records()
+    extra.write_text(json.dumps([dict(rows[0], text_change=1), *rows[1:]]))
+    with pytest.raises(ValueError, match="comparison"):
+        report.arithmetic_retention_records()

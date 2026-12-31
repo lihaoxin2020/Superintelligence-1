@@ -454,6 +454,18 @@ def arithmetic_retention_records():
         fixed = ("parent", "source_sha256", "order", "steps", "lr", "inputs", "labels", "examples")
         if any(a[k] != b[k] for k in fixed) or b["name"] != a["name"] + "-retain":
             raise ValueError("mismatched arithmetic retention comparison")
+        extra = path.with_name("expanded-weaker.json")
+        if size == "expanded" and extra.exists():
+            combined = read(extra)
+            if len(combined) != 4 or combined[:2] != rows or a["text_change"] < 0.1:
+                raise ValueError("changed arithmetic comparison")
+            for row, weight, name in zip(
+                combined[2:], (0.05, 0.005), ("h-retain-050", "h-retain-005"), strict=True
+            ):
+                shared = (*fixed, "size", "replay_positions", "replay_targets")
+                if row["name"] != name or row["kl"] != weight or any(row[k] != b[k] for k in shared):
+                    raise ValueError("changed replay budget")
+            rows = combined
         for row in rows:
             model = read(ROOT / "runs" / row["name"] / "complete.json")
             if (

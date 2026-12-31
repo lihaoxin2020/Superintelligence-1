@@ -1248,3 +1248,14 @@ CUDA_VISIBLE_DEVICES='' python -m climb.standalone "$SI_ROOT/exports/h-tiny-plai
 ```
 
 Extract the archive, enter its model directory and use `python run.py --help`. The archive has an explicit list of files, checks every file against its digest and never uploads the model. The inference modules use the same definitions as `climb.portable`. The default device is CPU. Use `--device cuda` for BF16. The source code license and model provenance are described separately in the archive.
+
+### Comparing weaker retention coefficients
+
+Apply the [decision rule](DOWNSTREAM.md#how-strong-should-the-reading-penalty-be) only after the large unpenalized fits and their 0.5 comparison are verified. Check the first row of `$SI_ROOT/audit/arithmetic_retention/expanded.json`. When `text_change` reaches 0.1, repeat that same retention command twice. Leave the replay graph, batches, seed and every other argument unchanged apart from the following fields.
+
+| Name | `--retain-kl` |
+|---|---:|
+| h-retain-050 | 0.05 |
+| h-retain-005 | 0.005 |
+
+Evaluate each on both math development sets, science development and the four text domains. Use the large unpenalized fit as the reference. Run `CUDA_VISIBLE_DEVICES='' python -m climb.arithmetic_retention expanded --weaker` after verification. This checks the previously selected winner, histories and input hashes and requires identical replay settings. The `arithmetic_retention.csv` table includes all four coefficients once the checks pass.
