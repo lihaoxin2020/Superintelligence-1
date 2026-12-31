@@ -824,6 +824,83 @@ def budget_chart(data, out):
     f.save(out / "budget.svg")
 
 
+def penalty_chart(data, out):
+    """Compare the four penalties at fixed exposure to the same arithmetic lesson."""
+    rows = sorted(
+        (r for r in data.get("arithmetic_retention", []) if r["size"] == "expanded"),
+        key=lambda r: r["kl"],
+    )
+    if len(rows) < 4:
+        return
+    if [r["kl"] for r in rows] != [0, 0.005, 0.05, 0.5]:
+        raise ValueError("unexpected arithmetic penalty")
+    ref = {r["name"]: r["metrics"] for r in data["evaluations"]}
+    source = rows[0]["parent"]
+    first = {
+        "text_change": 0,
+        "science": ref[source + "-dev"]["science/score"],
+        "gsm": ref[source + "-math-dev"]["gsm8k-dev/pass1"],
+        "proxy": ref[source + "-math-proxy"]["openmath-proxy/pass1"],
+    }
+    if any(
+        r["parent"] != source or not math.isclose(r["science"] - r["science_change"], first["science"])
+        for r in rows
+    ):
+        raise ValueError("inconsistent starting scores")
+    f = Figure(
+        580,
+        "How much reading ability can we keep?",
+        f"Each copy saw the same {rows[0]['examples']:,} math examples. A higher penalty favors the original text predictions.",
+    )
+    entries = [first, *rows]
+    tones = (GRAY, COLORS[1], COLORS[0], COLORS[0], COLORS[0])
+    f.text(42, 146, "Penalty", 21, INK, 650)
+    f.text(42, 174, "KL weight", 17)
+    axes = (
+        (213, "Perplexity", "Ratio to start", "text_change"),
+        (432, "Science", "Mean score", "science"),
+        (649, "GSM8K", "Right of 512", "gsm"),
+        (866, "OpenMath", "Right of 1,024", "proxy"),
+    )
+    for x, title, subtitle, key in axes:
+        f.text(x, 146, title, 21, INK, 650)
+        f.text(x, 174, subtitle, 17)
+        points = [r[key] for r in entries]
+        if key == "text_change":
+            points = [math.exp(v) for v in points]
+            labels = [f"{v:.2f}×" for v in points]
+        elif key == "science":
+            labels = [f"{v:.1%}" for v in points]
+        else:
+            labels = [f"{v * (512 if key == 'gsm' else 1024):.0f}" for v in points]
+        if not all(v >= 0 and math.isfinite(v) for v in points) or not max(points):
+            raise ValueError("invalid arithmetic scores")
+        limit = max(points) * 1.04
+        for i, (v, label, color) in enumerate(zip(points, labels, tones, strict=True)):
+            y = 219 + 54 * i + 14 * bool(i)
+            if key == "text_change":
+                left = "Before practice" if not i else "None" if i == 1 else str(rows[i - 1]["kl"])
+                f.text(42, y + 6, left, 19, color, 650)
+            f.line(x, y, x + 111, y, LINE, 8)
+            f.line(x, y, x + 111 * v / limit, y, color, 8)
+            f.text(x + 172, y + 6, label, 18, color, 650, "end")
+    for y in (253, 484):
+        f.line(42, y, 1038, y, LINE)
+    f.text(
+        42,
+        523,
+        "Each column starts at zero. Lower perplexity is better. All three task scores use development questions.",
+        18,
+    )
+    f.text(
+        42,
+        555,
+        "The first row shows H01 before this lesson. Perplexity is the geometric mean across four text sources.",
+        18,
+    )
+    f.save(out / "penalties.svg")
+
+
 def practice_chart(data, out):
     """Hold the training question order constant and show each starting point."""
     rows = data.get("arithmetic_ladder", [])
@@ -1414,6 +1491,7 @@ def export(out):
         solution_chart,
         practice_chart,
         budget_chart,
+        penalty_chart,
         visit_chart,
         final_intervals,
     ):

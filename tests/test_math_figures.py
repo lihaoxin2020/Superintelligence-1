@@ -79,3 +79,43 @@ def test_practice_budget_uses_time_and_shared_fraction_scale(tmp_path):
     assert source.count(">192</text>") == 2
     with pytest.raises(ValueError, match="arms"):
         budget_chart({"practice_budget": inputs[::-1]}, tmp_path)
+
+
+def test_reading_penalties_use_the_starting_model_and_common_budget(tmp_path):
+    import math
+
+    from climb.figures import penalty_chart
+
+    rows = [
+        dict(
+            size="expanded",
+            parent="base",
+            kl=weight,
+            examples=1200,
+            text_change=math.log(1 + 0.1 * i),
+            gsm=0.25,
+            proxy=0.125,
+            science=0.48,
+            science_change=-0.02,
+        )
+        for i, weight in enumerate([0, 0.5, 0.05, 0.005])
+    ]
+    data = {
+        "arithmetic_retention": rows[:2],
+        "evaluations": [
+            {"name": "base-dev", "metrics": {"science/score": 0.50}},
+            {"name": "base-math-dev", "metrics": {"gsm8k-dev/pass1": 0.0625}},
+            {"name": "base-math-proxy", "metrics": {"openmath-proxy/pass1": 0.125}},
+        ],
+    }
+    path = tmp_path / "penalties.svg"
+    penalty_chart(data, tmp_path)
+    assert not path.exists()
+    data["arithmetic_retention"] = rows + [dict(rows[0], size="initial")]
+    penalty_chart(data, tmp_path)
+    content = [node.text for node in ET.parse(path).findall(".//{*}text")]
+    assert content.count("128") == 9 and content.count("1.00×") == 2 and content.count("50.0%") == 1
+    assert content.index("1.30×") < content.index("1.10×")
+    rows[0]["science_change"] = 0.2
+    with pytest.raises(ValueError, match="starting"):
+        penalty_chart(data, tmp_path)
