@@ -1158,3 +1158,19 @@ The check matches each group’s schedule, recorded task loss and prediction has
 ### Did more answers finish or did the model correct its mistakes?
 
 `math_changes.csv` in the report counts every transition between a missing prediction, an answer scored wrong and one scored correct. The rows compare verified development evaluations. They use the full paired set, even when an additional version of the comparison filters overlapping prompts. A missing prediction has no usable answer under the scoring parser. In each row, subtract correct-to-missing from missing-to-correct to get `net_missing`. The analogous calculation for wrong answers yields `net_wrong`. Their sum is the net gain in the number of correct answers. These counts describe two sets of responses to the same questions. They cannot say why the answers changed.
+
+### Reversing the order of two math lessons
+
+For the [order study](DOWNSTREAM.md#which-lesson-should-come-last), add `--record-order --save-every 2000` to each TinyGSM run from its first update. The order option records a digest of the source, record index, epoch and batch boundaries. This is separate from the training data digests. Verification rebuilds the full order before checking each logged step. Distinct corpus names use different digests even where changed digits preserve every token position. The `number_match` analysis checks that latter relationship separately.
+
+Here is the command sequence **if** the selected arithmetic model used four passes with plain traces. Use the actual winner of repeat, fresh and changed quantities on development. Adjust the source for the first two commands and the last command's pool list to match the chosen arithmetic stage exactly. Keep the peak learning rate at 0.00005 for the worked solutions and 0.0002 for arithmetic practice in either order. Each command starts a fresh optimizer.
+
+```bash
+export PYTORCH_ALLOC_CONF=expandable_segments:True
+python -m climb.fit --name h-full-last --method math --source h-tiny-repeat --lr 0.00005 --pools 'gsm*2,agreed,rephrased,gsm_aug,stories,orca' --loss-kernel --save-every 2000 --record-order --flat-fit --route-kernel
+python -m climb.fit --name h-short-last --method math --source h-tiny-repeat --lr 0.00005 --pools 'equations*2,agreed,rephrased_equations,gsm_aug,stories,orca' --loss-kernel --save-every 2000 --record-order --flat-fit --route-kernel
+python -m climb.fit --name h-full-first --method math --source h01-mix-73m-2500m --lr 0.00005 --pools 'gsm*2,agreed,rephrased,gsm_aug,stories,orca' --loss-kernel --save-every 2000 --record-order --flat-fit --route-kernel
+python -m climb.fit --name h-practice-last --method math --source h-full-first --lr 0.0002 --pools 'equations*8,agreed*4,rephrased_equations*4,tiny_plain*4' --loss-kernel --save-every 2000 --record-order --flat-fit --route-kernel
+```
+
+Complete the development evaluations, comparisons with the parent on held-out text and online verification for each fit. Run `CUDA_VISIBLE_DEVICES='' python -m climb.lessons` to reconstruct the choice of practice data, check ancestry and compare the two pairs of identical lesson schedules. Reported inputs and targets per row refer to that stage only. To get the total training work of a two-stage recipe, add its predecessor's counts.
