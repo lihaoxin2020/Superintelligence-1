@@ -1058,3 +1058,24 @@ python -m climb.portable rank --support "Mina built a stone wall and used cedar 
 ```
 
 The first choice uses total log likelihood, the scoring rule for ARC-Easy and SciQ. The second uses log likelihood per character, the rule for ARC-Challenge. A higher score is better. The scores describe how the model completes the prompt and are not calibrated probabilities of correctness. The interactive command rejects inputs that would require truncating the prompt.
+
+### A second initialization for the tuned recipes
+
+The extra 500M runs keep the token streams fixed and change the model seed. K02 repeats K01, G11 repeats G08, and G12 repeats G09. The two saved G09 snapshots used for local replays are unnecessary for G12.
+
+```bash
+export PYTORCH_ALLOC_CONF=expandable_segments:True,per_process_memory_fraction:0.89
+python -m climb.pretrain --name k02-mix-73m-500m --recipe extended --group replicate --seed 7331 --data-seed 1337 --tokens 500000000 --micro 16 --dynamic-muon --lr 0.0048 --muon-lr 0.0024 --attn-res-blocks 5 --route-kernel --pack-projections
+python -m climb.pretrain --name g11-rates-73m-500m --recipe quota --group replicate --seed 7331 --data-seed 1337 --tokens 500000000 --micro 16 --dynamic-muon --lr 0.0048 --muon-lr 0.0024
+python -m climb.pretrain --name g12-routed-73m-500m --recipe quota --group replicate --seed 7331 --data-seed 1337 --tokens 500000000 --micro 16 --dynamic-muon --lr 0.0048 --muon-lr 0.0024 --attn-res-blocks 5 --route-kernel --pack-projections
+```
+
+For each run, score science development, compute the paired text and development differences, and verify both W&B logs. Use A02 against K02, B02 against G11, G11 against G12 and G12 against K02. These are development-only replications.
+
+```bash
+CUDA_VISIBLE_DEVICES='' python -m climb.replication --through extended  # A → 19 sources
+CUDA_VISIBLE_DEVICES='' python -m climb.replication --through rates     # adds B → tuned B
+CUDA_VISIBLE_DEVICES='' python -m climb.replication                     # all four comparisons
+```
+
+The script checks data, weight and evaluation digests, training settings and per-step labels, positions and rates. The seed comparison in the dashboard includes each verified result. The file `data/seed_pairs.csv` lists the individual changes for seeds 1337 and 7331 and paired intervals for their average. The numbered comparisons in `data/interventions.csv` retain the original single-seed estimates for comparison.

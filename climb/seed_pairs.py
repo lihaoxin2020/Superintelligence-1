@@ -53,9 +53,12 @@ def mean_blocks(pair):
 
 def load_arm(key):
     tag, recipe = RUNS[key]
+    return load_pair([f"{key}0{i}-{tag}-73m-500m" for i in (1, 2)], recipe, 72_903_699)
+
+
+def load_pair(names, recipe, parameters):
     result = []
-    for i, seed in enumerate(SEEDS, 1):
-        name = f"{key}0{i}-{tag}-73m-500m"
+    for name, seed in zip(names, SEEDS, strict=True):
         folder = ROOT / "runs" / name
         run = read(folder / "run.json")
         info = run["config"]
@@ -64,11 +67,17 @@ def load_arm(key):
             verify["wandb"]["matched"] == 3815 and verify["wandb"]["id"] == run["id"], "training history"
         )
         ensure(
+            verify["metadata"] == digest(folder / "run.json")
+            and verify["metrics"] == digest(folder / "metrics.jsonl"),
+            "changed training run",
+        )
+        ensure(
             info["seed"] == seed and info["recipe"] == recipe and info["tokens"] == 500_000_000,
             "training arm",
         )
         ensure(
-            info["parameters"] == 72_903_699
+            info["parameters"] == parameters
+            and info["data_seed"] == 1337
             and info["data_hash"]
             == read(ROOT / "audit" / f"{recipe}-500000000-1337" / "summary.json")["sha256"],
             "model or data mismatch",
