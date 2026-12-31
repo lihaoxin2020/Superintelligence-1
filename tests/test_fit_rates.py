@@ -108,3 +108,32 @@ def test_report_requires_same_order_and_displacement_identities(tmp_path, monkey
         f.write_text(json.dumps([dict(rows[0], **{k: v})] + rows[1:]))
         with pytest.raises(ValueError):
             report.lesson_records("fit_rates")
+
+
+def test_figure_keeps_absolute_rates_and_shows_all_four_rows(tmp_path):
+    from xml.etree import ElementTree as ET
+    from climb.figures import movement_chart
+    from climb.fit_rates import MODELS
+
+    path = tmp_path / "movement.svg"
+    movement_chart({}, tmp_path)
+    assert not path.exists()
+    rows = [
+        dict(
+            name=k,
+            lr=v[1],
+            attention_relative=0.301,
+            mlp_relative=0.191,
+            perplexity_ratio=1.357,
+            gsm=0.25,
+            proxy=0.125,
+        )
+        for k, v in MODELS.items()
+    ]
+    with pytest.raises(ValueError, match="four"):
+        movement_chart(dict(fit_rates=rows[:3]), tmp_path)
+    movement_chart(dict(fit_rates=rows[::-1]), tmp_path)
+    labels = [t.text for t in ET.parse(path).findall(".//{*}text")]
+    assert labels.count("30.1%") == 4 and labels.count("19.1%") == 4
+    assert labels.count("1.36×") == 4 and labels.count("128") == 8
+    assert labels.count("0.0002") == 2 and "0.0006" in labels and "0.000067" in labels

@@ -977,6 +977,69 @@ def lesson_chart(data, out):
     f.save(out / "lessons.svg")
 
 
+def movement_chart(data, out):
+    """Show both pairs with similar relative movement on a common scale."""
+    rows = data.get("fit_rates", [])
+    if not rows:
+        return
+    by_name = {r["name"]: r for r in rows}
+    names = ("b01-practice-low", "g08-practice", "b01-practice", "g08-practice-high")
+    if len(rows) != 4 or set(by_name) != set(names):
+        raise ValueError("expected four rate comparisons")
+    colors = {"B01": COLORS[0], "G08": COLORS[2]}
+    f = Figure(
+        542,
+        "The same math lesson moved the weights by different amounts",
+        "Change relative to the initial weights after 3,594 updates on the same arithmetic problems.",
+    )
+    for x, label in [(42, "Model"), (120, "Peak rate"), (262, "Attention"), (487, "Feed-forward")]:
+        f.text(x, 139, label, 18, INK, 650)
+    for x, label, detail in [
+        (792, "GSM8K", "of 512"),
+        (921, "OpenMath", "of 1,024"),
+        (1038, "Perplexity", "vs. start"),
+    ]:
+        f.text(x, 139, label, 18, INK, 650, "end")
+        f.text(x, 165, detail, 16, GRAY, 400, "end")
+    f.text(120, 165, "Math fit", 16)
+    fields = ("attention_relative", "mlp_relative")
+    limit = max(0.20, math.ceil(10 * max(r[k] for k in fields for r in rows)) / 10)
+    f.out.append('<rect x="28" y="310" width="1026" height="132" fill="#ECF1ED"/>')
+    for start in (232, 464):
+        for j in range(3):
+            x = start + 69 * j
+            f.line(x, 178, x, 442)
+            f.text(x, 165, f"{100*limit*j/2:.0f}%", 15, GRAY, 400, "middle")
+    for i, name in enumerate(names):
+        r = by_name[name]
+        y = 212 + 66 * i
+        label = name.split("-")[0].upper()
+        c = colors[label]
+        f.text(42, y + 6, label, 20, c, 650)
+        f.text(120, y + 6, f"{r['lr']:.6f}".rstrip("0"), 18, INK)
+        for start, k in zip((232, 464), fields, strict=True):
+            val = r[k]
+            f.line(start, y, start + 138 * val / limit, y, c, 14)
+            f.text(start + 203, y + 6, f"{100*val:.1f}%", 18, c, 650, "end")
+        for x, k, count in ((792, "gsm", 512), (921, "proxy", 1024)):
+            f.text(x, y + 6, round(r[k] * count), 20, INK, 650, "end")
+        f.text(1038, y + 6, f"{r['perplexity_ratio']:.2f}×", 19, INK, 500, "end")
+    f.line(28, 310, 1054, 310)
+    f.text(
+        42,
+        477,
+        "The bars divide the RMS change by the RMS starting weight. Both sets of bars use the same scale.",
+        17,
+    )
+    f.text(
+        42,
+        509,
+        "Math columns count correct development answers. Lower text perplexity is better. Peak rates are rounded.",
+        17,
+    )
+    f.save(out / "movement.svg")
+
+
 def practice_chart(data, out):
     """Hold the training question order constant and show each starting point."""
     rows = data.get("arithmetic_ladder", [])
@@ -1635,6 +1698,7 @@ def export(out):
         retention_chart,
         solution_chart,
         practice_chart,
+        movement_chart,
         lesson_chart,
         budget_chart,
         penalty_chart,
