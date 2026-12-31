@@ -43,6 +43,11 @@ footer{margin-top:44px;border-top:1px solid var(--border);padding-top:13px}
 <p class="lead">What can a 73M-parameter language model learn on a single RTX 4090? Follow the experiments from raw text to held-out performance.</p>
 <div id="kpis" class="grid"></div>
 <p class="fine" id="checked" hidden></p>
+<details id="effort" hidden>
+<summary style="cursor:pointer;font-weight:600">Training work across verified experiments</summary>
+<div class="scroll"><table><thead><tr><th>Training</th><th>Runs</th><th>Steps</th><th>Inputs</th><th>Labels</th><th>Replay</th><th>Generated</th><th>Active min</th><th>Metered runs</th><th>Metered min</th><th>GPU kWh</th></tr></thead><tbody id="effortrows"></tbody></table></div>
+<p class="fine">We count each completed training run once, including controls and continuations. Labels are a subset of inputs. The replay and generation columns count positions separately. Some generated tokens enter the learner inputs. Active minutes sum step times including online sampling. Metered minutes follow the device energy counter during runs, including any other GPU work. We skip gaps longer than 30 seconds and leave missing readings blank. These totals exclude separate evaluations and benchmark runs.</p>
+</details>
 <section id="finals" hidden><h2>Final results on held-out questions</h2>
 <p>The two main challengers each use one checkpoint for both math and science. The scratch model began with random weights. The derivative began with the public release. Its pretraining total includes the 20B positions reported by its authors.</p>
 <div class="scroll"><table><thead><tr><th>Model</th><th>Parameters</th><th>Pretraining</th><th>Science</th><th>GSM8K</th><th>MATH-500</th><th>Text loss</th></tr></thead><tbody id="finalrows"></tbody></table></div>
@@ -209,6 +214,11 @@ if(report.ledger?.length){
  const left=report.ledger.length-checked.length;
  el('checked').hidden=false;
  el('checked').textContent='W&B history checked for '+fmt(checked.length)+' of '+fmt(report.ledger.length)+' completed training runs. Matched '+total('matched')+' steps and '+total('scalars')+' numeric values.'+(left?' Verification pending for '+fmt(left)+'.':'');
+}
+if(report.effort?.length){
+ const labels={pretrain:'Pretraining',science:'Science ranking',math:'Worked math',rejection:'Successful answers',preference:'Paired answers',rloo:'Online math',all:'Total'};
+ el('effort').hidden=false;
+ el('effortrows').innerHTML=report.effort.map(r=>tr([labels[r.method],...['runs','steps','tokens','labels','replay','generated'].map(k=>fmt(r[k])),fmt(r.active_s/60,2),fmt(r.metered_runs),r.metered_runs?fmt(r.covered_s/60,2):'',r.metered_runs?fmt(r.gpu_kwh,3):''])).join('');
 }
 if(report.final_models?.length){
  el('finals').hidden=false;

@@ -98,3 +98,62 @@ def test_match_all_nonempty_nested_configuration_values():
             config_match(local, remote)
     with pytest.raises(ValueError, match="configuration"):
         config_match({"pool": {"records": []}}, {"pool": {}})
+
+
+def test_effort_separates_sampled_actions_inputs_and_incomplete_measurements():
+    from climb.report import effort
+
+    a = dict(
+        name="A",
+        run_id="1",
+        method="pretrain",
+        status="matched",
+        steps=100,
+        tokens=1000,
+        labels=991,
+        replay=0,
+        generated=0,
+        active_s=4.5,
+        scalars=150,
+        covered_s=3.2,
+        gpu_kwh=0.01,
+    )
+    b = dict(
+        a,
+        name="B",
+        run_id="2",
+        method="rloo",
+        steps=2,
+        tokens=200,
+        labels=120,
+        replay=60,
+        generated=600,
+        active_s=1,
+        covered_s=None,
+        gpu_kwh=None,
+    )
+    waiting = dict(a, name="C", run_id="3", status="pending")
+    assert effort([waiting]) == []
+    p, r, total = effort([a, b, waiting])
+    assert p["method"] == "pretrain" and r["method"] == "rloo"
+    assert r["gpu_kwh"] is None and r["metered_runs"] == 0
+    assert total == dict(
+        method="all",
+        runs=2,
+        steps=102,
+        tokens=1200,
+        labels=1111,
+        replay=60,
+        generated=600,
+        active_s=5.5,
+        scalars=300,
+        metered_runs=1,
+        covered_s=3.2,
+        gpu_kwh=0.01,
+    )
+    with pytest.raises(ValueError, match="duplicate"):
+        effort([a, dict(b, run_id="1")])
+    with pytest.raises(ValueError, match="coverage"):
+        effort([dict(a, covered_s=0)])
+    with pytest.raises(ValueError, match="unaccounted"):
+        effort([dict(a, method="unregistered")])

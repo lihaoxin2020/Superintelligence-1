@@ -95,6 +95,7 @@ def entry(folder, receipt, weights=False):
         scalars=sum(len(set(item) - {"utc"}) for item in history),
         receipt=digest(receipt),
         omitted_empty_maps=",".join(remote.get("omitted_empty_maps", ())),
+        covered_s=remote["device"].get("covered_s"),
         gpu_kwh=remote["device"].get("gpu_kwh"),
     )
     return row

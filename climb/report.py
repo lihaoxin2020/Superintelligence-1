@@ -315,6 +315,40 @@ def recipe_data():
     return records
 
 
+def effort(ledger):
+    """Group verified runs once by training method. A label or a draw is not an extra input."""
+    rows = [r for r in ledger if r["status"] == "matched"]
+    if not rows:
+        return []
+    for k in ("run_id", "name"):
+        if len({r[k] for r in rows}) != len(rows):
+            raise ValueError("duplicate training record")
+    results = []
+    for method in ("pretrain", "science", "math", "rejection", "preference", "rloo", "all"):
+        group = [r for r in rows if method == "all" or r["method"] == method]
+        if not group:
+            continue
+        measured = [r for r in group if r.get("gpu_kwh") is not None]
+        if any(r["gpu_kwh"] < 0 or r.get("covered_s", 0) <= 0 for r in measured):
+            raise ValueError("invalid energy coverage")
+        results.append(
+            dict(
+                method=method,
+                runs=len(group),
+                **{
+                    k: sum(r[k] for r in group)
+                    for k in ("steps", "tokens", "labels", "replay", "generated", "active_s", "scalars")
+                },
+                metered_runs=len(measured),
+                covered_s=sum(r["covered_s"] for r in measured),
+                gpu_kwh=sum(r["gpu_kwh"] for r in measured) if measured else None,
+            )
+        )
+    if sum(r["runs"] for r in results[:-1]) != len(rows):
+        raise ValueError("unaccounted training method")
+    return results
+
+
 def visit_records():
     path = ROOT / "audit" / "visits.json"
     if not path.is_file():
@@ -1544,6 +1578,7 @@ def assemble():
         generated=datetime.now(timezone.utc).isoformat(),
         devices=devices,
         ledger=ledger,
+        effort=effort(ledger),
         interventions=intervention_table(effects, seeds, ledger),
         science_retention=science_retention(fits, effects, ledger),
         compaction=compaction,
@@ -1643,6 +1678,7 @@ def export(out):
         "prefix_effects",
         "devices",
         "ledger",
+        "effort",
         "compaction",
         "occupancy",
         "seed_pairs",
