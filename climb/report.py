@@ -349,6 +349,30 @@ def effort(ledger):
     return results
 
 
+def arithmetic_retention_records():
+    results = []
+    for size in ("initial", "expanded"):
+        path = ROOT / "audit" / "arithmetic_retention" / (size + ".json")
+        if not path.is_file():
+            continue
+        rows = read(path)
+        if len(rows) != 2 or [r["kl"] for r in rows] != [0, 0.5] or any(r["size"] != size for r in rows):
+            raise ValueError("wrong arithmetic retention group")
+        a, b = rows
+        fixed = ("parent", "source_sha256", "order", "steps", "lr", "inputs", "labels", "examples")
+        if any(a[k] != b[k] for k in fixed) or b["name"] != a["name"] + "-retain":
+            raise ValueError("mismatched arithmetic retention comparison")
+        for row in rows:
+            model = read(ROOT / "runs" / row["name"] / "complete.json")
+            if (
+                row["sha256"] != model["checkpoint_sha256"]
+                or row["source_sha256"] != model["source"]["sha256"]
+            ):
+                raise ValueError("changed arithmetic retention model")
+        results.extend(rows)
+    return results
+
+
 def lesson_records(key):
     expected = {"arithmetic_ladder": 9, "lessons": 5}[key]
     path = ROOT / "audit" / (key + ".json")
@@ -1637,6 +1661,7 @@ def assemble():
         visits=visit_records(),
         arithmetic_ladder=lesson_records("arithmetic_ladder"),
         lessons=lesson_records("lessons"),
+        arithmetic_retention=arithmetic_retention_records(),
         confirmed=confirmed,
         confirmation_effects=confirmation_effects,
         spikes=spikes,
@@ -1739,6 +1764,7 @@ def export(out):
         "ranking_effects",
         "visits",
         "arithmetic_ladder",
+        "arithmetic_retention",
         "lessons",
         "interventions",
         "science_retention",

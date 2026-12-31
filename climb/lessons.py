@@ -20,7 +20,7 @@ PRACTICE_LAST = "h-practice-last"
 FIELDS = ("progress/step", "progress/tokens", "progress/labels", "train/batch_examples", "optim/lr")
 
 
-def lesson(name):
+def lesson(name, *, retention=0.0):
     folder = run_dir(name)
     cfg = read(folder / "run.json")["config"]
     proof = entry(folder, ROOT / "audit" / "runs" / f"{name}-online.json")
@@ -29,7 +29,7 @@ def lesson(name):
         cfg["epochs"] == 1
         and cfg["seed"] == 1337
         and cfg["batch_tokens"] == 12288
-        and not cfg.get("retain_kl")
+        and cfg.get("retain_kl", 0.0) == retention
         and cfg["save_every"] == 2000
         and len(cfg["order_sha256"]) == 64,
         "incorrect lesson configuration",

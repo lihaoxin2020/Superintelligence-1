@@ -1193,3 +1193,9 @@ CUDA_VISIBLE_DEVICES='' python -m climb.verify_eval --online zero-practice-math-
 ```
 
 After all rows have verified, run `CUDA_VISIBLE_DEVICES='' python -m climb.arithmetic_ladder`. This checks the starting checkpoints, all optimizer steps and both evaluations. The report exports `arithmetic_ladder.csv`. A blank pretraining count on the public rows indicates an external training run. Use the paired math commands and the similar-question exclusions for adjacent contrasts. The report exports the separate comparison of lesson order as `lessons.csv`.
+
+### Checking the two math retention pairs
+
+After verifying both solution styles for the first arithmetic lesson and the retained fit for the winning style, run `CUDA_VISIBLE_DEVICES='' python -m climb.arithmetic_retention initial`. This requires science development evaluation on both members of the matched pair as well as both math evaluations. It uses verified development scores on the ordinary fits to reconstruct which lesson to compare.
+
+Repeat with `expanded` after the three larger lessons and the retained winner. The script checks training order, parent, every optimizer step and extra text positions. The report writes `arithmetic_retention.csv`. Each row measures changes relative to H01 before any math training. Compare the two rows within a budget to isolate the additional text objective. `seconds` includes warmup and compilation inside steps. It excludes checkpoint writes and separate evaluations.
