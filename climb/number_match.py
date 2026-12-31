@@ -114,7 +114,7 @@ def compare(style, completed=False):
         rows = journal(path)
         controls.append(
             (
-                {k: v for k, v in cfg.items() if k not in ("pools", "datasets", "repetitions")},
+                {k: v for k, v in cfg.items() if k not in ("pools", "datasets", "repetitions", "order_sha256")},
                 [x["optim/lr"] for x in rows],
             )
         )

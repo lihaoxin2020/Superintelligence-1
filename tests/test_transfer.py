@@ -63,7 +63,8 @@ def test_supervision_and_policy_options_are_separate():
     assert args[:6] == ["-m", "climb.fit", "--name", "j-math-1", "--source", trajectory.CHILDREN[0]]
     assert args[args.index("--pools") + 1] == sup["pools"]
     assert args[args.index("--retain-kl") + 1] == "0.5"
-    spaced = transfer.options(math, dict(sup, save_every=2000))
+    spaced = transfer.options(math, dict(sup, save_every=2000, order_sha256="digest"))
+    assert "--record-order" in spaced and "--record-order" not in args
     assert spaced[spaced.index("--save-every") + 1] == "2000"
     assert set(["--route-kernel", "--loss-kernel", "--flat-fit", "--replay-graph"]) <= set(args)
     cfg = dict(

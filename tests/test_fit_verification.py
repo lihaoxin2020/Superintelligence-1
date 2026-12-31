@@ -1,6 +1,7 @@
 import pytest
 
 from climb.adapt_data import Question
+from climb.fit import order_digest
 from climb.verify_fit import counts, verify_batches
 
 
@@ -37,6 +38,10 @@ def test_replay_detects_supervised_label_mismatch():
         "speed/tokens_per_s": 70,
     }
     assert verify_batches(cfg, [row], {"a": Mini()}, {"a": 1}) == (7, 5, 2)
+    cfg["order_sha256"] = order_digest([(0, [("a", 0), ("a", 1)])])
+    assert verify_batches(cfg, [row], {"a": Mini()}, {"a": 1}) == (7, 5, 2)
+    with pytest.raises(ValueError, match="ordered examples"):
+        verify_batches(dict(cfg, order_sha256="bad"), [row], {"a": Mini()}, {"a": 1})
     row["progress/labels"] = 4
     with pytest.raises(ValueError, match="labels"):
         verify_batches(cfg, [row], {"a": Mini()}, {"a": 1})
@@ -122,3 +127,9 @@ def test_profile_retains_full_schedule():
     del cfg["profile_steps"]
     with pytest.raises(ValueError, match="update count"):
         verify_batches(cfg, [row], data, reps)
+
+
+def test_order_digest_includes_group_boundaries_and_passes():
+    a, b = ("x", 1), ("y", 1)
+    schedules = [[(0, [a, b])], [(0, [b, a])], [(0, [a]), (0, [b])], [(1, [a, b])], [(0, [a, ("y", 0)])]]
+    assert len({order_digest(s) for s in schedules}) == len(schedules)

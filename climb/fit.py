@@ -1,6 +1,7 @@
 """Explicitly separate downstream supervision from the fixed pretraining token budget."""
 import argparse
 import copy
+import hashlib
 import math
 import os
 import signal
@@ -24,6 +25,15 @@ def learning_rate(step, steps, peak):
         return peak * step / warmup
     fraction = (step - warmup) / (steps - warmup)
     return peak * (0.05 + 0.95 * (1 + math.cos(math.pi * fraction)) / 2)
+
+
+def order_digest(tasks):
+    """Identify every source, example, epoch and batch boundary without logging the text."""
+    h = hashlib.sha256()
+    for epoch, items in tasks:
+        h.update(repr((int(epoch), [(source, int(i)) for source, i in items])).encode("utf-8"))
+        h.update(b"\n")
+    return h.hexdigest()
 
 
 def fit(a):
@@ -113,6 +123,8 @@ def fit(a):
         precision="BF16 autocast, FP32 weights",
         torch=str(torch.__version__),
     )
+    if a.record_order:
+        info.update(order_sha256=order_digest(tasks))
     if a.save_every != 500:
         info.update(save_every=a.save_every)
     if a.route_kernel:
@@ -279,6 +291,7 @@ if __name__ == "__main__":
     )
     ap.add_argument("--replay-graph", action="store_true", help="Capture the retained text KL pass only")
     ap.add_argument("--batch-tokens", type=int, default=12288)
+    ap.add_argument("--record-order", action="store_true", help="Log a digest of the training example order")
     ap.add_argument("--save-every", type=int, default=500)
     ap.add_argument("--stop-after", type=int)
     ap.add_argument("--profile-steps", type=int, help="Time a prefix and discard the model and optimizer")

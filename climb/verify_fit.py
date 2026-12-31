@@ -8,7 +8,7 @@ import torch
 from climb.adapt_data import get_sources, plan
 from climb.checkpoint import run_dir
 from climb.fetch import ROOT, digest, raw_path
-from climb.fit import learning_rate
+from climb.fit import learning_rate, order_digest
 from climb.preferences import PairCorpus
 from climb.replay import Replay
 from climb.runtime import write_json
@@ -30,6 +30,8 @@ def counts(method, examples):
 
 def verify_batches(cfg, rows, sources, reps):
     tasks = plan(sources, reps, cfg["epochs"], cfg["batch_tokens"], cfg["seed"])
+    if "order_sha256" in cfg:
+        ensure(order_digest(tasks) == cfg["order_sha256"], "ordered examples changed")
     steps = cfg["steps"]
     expected = cfg.get("profile_steps", steps)
     ensure(len(rows) == expected and 0 < expected <= steps == len(tasks), "update count")

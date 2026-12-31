@@ -67,6 +67,8 @@ def options(stage, cfg):
             flags.append("save_every")
         switches.extend(["loss_kernel", "flat_fit", "replay_graph"])
     args = ["-m", module, "--name", stage["name"], "--source", stage["parent"]]
+    if "order_sha256" in cfg:
+        args.append("--record-order")
     for field in flags:
         args.extend(["--" + field.replace("_", "-"), str(cfg[field])])
     for field in switches:
